@@ -70,8 +70,8 @@ Smoke Test는 실제 사용자 데이터를 생성하지 않는 안전한 핵심
 
 ## 문서 정리 원칙
 
-현재 루트에 남아 있는 과거 `*_UPLOAD*.txt`, `PATCH_README.txt` 등은
-기능 동작 파일이 아니라 릴리스/업로드 이력입니다.
-다음 정리 단계에서 `docs/history/releases/`로 옮긴 뒤 루트에서는 제거합니다.
+과거 루트에 있던 `*_UPLOAD*.txt`, `PATCH_README.txt` 등 릴리스/업로드 이력 문서는
+2026-08-09에 모두 `docs/history/releases/`로 이동을 완료했습니다.
+루트 문서로는 운영 안내용 `README.md`만 두고, `ads.txt`와 `robots.txt`는 공개 운영 파일로 유지합니다.
 
 자세한 저장소 관리 기준은 `docs/operations/GITHUB_REPOSITORY_HYGIENE.md`를 참고합니다.

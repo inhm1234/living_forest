@@ -1,0 +1,32 @@
+# OS / editor / temporary files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.log
+npm-debug.log*
+.cache/
+tmp/
+
+# Dependencies and build/test output
+node_modules/
+dist/
+dist-dev/
+.wrangler/
+playwright-report/
+test-results/
+blob-report/
+coverage/
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Local backups / real user data (never commit)
+TodayForest_data_*.sql
+backup_*.sql

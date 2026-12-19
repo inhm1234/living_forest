@@ -32,7 +32,8 @@ if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     fail "real-user/local backup SQL is tracked by Git"
   fi
 
-  if printf '%s\n' "$TRACKED" | grep -qE '(^|/)\.env($|\.)' | grep -vqE '(^|/)\.env\.example$'; then
+  ENV_TRACKED="$(printf '%s\n' "$TRACKED" | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)\.env\.example$' || true)"
+  if [ -n "$ENV_TRACKED" ]; then
     fail "local .env file is tracked by Git"
   fi
 else
