@@ -12,15 +12,15 @@
 }
 
 .together-forest-path-scene.is-deeper[data-forest-period="day"] {
-  background-image: url("assets/world/world-overview-day-deep-v1.png");
+  background-image: url("assets/world/world-overview-day-deep-v1.webp");
 }
 
 .together-forest-path-scene.is-deeper[data-forest-period="sunset"] {
-  background-image: url("assets/world/world-overview-sunset-deep-v1.png");
+  background-image: url("assets/world/world-overview-sunset-deep-v1.webp");
 }
 
 .together-forest-path-scene.is-deeper[data-forest-period="night"] {
-  background-image: url("assets/world/world-overview-night-deep-v1.png");
+  background-image: url("assets/world/world-overview-night-deep-v1.webp");
 }
 
 .together-forest-path-ground-restoration,

@@ -23,3 +23,16 @@
   X-Robots-Tag: noindex, nofollow, noarchive
 /app.html
   X-Robots-Tag: noindex, nofollow, noarchive
+
+# --- Cache policy ----------------------------------------------------------
+# HTML entry points (/, /app, /guide, ...), root CSS/JS referenced with ?v=
+# queries, the manifest and the service worker always revalidate so a new
+# deployment is picked up immediately.
+/*
+  Cache-Control: no-cache
+
+# Static media and vendored assets under /assets are cached for a year.
+# When replacing a file under /assets, publish it under a new filename.
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable

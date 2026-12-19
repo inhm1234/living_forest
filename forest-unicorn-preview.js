@@ -83,7 +83,7 @@ let forestFriendLiveMetAt = window.__todayForestSpecialFriendLiveState?.metAt ||
 
   function getWorld() { return document.getElementById("gardenWorld"); }
   function getStage() { return document.getElementById("gardenStage"); }
-  function asset(name) { return `${CONFIG.assetBase}/forest-unicorn-${name}.png`; }
+  function asset(name) { return `${CONFIG.assetBase}/forest-unicorn-${name}.webp`; }
   function hasSpecialFriend() { return forestFriendPreviewEnabled || forestFriendLiveEnabled; }
   function visitStorageKey() { return `${VISIT_STORAGE_PREFIX}:${visitOwnerId}`; }
   function localDayKey(date = new Date()) {
@@ -324,7 +324,7 @@ let forestFriendLiveMetAt = window.__todayForestSpecialFriendLiveState?.metAt ||
 
           <article class="forest-unicorn-profile-card">
             <div class="forest-unicorn-profile-portrait" aria-hidden="true">
-              <img src="../../assets/friends/forest-unicorn-idle.png" alt="" />
+              <img src="../../assets/friends/forest-unicorn-idle.webp" alt="" />
             </div>
             <div class="forest-unicorn-profile-copy">
               <p class="forest-unicorn-profile-kicker">CURRENT FRIEND</p>

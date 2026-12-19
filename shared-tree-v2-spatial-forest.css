@@ -60,15 +60,15 @@
 }
 
 .together-forest-path-scene[data-forest-period="day"] {
-  background-image: url("assets/world/world-overview-day-v2.png");
+  background-image: url("assets/world/world-overview-day-v2.webp");
 }
 
 .together-forest-path-scene[data-forest-period="sunset"] {
-  background-image: url("assets/world/world-overview-sunset-v2.png");
+  background-image: url("assets/world/world-overview-sunset-v2.webp");
 }
 
 .together-forest-path-scene[data-forest-period="night"] {
-  background-image: url("assets/world/world-overview-night-v2.png");
+  background-image: url("assets/world/world-overview-night-v2.webp");
 }
 
 .together-forest-path-scene::after {

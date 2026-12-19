@@ -26,7 +26,7 @@ export const DECORATION_RECIPE_CATALOG = Object.freeze([
       itemKey: "crafted_flower_meadow",
       name: "꽃빛 작은 들판",
       detail: "여러 날 모은 꽃들이 작은 들판으로 피어났어요.",
-      asset: "assets/decorations/trade-flower-meadow.png",
+      asset: "assets/decorations/trade-flower-meadow.webp",
     }),
     ingredients: Object.freeze([
       Object.freeze({ itemKey: "pink_wildflower", quantity: 1 }),
@@ -44,7 +44,7 @@ export const DECORATION_RECIPE_CATALOG = Object.freeze([
       itemKey: "crafted_moonlit_mushroom_lamp",
       name: "달빛 버섯등",
       detail: "달빛을 머금은 버섯들이 밤의 정원을 조용히 밝혀줘요.",
-      asset: "assets/decorations/trade-moonlit-mushroom-lamp.png",
+      asset: "assets/decorations/trade-moonlit-mushroom-lamp.webp",
     }),
     ingredients: Object.freeze([
       Object.freeze({ itemKey: "mushroom_pair", quantity: 1 }),
@@ -62,7 +62,7 @@ export const DECORATION_RECIPE_CATALOG = Object.freeze([
       itemKey: "crafted_mossy_path",
       name: "이끼꽃 숲길",
       detail: "이끼와 작은 꽃 사이로 이어지는 숲길이 생겼어요.",
-      asset: "assets/decorations/trade-mossy-path.png",
+      asset: "assets/decorations/trade-mossy-path.webp",
     }),
     ingredients: Object.freeze([
       Object.freeze({ itemKey: "mossy_round_rock", quantity: 1 }),

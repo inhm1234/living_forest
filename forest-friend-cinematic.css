@@ -90,7 +90,7 @@ body.ff-cinematic-lock { overflow: hidden !important; }
 .ff-cinematic.uses-fallback-garden .ff-cinematic-scene {
   background:
     linear-gradient(180deg, rgba(151,167,255,.15), rgba(250,222,255,.24)),
-    url("assets/garden/garden-inner-night-v3.png") center/cover no-repeat;
+    url("assets/garden/garden-inner-night-v3.webp") center/cover no-repeat;
 }
 
 .ff-cinematic-vignette {

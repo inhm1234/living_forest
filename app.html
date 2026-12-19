@@ -33,14 +33,14 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/pwa/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png" />
-  <link rel="stylesheet" href="style.css?v=found-item-reward-v1" />
+  <link rel="stylesheet" href="style.css?v=forest-refresh-v1" />
   <link rel="stylesheet" href="decoration-recipes.css?v=decoration-recipes-v1-2" />
   <link rel="stylesheet" href="public-home-phase8-9.css?v=phase8-9-landing-adfit-v1-0" />
   <link rel="stylesheet" href="oot-notifications.css?v=garden-button-labels-v1-3" />
   <link rel="stylesheet" href="tree-animal-call.css?v=tree-discovery-v1-6" />
   <link rel="stylesheet" href="forest-codex.css?v=forest-codex-v1-4" />
   <link rel="stylesheet" href="forest-unicorn-preview.css?v=garden-header-refinement-v1" />
-  <link rel="stylesheet" href="forest-friend-cinematic.css?v=operation-special-friend-v1" />
+  <link rel="stylesheet" href="forest-friend-cinematic.css?v=operation-special-friend-v1-1" />
   <link rel="stylesheet" href="special-friend-first-meeting-live.css?v=operation-special-friend-v1" />
   <link rel="stylesheet" href="garden-life-motion.css?v=garden-life-motion-v0-5-1" />
   <link rel="stylesheet" href="shared-tree-v2-motion.css?v=shared-tree-v2-motion-prod-v1-0" />
@@ -51,8 +51,8 @@
   <link rel="stylesheet" href="shared-tree-v2-completion-loop.css?v=shared-tree-v2-phase8-0-completion-loop-v1-0" />
   <link rel="stylesheet" href="shared-tree-v2-next-cycle.css?v=shared-tree-v2-phase8-1-next-cycle-v1-0" />
   <link rel="stylesheet" href="shared-tree-v2-forest-depth.css?v=shared-tree-v2-phase8-2-forest-depth-v1-0" />
-  <link rel="stylesheet" href="shared-tree-v2-spatial-forest.css?v=shared-tree-v2-phase9-0-spatial-forest-v1-0" />
-  <link rel="stylesheet" href="shared-tree-v2-spatial-forest-depth.css?v=shared-tree-v2-phase9-1-1-depth-polish-v1-0" />
+  <link rel="stylesheet" href="shared-tree-v2-spatial-forest.css?v=shared-tree-v2-phase9-0-spatial-forest-v1-1" />
+  <link rel="stylesheet" href="shared-tree-v2-spatial-forest-depth.css?v=shared-tree-v2-phase9-1-1-depth-polish-v1-1" />
   <link rel="stylesheet" href="shared-tree-v2-forest-traces.css?v=shared-tree-v2-phase9-2-2-forest-traces-v1-2" />
   <link rel="stylesheet" href="shared-tree-v2-forest-ambience.css?v=shared-tree-v2-phase9-3-3-sunset-seed-v1-1" />
   <link rel="stylesheet" href="shared-tree-v2-memory-view.css?v=shared-tree-v2-phase8-3-memory-view-v1-0" />
@@ -171,7 +171,7 @@
         <span class="welcome-first-tree-aura"></span>
         <span class="welcome-first-tree-ring welcome-first-tree-ring-one"></span>
         <span class="welcome-first-tree-ring welcome-first-tree-ring-two"></span>
-        <img src="assets/garden/tree_growth_v2/source/tree_stage01.png" alt="" />
+        <img src="assets/garden/tree_growth_v2/source/tree_stage01.webp" alt="" />
       </div>
       <div class="welcome-first-flower" id="welcomeFirstFlower" aria-hidden="true">
         <span class="welcome-first-flower-aura"></span>
@@ -258,7 +258,10 @@
           <span aria-hidden="true">🌿</span>
           로그인 후 친구 신청 대상을 다시 확인해요. 링크만 여는 것으로 친구가 자동 등록되지는 않아요.
         </p>
-        <p class="auth-error hidden" id="authError" role="alert"></p>
+        <div class="auth-error hidden" id="authError" role="alert">
+          <span id="authErrorText"></span>
+          <button type="button" class="auth-retry-button hidden" id="authRetryButton">다시 시도</button>
+        </div>
       </div>
     </div>
   </section>
@@ -398,7 +401,7 @@
       </button>
 
       <button class="visitor-card" id="visitorButton" type="button" aria-label="오늘의 방문자 보기">
-        <img id="visitorImage" src="assets/garden/bird-silhouette-v3.png" alt="오늘 내 나무를 찾아온 작은 새" hidden />
+        <img id="visitorImage" src="assets/garden/bird-silhouette-v3.webp" alt="오늘 내 나무를 찾아온 작은 새" hidden />
         <span class="visitor-emoji" id="visitorEmoji" aria-hidden="true">🐦</span>
         <span>
           <b id="visitorName">숲친구가 정원에 놀러왔어요</b>
@@ -746,7 +749,7 @@
         <img
           class="shared-tree-image"
           id="sharedTreeImage"
-          src="assets/garden/tree_growth/tree_stage1_sunset.png"
+          src="assets/garden/tree_growth/tree_stage1_sunset.webp"
           alt=""
         >
         <div class="shared-tree-v2-scene-effects" aria-hidden="true">
@@ -894,7 +897,7 @@
 
       <div class="shared-tree-keepsake-preview" aria-hidden="true">
         <div class="shared-tree-keepsake-preview-scene">
-          <img id="sharedTreeKeepsakePreviewImage" src="assets/garden/tree_growth/tree_stage6_sunset.png" alt="" />
+          <img id="sharedTreeKeepsakePreviewImage" src="assets/garden/tree_growth/tree_stage6_sunset.webp" alt="" />
         </div>
         <div class="shared-tree-keepsake-preview-copy">
           <small id="sharedTreeKeepsakePreviewMeta">함께한 시간 · 20번의 돌봄</small>
@@ -1050,6 +1053,11 @@
         <label class="write-label" for="detailText">조금 더 남기고 싶은 이야기</label>
         <textarea id="detailText" name="detailText" maxlength="1000" rows="6" placeholder="길게 적고 싶은 날에만 편하게 써요."></textarea>
       </div>
+      <p class="record-draft-note hidden" id="recordDraftNote" aria-live="polite">작성 중이던 마음을 이어서 불러왔어요.</p>
+      <div class="record-save-error hidden" id="recordSaveError" role="alert">
+        <span id="recordSaveErrorText"></span>
+        <button class="record-retry-button" id="recordRetryButton" type="button">다시 보내기</button>
+      </div>
       <button class="save-record" type="submit">나무에 마음 남기기</button>
       <p class="sheet-footnote">하루에 한 번, 오늘의 마음이 내 나무를 한 칸 자라게 해요.</p>
     </form>
@@ -1065,6 +1073,21 @@
       <button class="close-button" data-close="recordsSheet" type="button" aria-label="마음 기록 닫기">×</button>
     </div>
     <div class="records-summary" id="recordsSummary"></div>
+    <div class="records-overview" id="recordsOverview">
+      <div class="records-stats" id="recordsStats"></div>
+      <div class="records-calendar" aria-label="마음 기록 달력">
+        <div class="records-calendar-head">
+          <button type="button" class="records-calendar-nav" id="recordsCalendarPrev" aria-label="이전 달 보기">‹</button>
+          <strong id="recordsCalendarLabel"></strong>
+          <button type="button" class="records-calendar-nav" id="recordsCalendarNext" aria-label="다음 달 보기">›</button>
+        </div>
+        <div class="records-calendar-weekdays" aria-hidden="true">
+          <span>일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span>토</span>
+        </div>
+        <div class="records-calendar-grid" id="recordsCalendarGrid"></div>
+      </div>
+      <div class="records-calendar-detail" id="recordsCalendarDetail" aria-live="polite"></div>
+    </div>
     <div class="record-list" id="recordList" aria-live="polite"></div>
   </section>
 
@@ -1465,12 +1488,12 @@
   <script src="assets/garden/tree_growth_v2/tree-growth-stage-map.js?v=tree-growth-14-v1"></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v1"></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v1"></script>
-  <script type="module" src="app.js?v=found-item-reward-v1"></script>
+  <script type="module" src="app.js?v=forest-refresh-v1"></script>
   <script type="module" src="forest-codex.js?v=forest-codex-v1-4"></script>
   <script type="module" src="friend-connection-safety.js?v=first-day-qa-v1-0"></script>
   <script type="module" src="tree-animal-call.js?v=tree-call-decorate-fix-v2"></script>
-  <script type="module" src="forest-unicorn-preview.js?v=animal-preview-clean-v0-4"></script>
-  <script type="module" src="forest-friend-cinematic.js?v=operation-special-friend-v1"></script>
+  <script type="module" src="forest-unicorn-preview.js?v=animal-preview-clean-v0-5"></script>
+  <script type="module" src="forest-friend-cinematic.js?v=operation-special-friend-v1-1"></script>
   <script type="module" src="special-friend-first-meeting-live.js?v=first-day-qa-v1-0"></script>
   <script type="module" src="oot-notifications.js?v=first-day-qa-v1-0"></script>
   <script type="module" src="garden-life-motion.js?v=garden-life-motion-v0-5-1"></script>

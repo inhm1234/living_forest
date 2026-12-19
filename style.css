@@ -1268,7 +1268,7 @@ textarea::placeholder { color: #a7b4bd; }
   content: "";
   position: absolute;
   inset: 0;
-  background: url("assets/login-bg-clear.jpg") center center / cover no-repeat;
+  background: url("assets/login-bg-clear.webp") center center / cover no-repeat;
   transform: scale(1.0);
   filter: saturate(1.01);
 }
@@ -2834,7 +2834,7 @@ textarea::placeholder { color: #a7b4bd; }
   overflow: hidden;
 }
 .welcome-still-art {
-  background: url("assets/welcome/welcome-forest-v1.png") center 51% / cover no-repeat;
+  background: url("assets/welcome/welcome-forest-v1.webp") center 51% / cover no-repeat;
   filter: saturate(.92) brightness(1.01);
   /* 숲 전체에서 시작해, 가운데 공터를 향해 한 번만 아주 천천히 가까워집니다. */
   transform-origin: 50% 66%;
@@ -10776,4 +10776,52 @@ body.is-garden-inventory-manager-open { overflow: hidden; }
   .animal-encounter-card.is-mobile-sheet .animal-encounter-preview-note {
     grid-row: 4;
   }
+}
+
+/* -------------------------------------------------------------------------
+   마음 기록 달력·기분 통계 + 기록 초안/재시도 (2026-12 개선)
+   ------------------------------------------------------------------------- */
+.records-overview { display: grid; gap: 12px; margin: 0 0 14px; }
+.records-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.records-stat { padding: 11px 8px; border: 1px solid #e6edf0; border-radius: 16px; background: #fff; box-shadow: 0 8px 17px rgba(102,124,143,0.05); text-align: center; }
+.records-stat span { display: block; color: #8ca0ab; font-size: 10px; font-weight: 800; letter-spacing: -0.02em; }
+.records-stat strong { display: block; margin-top: 4px; color: #46685a; font-size: 18px; font-weight: 950; letter-spacing: -0.04em; }
+.records-stat strong small { font-size: 11px; font-weight: 800; margin-left: 1px; }
+.records-mood-stats { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border: 1px solid #e6edf0; border-radius: 16px; background: #fff; box-shadow: 0 8px 17px rgba(102,124,143,0.05); }
+.records-mood-stats .records-mood-label { margin-right: 2px; color: #8ca0ab; font-size: 10px; font-weight: 800; }
+.records-mood-stat { display: inline-flex; align-items: center; gap: 4px; padding: 5px 8px; border-radius: 999px; background: #f1f7f2; color: #5f7f6c; font-size: 10px; font-weight: 850; line-height: 1; }
+.records-mood-stat b { font-weight: 950; }
+.records-calendar { padding: 12px 12px 10px; border: 1px solid #e6edf0; border-radius: 20px; background: #fff; box-shadow: 0 8px 17px rgba(102,124,143,0.05); }
+.records-calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.records-calendar-head strong { color: #395363; font-size: 15px; font-weight: 950; letter-spacing: -0.04em; }
+.records-calendar-nav { width: 32px; height: 32px; border: 1px solid #e3ebee; border-radius: 50%; background: #f7fbf8; color: #5f7f6c; font-size: 18px; font-weight: 900; line-height: 1; cursor: pointer; }
+.records-calendar-nav:disabled { opacity: 0.32; cursor: default; }
+.records-calendar-weekdays, .records-calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.records-calendar-weekdays span { padding: 2px 0 4px; color: #9aa8b1; font-size: 10px; font-weight: 800; text-align: center; }
+.records-calendar-weekdays span:first-child { color: #d99aa7; }
+.records-calendar-weekdays span:last-child { color: #8fa7cf; }
+.records-calendar-cell { display: grid; place-items: center; aspect-ratio: 1 / 1; border: 0; padding: 0; border-radius: 12px; background: transparent; color: #9aa8b1; font-size: 12px; font-weight: 800; }
+.records-calendar-cell.is-empty { visibility: hidden; }
+.records-calendar-cell.has-record { background: #eef9f0; color: #46685a; cursor: pointer; }
+.records-calendar-cell.has-record:hover { background: #e1f3e5; }
+.records-calendar-cell.is-today { box-shadow: inset 0 0 0 1.5px #87caa0; color: #395363; }
+.records-calendar-cell.is-selected { background: linear-gradient(135deg, #87caa0, #649c7d); color: #fff; box-shadow: 0 8px 14px rgba(86,150,105,0.22); }
+.records-calendar-cell .calendar-inner { display: grid; justify-items: center; gap: 3px; line-height: 1; }
+.records-calendar-cell .calendar-dot { width: 4px; height: 4px; border-radius: 50%; background: #87caa0; }
+.records-calendar-cell.is-selected .calendar-dot { background: #fff; }
+.records-calendar-detail { display: grid; gap: 8px; }
+.records-calendar-empty { padding: 14px 12px; border: 1px dashed #d8e1e6; border-radius: 16px; color: #93a3ae; font-size: 12px; font-weight: 700; line-height: 1.5; text-align: center; }
+.records-calendar-detail-label { margin: 0 2px; color: #7f95a2; font-size: 11px; font-weight: 900; letter-spacing: -0.02em; }
+.record-draft-note { margin: 12px 0 0; padding: 9px 12px; border-radius: 14px; background: #f1f7f2; color: #5f7f6c; font-size: 11px; font-weight: 800; line-height: 1.45; }
+.record-save-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 10px 0 0; padding: 10px 12px; border-radius: 15px; background: rgba(255, 243, 246, 0.95); color: #b97185; font-size: 12px; font-weight: 800; line-height: 1.45; }
+.record-save-error span { flex: 1 1 auto; }
+.record-retry-button { flex: 0 0 auto; padding: 8px 12px; border: 0; border-radius: 999px; background: linear-gradient(135deg, #87caa0, #649c7d); color: #fff; font-size: 11px; font-weight: 900; cursor: pointer; box-shadow: 0 8px 14px rgba(86,150,105,0.22); }
+.record-retry-button:disabled { opacity: 0.65; cursor: wait; }
+.auth-error { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left; }
+.auth-retry-button { flex: 0 0 auto; padding: 8px 11px; border: 0; border-radius: 999px; background: #c98295; color: #fff; font-size: 11px; font-weight: 900; cursor: pointer; box-shadow: 0 8px 14px rgba(195, 130, 147, 0.22); }
+.auth-retry-button:disabled { opacity: 0.65; cursor: wait; }
+@media (max-width: 470px) {
+  .records-stat strong { font-size: 16px; }
+  .records-calendar { padding: 10px 9px 8px; }
+  .records-calendar-cell { border-radius: 10px; font-size: 11px; }
 }

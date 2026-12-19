@@ -21,14 +21,14 @@ const ffFirstMeetingPreview = ffCinematicParams.get("firstMeeting") === "1";
   ];
 
   const WALK_FRAMES = [
-    "assets/friends/forest-unicorn/forest-unicorn-walk_1.png",
-    "assets/friends/forest-unicorn/forest-unicorn-walk_2.png",
-    "assets/friends/forest-unicorn/forest-unicorn-walk_3.png",
-    "assets/friends/forest-unicorn/forest-unicorn-walk_4.png",
-    "assets/friends/forest-unicorn/forest-unicorn-walk_3.png",
-    "assets/friends/forest-unicorn/forest-unicorn-walk_2.png",
+    "assets/friends/forest-unicorn/forest-unicorn-walk_1.webp",
+    "assets/friends/forest-unicorn/forest-unicorn-walk_2.webp",
+    "assets/friends/forest-unicorn/forest-unicorn-walk_3.webp",
+    "assets/friends/forest-unicorn/forest-unicorn-walk_4.webp",
+    "assets/friends/forest-unicorn/forest-unicorn-walk_3.webp",
+    "assets/friends/forest-unicorn/forest-unicorn-walk_2.webp",
   ];
-  const IDLE_FRAME = "assets/friends/forest-unicorn/forest-unicorn-look.png";
+  const IDLE_FRAME = "assets/friends/forest-unicorn/forest-unicorn-look.webp";
 
   let root = null;
   let gardenMount = null;

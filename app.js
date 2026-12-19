@@ -5,7 +5,7 @@ import {
   DECORATION_RECIPE_CATALOG,
   decorationRecipeByKey,
   decorationRecipeResultCatalog,
-} from "./decoration-recipes.js?v=decoration-recipes-v1";
+} from "./decoration-recipes.js?v=decoration-recipes-v1-3";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -622,20 +622,20 @@ const SHARED_TREE_START_MOMENT_DURATION_MS = 2200;
 // 준비는 ?retentionTest=21|wind|31&retentionReset=1 일 때만, 검수는 retentionTest 주소에서만 동작합니다.
 
 const stageRules = [
-  { stage: 1, min: 0, max: 1, label: "아주 작은 새싹", shortLabel: "작은 새싹", asset: "tree_stage01.png" },
-  { stage: 2, min: 2, max: 3, label: "깨어나는 새싹", shortLabel: "깨어난 새싹", asset: "tree_stage02.png" },
-  { stage: 3, min: 4, max: 6, label: "줄기를 올린 새싹", shortLabel: "자라는 새싹", asset: "tree_stage03.png" },
-  { stage: 4, min: 7, max: 10, label: "처음 나무가 된 마음", shortLabel: "어린 마음 나무", asset: "tree_stage04.png" },
-  { stage: 5, min: 11, max: 15, label: "건강하게 자라는 어린 나무", shortLabel: "건강한 어린 나무", asset: "tree_stage05.png" },
-  { stage: 6, min: 16, max: 21, label: "완성을 준비하는 마음 나무", shortLabel: "완성 직전의 나무", asset: "tree_stage06.png" },
-  { stage: 7, min: 22, max: 30, label: "첫 완성 마음 나무", shortLabel: "첫 완성 나무", asset: "tree_stage07.png" },
-  { stage: 8, min: 31, max: 45, label: "완성 뒤에도 자라는 마음 나무", shortLabel: "풍성해진 나무", asset: "tree_stage08.png" },
-  { stage: 9, min: 46, max: 60, label: "꽃과 생기가 피어난 나무", shortLabel: "꽃이 피어난 나무", asset: "tree_stage09.png" },
-  { stage: 10, min: 61, max: 90, label: "작은 정원을 품은 나무", shortLabel: "정원이 생긴 나무", asset: "tree_stage10.png" },
-  { stage: 11, min: 91, max: 120, label: "깊고 안정된 마음 나무", shortLabel: "깊어진 마음 나무", asset: "tree_stage11.png" },
-  { stage: 12, min: 121, max: 180, label: "초록이 머무는 마음 정원", shortLabel: "마음 정원", asset: "tree_stage12.png" },
-  { stage: 13, min: 181, max: 240, label: "작은 숲이 시작된 마음", shortLabel: "작은 숲의 시작", asset: "tree_stage13.png" },
-  { stage: 14, min: 241, max: Infinity, label: "완성된 마음의 숲", shortLabel: "마음의 숲", asset: "tree_stage14.png" },
+  { stage: 1, min: 0, max: 1, label: "아주 작은 새싹", shortLabel: "작은 새싹", asset: "tree_stage01.webp" },
+  { stage: 2, min: 2, max: 3, label: "깨어나는 새싹", shortLabel: "깨어난 새싹", asset: "tree_stage02.webp" },
+  { stage: 3, min: 4, max: 6, label: "줄기를 올린 새싹", shortLabel: "자라는 새싹", asset: "tree_stage03.webp" },
+  { stage: 4, min: 7, max: 10, label: "처음 나무가 된 마음", shortLabel: "어린 마음 나무", asset: "tree_stage04.webp" },
+  { stage: 5, min: 11, max: 15, label: "건강하게 자라는 어린 나무", shortLabel: "건강한 어린 나무", asset: "tree_stage05.webp" },
+  { stage: 6, min: 16, max: 21, label: "완성을 준비하는 마음 나무", shortLabel: "완성 직전의 나무", asset: "tree_stage06.webp" },
+  { stage: 7, min: 22, max: 30, label: "첫 완성 마음 나무", shortLabel: "첫 완성 나무", asset: "tree_stage07.webp" },
+  { stage: 8, min: 31, max: 45, label: "완성 뒤에도 자라는 마음 나무", shortLabel: "풍성해진 나무", asset: "tree_stage08.webp" },
+  { stage: 9, min: 46, max: 60, label: "꽃과 생기가 피어난 나무", shortLabel: "꽃이 피어난 나무", asset: "tree_stage09.webp" },
+  { stage: 10, min: 61, max: 90, label: "작은 정원을 품은 나무", shortLabel: "정원이 생긴 나무", asset: "tree_stage10.webp" },
+  { stage: 11, min: 91, max: 120, label: "깊고 안정된 마음 나무", shortLabel: "깊어진 마음 나무", asset: "tree_stage11.webp" },
+  { stage: 12, min: 121, max: 180, label: "초록이 머무는 마음 정원", shortLabel: "마음 정원", asset: "tree_stage12.webp" },
+  { stage: 13, min: 181, max: 240, label: "작은 숲이 시작된 마음", shortLabel: "작은 숲의 시작", asset: "tree_stage13.webp" },
+  { stage: 14, min: 241, max: Infinity, label: "완성된 마음의 숲", shortLabel: "마음의 숲", asset: "tree_stage14.webp" },
 ];
 
 const TREE_GROWTH_V2_BASE = "assets/garden/tree_growth_v2/";
@@ -733,6 +733,8 @@ let pendingFriendInvite = null;
 let invitePreviewHandled = false;
 let toastTimer = null;
 let authBusy = false;
+let authRetryHandler = null;
+let authLoadFailed = false;
 // 로그인하지 않은 방문자는 먼저 공개 소개 화면을 보고, 버튼을 눌렀을 때 로그인 화면으로 이동합니다.
 const initialEntryParams = new URL(window.location.href).searchParams;
 const initialSharedMemoryEntry = initialEntryParams.get("sharedMemory") === "1";
@@ -1077,6 +1079,16 @@ const els = {
   toggleDetail: $("#toggleDetail"),
   recordsSummary: $("#recordsSummary"),
   recordList: $("#recordList"),
+  recordsStats: $("#recordsStats"),
+  recordsCalendarLabel: $("#recordsCalendarLabel"),
+  recordsCalendarPrev: $("#recordsCalendarPrev"),
+  recordsCalendarNext: $("#recordsCalendarNext"),
+  recordsCalendarGrid: $("#recordsCalendarGrid"),
+  recordsCalendarDetail: $("#recordsCalendarDetail"),
+  recordDraftNote: $("#recordDraftNote"),
+  recordSaveError: $("#recordSaveError"),
+  recordSaveErrorText: $("#recordSaveErrorText"),
+  recordRetryButton: $("#recordRetryButton"),
   letterList: $("#letterList"),
   sentLetterList: $("#sentLetterList"),
   openLetterComposer: $("#openLetterComposer"),
@@ -1237,6 +1249,8 @@ const els = {
   welcomeTreeBirthCopy: $("#welcomeTreeBirthCopy"),
   gardenApp: $("#gardenApp"),
   authError: $("#authError"),
+  authErrorText: $("#authErrorText"),
+  authRetryButton: $("#authRetryButton"),
   signInKakao: $("#signInKakao"),
   signOutButton: $("#signOutButton"),
   accountButton: $("#accountButton"),
@@ -1583,25 +1597,25 @@ function databaseErrorMessage(error) {
     return "숲 유니콘의 편지 길을 준비하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
   }
   if (message.includes("send_garden_letter") || message.includes("list_my_sent_garden_letters")) {
-    return "편지 전달 준비를 하지 못했어요. 편지 기능 SQL 설정을 먼저 실행해 주세요.";
+    return "편지를 전달하지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
   if (message.includes("bootstrap_my_garden_profile")) {
-    return "새 정원을 준비하지 못했어요. 새 사용자 정원 보정 SQL을 먼저 실행해 주세요.";
+    return "새 정원을 준비하지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
   if (message.includes("sync_my_garden_dev_animal_visits_v2") || message.includes("send_garden_letter_with_dev_animal_v2") || message.includes("garden_dev_animal_v2")) {
-    return "숲친구 방문 v2 준비를 하지 못했어요. DEV 동물 방문 v2 SQL 설정을 먼저 확인해 주세요.";
+    return "숲친구가 찾아오는 길을 준비하지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
   if (message.includes("sync_my_garden_animal_visit") || message.includes("depart_my_garden_animal_visit") || message.includes("garden_animal_visit_states")) {
-    return "숲친구 방문 준비를 하지 못했어요. 동물 방문 v1 SQL 설정을 먼저 확인해 주세요.";
+    return "숲친구가 찾아오는 길을 준비하지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
   if (message.includes("set_my_garden_record_visibility") || message.includes("list_my_garden_friend_fruits") || message.includes("is_public")) {
-    return "마음 열매 공개 설정이 아직 준비되지 않았어요. SQL_HEART_FRUITS_V1.sql을 먼저 실행해 주세요.";
+    return "마음 열매 공개 설정을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
   if (message.includes("garden_profiles") || message.includes("garden_records") || message.includes("garden_letters")) {
-    return "내 정원 저장소가 아직 준비되지 않았어요. Supabase SQL 설정을 먼저 실행해 주세요.";
+    return "내 정원 데이터를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
   if (message.includes("garden_dev_test") || message.includes("enable_my_dev_test_friend") || message.includes("send_dev_test_garden_letter")) {
-    return "테스트 새싹 준비를 하지 못했어요. DEV 테스트 친구 SQL 설정을 먼저 실행해 주세요.";
+    return "테스트 정원을 준비하지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
   if (message.includes("SHARED_TREE_ALREADY_EXISTS")) {
     return "이 친구와는 이미 함께 키우는 나무가 있어요.";
@@ -1661,7 +1675,7 @@ function databaseErrorMessage(error) {
     return "이 시기를 마치려면 두 종류의 돌봄이 모두 필요해요.";
   }
   if (message.includes("SHARED_TREE_V2_NOT_FOUND") || message.includes("get_my_garden_shared_tree_v2") || message.includes("add_my_garden_shared_tree_care") || message.includes("set_my_garden_shared_tree_name_piece") || message.includes("set_my_garden_shared_tree_world_choice")) {
-    return "새 함께 키우기 기능을 불러오지 못했어요. v2 SQL 설정을 확인해 주세요.";
+    return "함께 키우는 나무를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
   if (message.includes("SHARED_TREE_NOTE_REQUIRED")) {
     return "한마디를 한 글자 이상 남겨 주세요.";
@@ -1673,13 +1687,13 @@ function databaseErrorMessage(error) {
     return "완성된 나무에만 한마디를 남길 수 있어요.";
   }
   if (message.includes("upsert_my_garden_shared_tree_note") || message.includes("list_my_garden_shared_tree_notes") || message.includes("garden_shared_tree_notes")) {
-    return "공유나무 한마디 저장소가 아직 준비되지 않았어요. v1.9 SQL 설정을 확인해 주세요.";
+    return "함께 나무 한마디를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
   if (message.includes("setup_my_garden_retention_dev_test") || message.includes("run_my_garden_retention_dev_cleanup") || message.includes("list_my_garden_retention_dev_tests")) {
-    return "오래된 편지 테스트를 준비하지 못했어요. v9 DEV 보관 정책 SQL을 먼저 실행해 주세요.";
+    return "잠시 후 다시 시도해 주세요.";
   }
   if (message.includes("garden_friend") || message.includes("friend")) {
-    return "친구 정원을 준비하지 못했어요. 친구 기능 SQL 설정을 먼저 확인해 주세요.";
+    return "친구 정보를 불러오지 못했어요. 잠시 후 다시 시도해 주세요.";
   }
   return "내 정원 데이터를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.";
 }
@@ -2565,6 +2579,7 @@ async function loadMyGardenRecords() {
     .order("created_at", { ascending: false });
 
   if (result.error && String(result.error.message || "").includes("is_public")) {
+    console.warn("TodayForest heart-fruit visibility load fallback:", result.error);
     heartFruitVisibilityReady = false;
     result = await supabase
       .from("garden_records")
@@ -2576,9 +2591,14 @@ async function loadMyGardenRecords() {
   return result;
 }
 
-async function loadGardenState() {
+let gardenSecondaryLoadedForUser = "";
+let gardenSecondaryLoadPromise = null;
+let gardenSecondaryLoadTimer = null;
+
+async function fetchGardenCoreState() {
   if (isFirstDayQaMode()) return;
   if (!currentUser) {
+    gardenSecondaryLoadedForUser = "";
     state = cloneDefault();
     publishSpecialFriendJourneyState();
     return;
@@ -2588,17 +2608,62 @@ async function loadGardenState() {
   await prepareRetentionTestIfRequested();
   await runRetentionDevCleanupIfRequested();
 
-  const nowIso = new Date().toISOString();
-  const retentionTestActive = Boolean(retentionTestModeFromUrl());
-  const [profileResult, recordsResult, foundItemsResult, lettersResult, sentLettersResult, friendsResult, sharedTreesResult, sharedTreesV2Result, sharedTreeInvitesResult, sharedTreeNotesResult, sharedTreeStartMomentsResult, retentionDevLetters, specialFriendLettersResult] = await Promise.all([
+  // 첫 화면에 필요한 핵심 데이터만 먼저 읽습니다: 프로필, 마음 기록, 정원의 발견물.
+  const [profileResult, recordsResult, foundItemsResult] = await Promise.all([
     loadMyGardenProfile(),
     loadMyGardenRecords(),
     loadFoundGardenItems(),
+  ]);
+
+  // 내 정원의 기본 정보와 기록은 핵심 데이터라서 실패를 화면에 알려야 합니다.
+  if (profileResult.error) throw profileResult.error;
+  if (recordsResult.error) throw recordsResult.error;
+
+  // 작은 것 불러오기는 정원 기록과 분리합니다. 일시 오류가 있어도 기존 정원은 그대로 보여줍니다.
+  if (foundItemsResult.error) console.warn("TodayForest found-item load skipped:", foundItemsResult.error);
+
+  const profile = profileResult.data;
+  state = {
+    ...state,
+    growth: Number(profile?.growth_count || 0),
+    profileName: profile?.nickname || profileNameFromUser(currentUser),
+    treeName: profile?.tree_name || "",
+    records: (recordsResult.data || []).map((record) => ({
+      id: record.id,
+      mood: record.mood,
+      oneLine: record.one_line,
+      detail: record.detail || "",
+      isPublic: Boolean(record.is_public),
+      createdAt: record.created_at,
+    })),
+    foundItems: (foundItemsResult.data || [])
+      .filter((item) => foundItemCatalog[item.item_key])
+      .map((item) => ({
+        id: item.id,
+        recordId: item.record_id,
+        itemKey: item.item_key,
+        placementSlot: item.placement_slot,
+        positionX: item.position_x,
+        positionY: item.position_y,
+        storageState: normalizedFoundItemStorageState(item.storage_state),
+        foundAt: item.found_at || item.created_at,
+      })),
+  };
+
+  // 핵심 데이터를 새로 읽으면 편지·친구·함께나무 세부는 다시 불러오도록 표시합니다.
+  gardenSecondaryLoadedForUser = "";
+}
+
+async function fetchGardenSecondaryState() {
+  if (isFirstDayQaMode() || !currentUser) return;
+  const requestUserId = currentUser.id;
+  const retentionTestActive = Boolean(retentionTestModeFromUrl());
+  const [lettersResult, sentLettersResult, friendsResult, sharedTreesResult, sharedTreesV2Result, sharedTreeInvitesResult, sharedTreeNotesResult, sharedTreeStartMomentsResult, retentionDevLetters, specialFriendLettersResult] = await Promise.all([
     // 보관 정책 검수 주소에서는 실제 받은 편지를 아예 읽지 않습니다.
     // 그래서 DEV 봉투가 실제 친구 편지와 같은 목록이나 나뭇가지에 섞이지 않습니다.
     retentionTestActive
       ? Promise.resolve({ data: [], error: null })
-      : supabase.from("garden_letters").select("id, sender_name, title, delivery_kind, sent_at, available_at, read_at, returned_at, created_at").lte("available_at", nowIso).is("read_at", null).is("returned_at", null).order("available_at", { ascending: true }).limit(60),
+      : supabase.from("garden_letters").select("id, sender_name, title, delivery_kind, sent_at, available_at, read_at, returned_at, created_at").lte("available_at", new Date().toISOString()).is("read_at", null).is("returned_at", null).order("available_at", { ascending: true }).limit(60),
     supabase.rpc("list_my_sent_garden_letters_v2"),
     supabase.rpc("list_my_garden_friends"),
     supabase.rpc("list_my_garden_shared_trees"),
@@ -2610,12 +2675,8 @@ async function loadGardenState() {
     loadSpecialForestFriendLetters(),
   ]);
 
-  // 내 정원의 기본 정보와 기록은 핵심 데이터라서 실패를 화면에 알려야 합니다.
-  if (profileResult.error) throw profileResult.error;
-  if (recordsResult.error) throw recordsResult.error;
-
-  // 작은 것 불러오기는 정원 기록과 분리합니다. 일시 오류가 있어도 기존 정원은 그대로 보여줍니다.
-  if (foundItemsResult.error) console.warn("TodayForest found-item load skipped:", foundItemsResult.error);
+  // 불러오는 사이에 계정이 바뀌었으면 다른 사용자의 화면 상태를 덮어쓰지 않습니다.
+  if (!currentUser || currentUser.id !== requestUserId) return;
 
   // 편지/친구는 각각 독립적으로 읽습니다.
   // 한 종류의 RPC가 잠시 실패해도 다른 저장 데이터를 0으로 초기화하지 않습니다.
@@ -2629,7 +2690,6 @@ async function loadGardenState() {
   if (sharedTreeStartMomentsResult.error) console.warn("TodayForest shared-tree start moment load skipped:", sharedTreeStartMomentsResult.error);
   if (specialFriendLettersResult.error) console.warn("TodayForest special-friend letter load skipped:", specialFriendLettersResult.error);
 
-  const profile = profileResult.data;
   // 일반 운영 화면에서는 DEV 테스트 친구를 숨기고, 이 브라우저의 QA 모드에서만 다시 불러옵니다.
   // 생성 직후 loadGardenState()가 실행돼도 테스트 친구가 목록에서 사라지지 않게 합니다.
   const realFriends = (friendsResult.data || [])
@@ -2740,17 +2800,7 @@ async function loadGardenState() {
     }));
 
   state = {
-    growth: Number(profile?.growth_count || 0),
-    profileName: profile?.nickname || profileNameFromUser(currentUser),
-    treeName: profile?.tree_name || "",
-    records: (recordsResult.data || []).map((record) => ({
-      id: record.id,
-      mood: record.mood,
-      oneLine: record.one_line,
-      detail: record.detail || "",
-      isPublic: Boolean(record.is_public),
-      createdAt: record.created_at,
-    })),
+    ...state,
     letters: [
       ...(lettersResult.data || []).map((letter) => ({
         id: letter.id,
@@ -2790,18 +2840,6 @@ async function loadGardenState() {
       sceneRole: moment.scene_role === "accepted" ? "accepted" : "proposed",
       createdAt: moment.created_at,
     })),
-    foundItems: (foundItemsResult.data || [])
-      .filter((item) => foundItemCatalog[item.item_key])
-      .map((item) => ({
-        id: item.id,
-        recordId: item.record_id,
-        itemKey: item.item_key,
-        placementSlot: item.placement_slot,
-        positionX: item.position_x,
-        positionY: item.position_y,
-        storageState: normalizedFoundItemStorageState(item.storage_state),
-        foundAt: item.found_at || item.created_at,
-      })),
   };
 
   // QA 로컬 공유나무는 서버 목록과 별도로 localStorage에 저장됩니다.
@@ -2825,6 +2863,61 @@ async function loadGardenState() {
   mergeReceivedPreviewLetters();
   publishSpecialFriendJourneyState();
   await consumeRetentionNextVisitNoticeIfNeeded();
+  gardenSecondaryLoadedForUser = requestUserId;
+}
+
+// 편지·친구·함께나무 세부 데이터는 첫 화면을 그린 뒤 필요할 때 한 번만 불러옵니다.
+async function ensureGardenSecondaryLoaded({ force = false } = {}) {
+  if (isFirstDayQaMode() || !currentUser) return;
+  const userId = currentUser.id;
+  if (!force && gardenSecondaryLoadedForUser === userId) return;
+  if (gardenSecondaryLoadPromise) return gardenSecondaryLoadPromise;
+  gardenSecondaryLoadPromise = fetchGardenSecondaryState()
+    .catch((error) => {
+      console.warn("TodayForest secondary garden load skipped:", error);
+    })
+    .finally(() => {
+      gardenSecondaryLoadPromise = null;
+    });
+  return gardenSecondaryLoadPromise;
+}
+
+function scheduleGardenSecondaryLoad() {
+  window.clearTimeout(gardenSecondaryLoadTimer);
+  const run = () => {
+    gardenSecondaryLoadTimer = null;
+    if (!currentUser || isFirstDayQaMode()) return;
+    void ensureGardenSecondaryLoaded().then(() => {
+      if (!currentUser || isFirstDayQaMode()) return;
+      if (gardenSecondaryLoadedForUser !== currentUser.id) return;
+      renderAll();
+    });
+  };
+  gardenSecondaryLoadTimer = window.setTimeout(() => {
+    gardenSecondaryLoadTimer = null;
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(() => run(), { timeout: 1500 });
+    } else {
+      run();
+    }
+  }, 400);
+}
+
+async function loadGardenCoreState() {
+  await fetchGardenCoreState();
+}
+
+async function loadGardenState() {
+  if (isFirstDayQaMode()) return;
+  if (!currentUser) {
+    state = cloneDefault();
+    publishSpecialFriendJourneyState();
+    return;
+  }
+
+  // 저장·수정 뒤의 전체 새로고침은 핵심 데이터와 세부 데이터를 모두 다시 읽습니다.
+  await fetchGardenCoreState();
+  await ensureGardenSecondaryLoaded({ force: true });
 }
 
 function promptForFirstTreeNameIfNeeded() {
@@ -2844,6 +2937,7 @@ async function hydrateGardenForCurrentUser() {
   if (isFirstDayQaMode()) {
     clearFirstDayQaTransientState();
     state = buildFirstDayQaState(firstDayQaMode);
+    authLoadFailed = false;
     setAuthError("");
     renderAuthUI();
     renderAll();
@@ -2853,8 +2947,11 @@ async function hydrateGardenForCurrentUser() {
 
   try {
     await ensureGardenProfile();
-    await loadGardenState();
+    // 첫 화면에 필요한 프로필·기록·정원(발견물)만 먼저 불러옵니다.
+    // 편지·친구·함께나무 세부는 첫 화면을 그린 뒤 백그라운드에서 이어서 불러옵니다.
+    await fetchGardenCoreState();
     await syncMyGardenAnimalVisit({ beginWhenReady: true, silent: true });
+    authLoadFailed = false;
     setAuthError("");
     configureRetentionWindPolling();
 
@@ -2872,9 +2969,17 @@ async function hydrateGardenForCurrentUser() {
 
     renderAuthUI();
     renderAll();
+
+    const sharedTreeUrlPending = Boolean(sharedTreeIdFromUrl() || togetherForestFriendIdFromUrl());
+    if (sharedTreeUrlPending) {
+      // 공유나무 링크로 바로 들어온 경우에는 나무 정보가 먼저 있어야 화면을 열 수 있습니다.
+      await ensureGardenSecondaryLoaded();
+      renderAll();
+    }
     restoreSharedTreeFromUrl();
     await previewFriendInviteFromUrl();
     promptForFirstTreeNameIfNeeded();
+    if (!sharedTreeUrlPending) scheduleGardenSecondaryLoad();
 
     // 이미 정원이 있는 사용자가 공유 링크를 다시 열면 기존 정원만 그대로 보여줍니다.
     // 데이터 생성 없이 안내를 한 번만 노출하고 URL/세션 의도를 정리합니다.
@@ -2887,10 +2992,13 @@ async function hydrateGardenForCurrentUser() {
       }, 180);
     }
   } catch (error) {
+    console.error("TodayForest garden hydration failed:", error);
+    gardenSecondaryLoadedForUser = "";
     state = cloneDefault();
+    authLoadFailed = Boolean(currentUser);
     renderAuthUI();
     renderAll();
-    setAuthError(databaseErrorMessage(error));
+    setAuthError(databaseErrorMessage(error), { retry: retryGardenHydration });
   }
 }
 
@@ -2915,6 +3023,13 @@ function openFriendsSheet() {
   renderFriends();
   showFriendsOverview();
   openSheet(els.friendsSheet);
+  // 친구·함께나무 정보가 아직 백그라운드 로드 전이면 시트를 연 시점에 먼저 불러옵니다.
+  if (currentUser && gardenSecondaryLoadedForUser !== currentUser.id) {
+    void ensureGardenSecondaryLoaded().then(() => {
+      if (!currentUser || isFirstDayQaMode()) return;
+      renderFriends();
+    });
+  }
 }
 
 function isTreeNameSetupRequired() {
@@ -2934,6 +3049,8 @@ function isFirstGardenOnboardingRequired() {
 function closeAllSheets({ force = false } = {}) {
   const treeNameSheetIsOpen = els.treeNameSheet && !els.treeNameSheet.classList.contains("hidden");
   if (!force && treeNameSheetIsOpen && isTreeNameSetupRequired()) return;
+  const wasEditingRecord = Boolean(els.recordSheet && !els.recordSheet.classList.contains("hidden"));
+  if (wasEditingRecord) flushRecordDraftSave();
   const wasViewingLetters = !els.lettersSheet.classList.contains("hidden");
   [els.recordSheet, els.recordsSheet, els.heartFruitSheet, els.friendsSheet, els.lettersSheet, els.feedbackSheet, els.supportSheet, els.accountMenuSheet, els.letterComposerSheet, els.treeNameSheet].filter(Boolean).forEach((sheet) => sheet.classList.add("hidden"));
   els.sheetOverlay.classList.add("hidden");
@@ -4786,7 +4903,7 @@ async function exchangeDecorationRecipe(recipeKey) {
     renderDecorationRecipeDialog();
     const message = String(error.message || "");
     showToast(message.includes("not find the function") || message.includes("schema cache")
-      ? "특별장식 SQL을 먼저 적용해 주세요."
+      ? "지금은 특별장식을 만들 수 없어요. 잠시 후 다시 시도해 주세요."
       : (message.includes("재료") ? "보관함 재료가 부족해요." : "특별장식을 만들지 못했어요. 잠시 후 다시 해주세요."));
     return;
   }
@@ -5210,7 +5327,7 @@ async function saveGardenDecorateMode() {
 
   if (error) {
     renderGardenDecorateControls(items);
-    showToast("보관함과 배치를 저장하지 못했어요. SQL 적용 여부를 확인해 주세요.");
+    showToast("보관함과 배치를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.");
     console.warn("TodayForest garden inventory layout save failed:", error);
     return;
   }
@@ -6648,7 +6765,7 @@ async function toggleHeartFruitVisibility() {
   const record = selectedHeartFruitRecord();
   if (!record) return;
   if (!heartFruitVisibilityReady) {
-    showToast("마음 열매 공개 설정 SQL을 먼저 적용해 주세요.");
+    showToast("지금은 공개 범위를 바꿀 수 없어요. 잠시 후 다시 시도해 주세요.");
     return;
   }
 
@@ -6675,31 +6792,302 @@ async function toggleHeartFruitVisibility() {
   showToast(nextValue ? "이 마음 열매를 친구에게 공개했어요." : "이 마음 열매를 나만 보도록 바꿨어요.");
 }
 
+let recordCalendarYear = null;
+let recordCalendarMonth = null;
+let recordCalendarTouched = false;
+let selectedRecordDateKey = "";
+let recordDraftSaveTimer = null;
+
+function recordDraftStorageKey() {
+  return `todayforest_record_draft_v1:${currentUser?.id || "guest"}`;
+}
+
+function clearRecordDraft() {
+  if (recordDraftSaveTimer) {
+    window.clearTimeout(recordDraftSaveTimer);
+    recordDraftSaveTimer = null;
+  }
+  try {
+    window.localStorage.removeItem(recordDraftStorageKey());
+  } catch (error) {
+    console.warn("TodayForest record draft clear skipped:", error);
+  }
+}
+
+function saveRecordDraft() {
+  if (isFirstDayQaMode() || isTutorialSandboxPreview()) return;
+  const oneLine = els.oneLine?.value || "";
+  const detail = els.detailText?.value || "";
+  const moods = normalizeMoodKeys(selectedMoods);
+  if (!oneLine.trim() && !detail.trim() && !moods.length) {
+    try {
+      window.localStorage.removeItem(recordDraftStorageKey());
+    } catch (_error) {}
+    return;
+  }
+  try {
+    window.localStorage.setItem(recordDraftStorageKey(), JSON.stringify({
+      mood: moods,
+      oneLine,
+      detail,
+      savedAt: Date.now(),
+    }));
+  } catch (error) {
+    console.warn("TodayForest record draft save skipped:", error);
+  }
+}
+
+function scheduleRecordDraftSave() {
+  if (recordDraftSaveTimer) window.clearTimeout(recordDraftSaveTimer);
+  recordDraftSaveTimer = window.setTimeout(() => {
+    recordDraftSaveTimer = null;
+    saveRecordDraft();
+  }, 180);
+}
+
+function flushRecordDraftSave() {
+  if (recordDraftSaveTimer) {
+    window.clearTimeout(recordDraftSaveTimer);
+    recordDraftSaveTimer = null;
+  }
+  saveRecordDraft();
+}
+
+function readRecordDraft() {
+  try {
+    const raw = window.localStorage.getItem(recordDraftStorageKey());
+    if (!raw) return null;
+    const draft = JSON.parse(raw);
+    if (!draft || typeof draft !== "object") return null;
+    const savedAt = Number(draft.savedAt || 0);
+    if (savedAt && Date.now() - savedAt > 30 * 24 * 60 * 60 * 1000) {
+      window.localStorage.removeItem(recordDraftStorageKey());
+      return null;
+    }
+    const moods = normalizeMoodKeys(draft.mood);
+    const oneLine = String(draft.oneLine || "").slice(0, 120);
+    const detail = String(draft.detail || "").slice(0, 1000);
+    if (!moods.length && !oneLine.trim() && !detail.trim()) return null;
+    return { moods, oneLine, detail };
+  } catch (error) {
+    console.warn("TodayForest record draft restore skipped:", error);
+    return null;
+  }
+}
+
+function restoreRecordDraftIfAvailable() {
+  if (hasSavedToday() || isFirstDayQaMode() || isTutorialSandboxPreview()) return;
+  // 같은 화면에서 이미 쓰고 있던 내용이 있으면 초안으로 덮어쓰지 않습니다.
+  if (els.oneLine?.value.trim() || els.detailText?.value.trim() || selectedMoods.length) return;
+  const draft = readRecordDraft();
+  if (!draft) {
+    els.recordDraftNote?.classList.add("hidden");
+    return;
+  }
+  selectedMoods = draft.moods;
+  if (els.oneLine) els.oneLine.value = draft.oneLine;
+  if (els.detailText) els.detailText.value = draft.detail;
+  if (draft.detail) {
+    els.detailWrap?.classList.remove("hidden");
+    if (els.toggleDetail) els.toggleDetail.innerHTML = '간단히 접기 <span aria-hidden="true">⌃</span>';
+  }
+  els.recordDraftNote?.classList.remove("hidden");
+}
+
+function clearRecordSaveError() {
+  els.recordSaveError?.classList.add("hidden");
+  if (els.recordSaveErrorText) els.recordSaveErrorText.textContent = "";
+  if (els.recordRetryButton) els.recordRetryButton.disabled = false;
+}
+
+function showRecordSaveError(message) {
+  if (els.recordSaveErrorText) els.recordSaveErrorText.textContent = message;
+  els.recordSaveError?.classList.remove("hidden");
+  els.recordSaveError?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+}
+
+function recordsByDateKey(records = state.records) {
+  const map = new Map();
+  (records || []).forEach((record) => {
+    const key = seoulDateKey(record.createdAt);
+    if (!key) return;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(record);
+  });
+  map.forEach((list) => list.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)));
+  return map;
+}
+
+function recordStatsForMonth(records, byDate, year, month) {
+  const monthPrefix = `${year}-${String(month + 1).padStart(2, "0")}-`;
+  const monthDays = [...byDate.keys()].filter((key) => key.startsWith(monthPrefix)).length;
+  const totalDays = byDate.size;
+
+  // 연속 기록: 오늘 기록했으면 오늘부터, 아직이면 어제부터 거꾸로 이어진 날 수를 셉니다.
+  const todayKey = seoulDateKey();
+  const cursor = new Date(`${todayKey}T12:00:00+09:00`);
+  if (!byDate.has(todayKey)) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  for (let step = 0; step < 3660; step += 1) {
+    if (!byDate.has(seoulDateKey(cursor))) break;
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  const moodCounts = new Map();
+  records.forEach((record) => {
+    normalizeMoodKeys(record.mood).forEach((key) => {
+      if (!moodMap[key]) return;
+      moodCounts.set(key, (moodCounts.get(key) || 0) + 1);
+    });
+  });
+  const topMoods = [...moodCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 3)
+    .map(([key, count]) => ({ key, count, ...moodMap[key] }));
+
+  return { monthDays, totalDays, streak, topMoods };
+}
+
+function shiftRecordCalendarMonth(delta) {
+  if (recordCalendarYear === null || recordCalendarMonth === null) return;
+  recordCalendarTouched = true;
+  const next = new Date(recordCalendarYear, recordCalendarMonth + delta, 1);
+  const todayKey = seoulDateKey();
+  const todayYear = Number(todayKey.slice(0, 4));
+  const todayMonth = Number(todayKey.slice(5, 7)) - 1;
+  if (next.getFullYear() > todayYear || (next.getFullYear() === todayYear && next.getMonth() > todayMonth)) return;
+  recordCalendarYear = next.getFullYear();
+  recordCalendarMonth = next.getMonth();
+  const prefix = `${recordCalendarYear}-${String(recordCalendarMonth + 1).padStart(2, "0")}-`;
+  const keys = [...recordsByDateKey().keys()].filter((key) => key.startsWith(prefix)).sort();
+  selectedRecordDateKey = keys.length ? keys[keys.length - 1] : "";
+  renderRecords();
+}
+
+function handleRecordCalendarClick(event) {
+  const button = event.target.closest?.("[data-record-date]");
+  if (!button || !els.recordsCalendarGrid?.contains(button)) return;
+  recordCalendarTouched = true;
+  selectedRecordDateKey = button.dataset.recordDate || "";
+  renderRecords();
+  els.recordsCalendarGrid?.querySelector(`[data-record-date="${selectedRecordDateKey}"]`)?.focus({ preventScroll: true });
+}
+
+function recordItemMarkup(record) {
+  return `
+    <article class="record-item">
+      <div class="record-item-head">
+        <div class="record-mood" aria-label="이날의 마음">${moodChipsMarkup(record.mood)}</div>
+        <span class="record-date">${escapeHTML(formatDate(record.createdAt))}</span>
+      </div>
+      <p class="record-text">${escapeHTML(record.oneLine)}</p>
+      ${record.detail ? `<p class="record-detail">${escapeHTML(record.detail)}</p>` : ""}
+    </article>
+  `;
+}
+
 function renderRecords() {
   const records = [...state.records].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const byDate = recordsByDateKey(records);
+  const todayKey = seoulDateKey();
+  const todayYear = Number(todayKey.slice(0, 4));
+  const todayMonth = Number(todayKey.slice(5, 7)) - 1;
+
+  // 처음 열 때는 이번 달을 보여 주고, 이번 달에 기록이 없으면 가장 최근 기록이 있는 달로 맞춥니다.
+  if (recordCalendarYear === null || recordCalendarMonth === null) {
+    recordCalendarYear = todayYear;
+    recordCalendarMonth = todayMonth;
+  }
+  if (!recordCalendarTouched && records.length) {
+    const currentPrefix = `${recordCalendarYear}-${String(recordCalendarMonth + 1).padStart(2, "0")}-`;
+    const hasCurrentMonthRecord = [...byDate.keys()].some((key) => key.startsWith(currentPrefix));
+    if (!hasCurrentMonthRecord) {
+      const latestKey = seoulDateKey(records[0].createdAt);
+      if (latestKey) {
+        recordCalendarYear = Number(latestKey.slice(0, 4));
+        recordCalendarMonth = Number(latestKey.slice(5, 7)) - 1;
+      }
+    }
+  }
+  // 선택된 날짜가 없거나 기록이 없는 날이면, 이번 달(오늘이 있으면 오늘) 또는 그 달의 마지막 기록일을 보여 줍니다.
+  if (!selectedRecordDateKey || !byDate.has(selectedRecordDateKey)) {
+    const monthPrefix = `${recordCalendarYear}-${String(recordCalendarMonth + 1).padStart(2, "0")}-`;
+    const monthKeys = [...byDate.keys()].filter((key) => key.startsWith(monthPrefix)).sort();
+    selectedRecordDateKey = (monthPrefix === todayKey.slice(0, 8) && byDate.has(todayKey))
+      ? todayKey
+      : (monthKeys.length ? monthKeys[monthKeys.length - 1] : "");
+  }
+
   els.recordsSummary.textContent = records.length
     ? `지금까지 ${records.length}개의 마음을 내 나무에 남겼어요. 짧은 한 줄도 충분히 소중한 기록이에요.`
     : "아직 남긴 기록이 없어요. 오늘의 마음 한 줄부터 가볍게 시작해볼래요?";
+
+  const isCurrentMonth = recordCalendarYear === todayYear && recordCalendarMonth === todayMonth;
+  const stats = recordStatsForMonth(records, byDate, recordCalendarYear, recordCalendarMonth);
+  if (els.recordsStats) {
+    els.recordsStats.innerHTML = `
+      <div class="records-stat"><span>${isCurrentMonth ? "이번 달 기록" : `${recordCalendarMonth + 1}월 기록`}</span><strong>${stats.monthDays}<small>일</small></strong></div>
+      <div class="records-stat"><span>총 기록</span><strong>${stats.totalDays}<small>일</small></strong></div>
+      <div class="records-stat"><span>연속 기록</span><strong>${stats.streak}<small>일</small></strong></div>
+      <div class="records-mood-stats">
+        <span class="records-mood-label">자주 고른 기분</span>
+        ${stats.topMoods.length
+          ? stats.topMoods.map((mood) => `<span class="records-mood-stat"><span aria-hidden="true">${mood.icon}</span>${escapeHTML(mood.label)} <b>${mood.count}</b></span>`).join("")
+          : '<span class="records-mood-stat">아직 없어요</span>'}
+      </div>
+    `;
+  }
+
+  if (els.recordsCalendarLabel) els.recordsCalendarLabel.textContent = `${recordCalendarYear}년 ${recordCalendarMonth + 1}월`;
+  if (els.recordsCalendarNext) els.recordsCalendarNext.disabled = isCurrentMonth;
+
+  if (els.recordsCalendarGrid) {
+    const firstWeekday = new Date(recordCalendarYear, recordCalendarMonth, 1).getDay();
+    const daysInMonth = new Date(recordCalendarYear, recordCalendarMonth + 1, 0).getDate();
+    const monthPrefix = `${recordCalendarYear}-${String(recordCalendarMonth + 1).padStart(2, "0")}`;
+    const cells = [];
+    for (let blank = 0; blank < firstWeekday; blank += 1) {
+      cells.push('<span class="records-calendar-cell is-empty" aria-hidden="true"></span>');
+    }
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const dateKey = `${monthPrefix}-${String(day).padStart(2, "0")}`;
+      const dayRecords = byDate.get(dateKey) || [];
+      const classes = ["records-calendar-cell"];
+      if (dayRecords.length) classes.push("has-record");
+      if (dateKey === todayKey) classes.push("is-today");
+      if (dateKey === selectedRecordDateKey) classes.push("is-selected");
+      const inner = `<span class="calendar-inner"><span>${day}</span>${dayRecords.length ? '<span class="calendar-dot" aria-hidden="true"></span>' : ""}</span>`;
+      if (dayRecords.length) {
+        cells.push(`<button type="button" class="${classes.join(" ")}" data-record-date="${escapeAttr(dateKey)}" aria-label="${recordCalendarYear}년 ${recordCalendarMonth + 1}월 ${day}일, 마음 기록 ${dayRecords.length}개" aria-pressed="${dateKey === selectedRecordDateKey}">${inner}</button>`);
+      } else {
+        cells.push(`<span class="${classes.join(" ")}">${inner}</span>`);
+      }
+    }
+    els.recordsCalendarGrid.innerHTML = cells.join("");
+  }
+
+  if (els.recordsCalendarDetail) {
+    const detailRecords = selectedRecordDateKey ? (byDate.get(selectedRecordDateKey) || []) : [];
+    if (detailRecords.length) {
+      els.recordsCalendarDetail.innerHTML = `
+        <p class="records-calendar-detail-label">${escapeHTML(formatDate(detailRecords[0].createdAt))}의 마음</p>
+        ${detailRecords.map((record) => recordItemMarkup(record)).join("")}
+      `;
+    } else if (records.length) {
+      els.recordsCalendarDetail.innerHTML = '<div class="records-calendar-empty">달력에서 마음이 남은 날짜를 눌러 그날의 기록을 볼 수 있어요.</div>';
+    } else {
+      els.recordsCalendarDetail.innerHTML = "";
+    }
+  }
 
   if (!records.length) {
     els.recordList.innerHTML = '<div class="empty-state">아직 기록이 없어요.<br />오늘 마음에 남은 한 줄을 내 나무에 남겨보세요.</div>';
     return;
   }
 
-  els.recordList.innerHTML = records.map((record) => {
-    return `
-      <article class="record-item">
-        <div class="record-item-head">
-          <div class="record-mood" aria-label="이날의 마음">${moodChipsMarkup(record.mood)}</div>
-          <span class="record-date">${escapeHTML(formatDate(record.createdAt))}</span>
-        </div>
-        <p class="record-text">${escapeHTML(record.oneLine)}</p>
-        ${record.detail ? `<p class="record-detail">${escapeHTML(record.detail)}</p>` : ""}
-      </article>
-    `;
-  }).join("");
+  els.recordList.innerHTML = records.map((record) => recordItemMarkup(record)).join("");
 }
-
 function renderLetters() {
   // 받은 편지는 읽기 전까지만 나뭇가지와 편지 화면에 머뭅니다.
   const placement = receivedLetterPlacementForGrowth(visualGrowthForGarden());
@@ -7552,7 +7940,12 @@ function friendForSharedTree(tree) {
   };
 }
 
-function openSharedTreeInvite(inviteId) {
+async function openSharedTreeInvite(inviteId) {
+  // 백그라운드 로드가 끝나기 전에 씨앗 제안을 눌렀다면 세부 데이터를 먼저 불러옵니다.
+  if (currentUser && gardenSecondaryLoadedForUser !== currentUser.id) {
+    await ensureGardenSecondaryLoaded();
+    renderAll();
+  }
   const invite = (state.sharedTreeInvites || []).find((item) => item.id === inviteId && item.direction === "incoming");
   if (!invite) {
     showToast("이 씨앗 제안은 더 이상 기다리고 있지 않아요.");
@@ -7806,7 +8199,7 @@ function sharedTreeStageForProgress(progress, target) {
 }
 
 function sharedTreeImagePath(stage) {
-  return `assets/garden/tree_growth/tree_stage${stage}_sunset.png`;
+  return `assets/garden/tree_growth/tree_stage${stage}_sunset.webp`;
 }
 
 const SHARED_TREE_V2_STAGE_CONFIG = Object.freeze({
@@ -11404,6 +11797,7 @@ async function submitGardenFeedback(event) {
 
 async function saveRecord(event) {
   event.preventDefault();
+  clearRecordSaveError();
   const oneLine = els.oneLine.value.trim();
   const detail = els.detailText.value.trim();
   const moodValue = serializeMoodKeys(selectedMoods);
@@ -11532,23 +11926,33 @@ async function saveRecord(event) {
   if (error) {
     if (String(error?.message || "").includes("TODAY_RECORD_ALREADY_SAVED")) {
       try {
-        await loadGardenState();
+        await loadGardenCoreState();
       } catch (loadError) {
         console.warn("TodayForest daily record refresh skipped:", loadError);
       }
+      clearRecordDraft();
+      clearRecordSaveError();
       closeAllSheets();
       renderAll();
       showToast("오늘의 마음은 이미 나무에 남겼어요. 내일 다시 와요.");
       return;
     }
-    showToast(databaseErrorMessage(error));
+    // 저장에 실패하면 입력값과 초안을 그대로 남기고 "다시 보내기" 버튼을 보여 줍니다.
+    const message = databaseErrorMessage(error);
+    flushRecordDraftSave();
+    showRecordSaveError(message);
+    showToast(message);
     return;
   }
 
   try {
-    await loadGardenState();
+    // 저장 직후에는 첫 화면에 쓰는 프로필·기록·정원만 다시 읽으면 충분합니다.
+    await loadGardenCoreState();
   } catch (loadError) {
-    showToast(databaseErrorMessage(loadError));
+    const message = databaseErrorMessage(loadError);
+    flushRecordDraftSave();
+    showRecordSaveError(message);
+    showToast(message);
     return;
   }
 
@@ -11568,6 +11972,13 @@ async function saveRecord(event) {
 
   els.recordForm.reset();
   selectedMoods = [];
+  clearRecordDraft();
+  clearRecordSaveError();
+  els.recordDraftNote?.classList.add("hidden");
+  selectedRecordDateKey = seoulDateKey();
+  recordCalendarYear = null;
+  recordCalendarMonth = null;
+  recordCalendarTouched = false;
   setMoodOptionsExpanded(false);
   renderMoodSelection();
   els.detailWrap.classList.add("hidden");
@@ -11657,7 +12068,7 @@ async function acceptFriendInvite() {
   button.disabled = false;
   button.textContent = "친구 되기";
   if (error) {
-    showToast(String(error.message || "친구 초대를 수락하지 못했어요."));
+    showToast(databaseErrorMessage(error));
     return;
   }
 
@@ -11773,9 +12184,45 @@ function escapeAttr(value) {
   return escapeHTML(value).replace(/`/g, "&#96;");
 }
 
-function setAuthError(message = "") {
-  els.authError.textContent = message;
+function setAuthError(message = "", { retry = null } = {}) {
+  // 로그인·초기 로드 실패는 사용자용 문구만 보여 주고, "다시 시도" 버튼으로 바로 재시도할 수 있게 합니다.
+  if (els.authErrorText) {
+    els.authErrorText.textContent = message;
+  } else {
+    els.authError.textContent = message;
+  }
   els.authError.classList.toggle("hidden", !message);
+  authRetryHandler = message && typeof retry === "function" ? retry : null;
+  if (els.authRetryButton) {
+    els.authRetryButton.classList.toggle("hidden", !authRetryHandler);
+    els.authRetryButton.disabled = false;
+    els.authRetryButton.textContent = "다시 시도";
+  }
+}
+
+async function retryGardenHydration() {
+  if (!currentUser || isFirstDayQaMode()) return;
+  await hydrateGardenForCurrentUser();
+}
+
+async function handleAuthRetryClick() {
+  const handler = authRetryHandler;
+  if (!handler || authBusy) return;
+  if (els.authRetryButton) {
+    els.authRetryButton.disabled = true;
+    els.authRetryButton.textContent = "다시 시도하는 중이에요";
+  }
+  try {
+    await handler();
+  } catch (error) {
+    console.error("TodayForest auth retry failed:", error);
+    setAuthError("아직 연결되지 않았어요. 잠시 후 다시 시도해 주세요.", { retry: handler });
+  } finally {
+    if (els.authRetryButton) {
+      els.authRetryButton.disabled = false;
+      els.authRetryButton.textContent = "다시 시도";
+    }
+  }
 }
 
 function sharedMemoryEntryRequested() {
@@ -11808,19 +12255,23 @@ function renderAuthUI() {
   const onboardingVisible = welcomeFlowMode === "onboarding";
   const welcomeSurfaceVisible = onboardingVisible || welcomeFlowMode === "transitioning";
   const hasPublicHome = Boolean(els.publicHome);
+  // 로그인은 되어 있지만 첫 데이터를 불러오지 못한 경우에는 다시 시도할 수 있는 로그인 화면을 보여 줍니다.
+  const signedInLoadFailed = isSignedIn && authLoadFailed;
   const showSharedMemoryEntry = !isSignedIn && publicEntryView === "shared-memory";
   const showPublicHome = !isSignedIn && publicEntryView === "home" && hasPublicHome;
-  const showAuthScreen = !isSignedIn && (publicEntryView === "auth" || (publicEntryView === "home" && !hasPublicHome));
+  const showAuthScreen = signedInLoadFailed || (!isSignedIn && (publicEntryView === "auth" || (publicEntryView === "home" && !hasPublicHome)));
 
   els.sharedMemoryEntry?.classList.toggle("hidden", !showSharedMemoryEntry);
   els.publicHome?.classList.toggle("hidden", !showPublicHome);
   els.authScreen.classList.toggle("hidden", !showAuthScreen);
+  if (els.signInKakao) els.signInKakao.classList.toggle("hidden", signedInLoadFailed);
+  els.authScreen?.querySelector(".auth-note")?.classList.toggle("hidden", signedInLoadFailed);
   document.body.classList.toggle("is-shared-memory-entry", showSharedMemoryEntry);
   document.body.classList.toggle("is-public-home", showPublicHome);
   document.body.classList.toggle("is-auth-entry", showAuthScreen);
 
   // 신규 사용자는 손님맞이 장면을 마칠 때까지 실제 정원 UI를 뒤에만 준비합니다.
-  els.gardenApp.classList.toggle("hidden", !isSignedIn || onboardingVisible);
+  els.gardenApp.classList.toggle("hidden", !isSignedIn || onboardingVisible || signedInLoadFailed);
   if (!welcomeSurfaceVisible && !isWelcomePreviewMode()) {
     els.welcomePreview?.classList.add("hidden");
   }
@@ -12179,11 +12630,12 @@ async function beginKakaoLogin() {
   const { error } = await supabase.auth.signInWithOAuth({ provider: "kakao", options: { redirectTo } });
 
   if (error) {
+    console.error("TodayForest Kakao login start failed:", error);
     authBusy = false;
     els.signInKakao.disabled = false;
     els.signInKakao.classList.remove("is-loading");
     els.signInKakao.lastChild.textContent = "카카오로 내 정원 시작하기";
-    setAuthError(`카카오 로그인 준비 중 문제가 생겼어요. ${error.message}`);
+    setAuthError("카카오 로그인을 시작하지 못했어요. 잠시 후 다시 시도해 주세요.", { retry: beginKakaoLogin });
   }
 }
 
@@ -12195,7 +12647,8 @@ async function handleOAuthCallback() {
 
   const { error } = await supabase.auth.exchangeCodeForSession(code);
   if (error) {
-    setAuthError("카카오 로그인 정보를 이어오지 못했어요. 다시 한 번 시도해 주세요.");
+    console.error("TodayForest Kakao login callback failed:", error);
+    setAuthError("카카오 로그인 정보를 이어오지 못했어요. 다시 한 번 시도해 주세요.", { retry: beginKakaoLogin });
     return;
   }
 
@@ -12216,6 +12669,7 @@ async function syncSession() {
     selectedAnimalV2VisitId = "";
     closeAnimalEncounterCard();
     state = cloneDefault();
+    gardenSecondaryLoadedForUser = "";
     selectedMoods = [];
     selectedLetterRecipientId = "";
     invitePreviewHandled = false;
@@ -12229,6 +12683,7 @@ async function syncSession() {
   if (!currentUser) {
     configureRetentionWindPolling();
     state = cloneDefault();
+    gardenSecondaryLoadedForUser = "";
     resetWelcomeOnboardingSurface();
   }
   renderAuthUI();
@@ -12261,6 +12716,7 @@ async function signOut() {
   treeNamePromptedForUserId = "";
   configureRetentionWindPolling();
   state = cloneDefault();
+  gardenSecondaryLoadedForUser = "";
   resetWelcomeOnboardingSurface();
   selectedLetterRecipientId = "";
   closeAllSheets();
@@ -12444,6 +12900,11 @@ async function openLettersSheet({ focus = "" } = {}) {
   focusLettersSheetSection(focus);
   if (!currentUser) return;
 
+  // 편지·친구 정보가 아직 백그라운드 로드 전이면 편지함을 연 이 시점에 먼저 불러옵니다.
+  if (gardenSecondaryLoadedForUser !== currentUser.id) {
+    await ensureGardenSecondaryLoaded();
+    renderLetters();
+  }
   await refreshLettersWhileOpen();
   focusLettersSheetSection(focus);
   scheduleReturnedGardenLettersSeen();
@@ -12500,7 +12961,7 @@ async function saveTreeName(event) {
       showToast("나무 이름은 한 번 정하면 바꿀 수 없어요.");
     } else {
       showToast(detail.includes("set_my_garden_tree_name") || detail.includes("tree_name")
-        ? "나무 이름 저장소를 아직 준비하지 못했어요. SQL을 먼저 적용해 주세요."
+        ? "나무 이름을 저장하지 못했어요. 잠시 후 다시 시도해 주세요."
         : "나무 이름을 저장하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     }
   } finally {
@@ -12561,6 +13022,7 @@ function bindEvents() {
   els.sharedMemoryExplore?.addEventListener("click", openPublicHomeFromSharedMemory);
   els.backToPublicHome?.addEventListener("click", returnToPublicHome);
   els.signInKakao?.addEventListener("click", beginKakaoLogin);
+  els.authRetryButton?.addEventListener("click", () => { void handleAuthRetryClick(); });
   syncSpecialFriendShortcutVisibility();
   window.addEventListener("todayforest:special-friend-live-state", (event) => {
     syncSpecialFriendShortcutVisibility(event.detail);
@@ -12610,6 +13072,8 @@ function bindEvents() {
   window.addEventListener("online", () => {
     if (currentUser && !document.hidden && !isFirstDayQaMode()) {
       void syncMyGardenAnimalVisit({ silent: true, rerender: true });
+      // 초기 로드가 연결 문제로 실패해 있다면, 다시 연결됐을 때 한 번 다시 시도합니다.
+      if (authLoadFailed && authRetryHandler) void handleAuthRetryClick();
     }
   });
   window.addEventListener("todayforest:tree-animal-call-sync", () => {
@@ -12632,11 +13096,16 @@ function bindEvents() {
       return;
     }
     setMoodOptionsExpanded(false);
+    clearRecordSaveError();
+    restoreRecordDraftIfAvailable();
     openSheet(els.recordSheet);
     renderMoodSelection();
     renderFirstWalkTutorial();
   });
   $("#openRecords").addEventListener("click", () => { renderRecords(); openSheet(els.recordsSheet); });
+  els.recordsCalendarPrev?.addEventListener("click", () => { shiftRecordCalendarMonth(-1); });
+  els.recordsCalendarNext?.addEventListener("click", () => { shiftRecordCalendarMonth(1); });
+  els.recordsCalendarGrid?.addEventListener("click", handleRecordCalendarClick);
   els.openHeartFruits?.addEventListener("click", openMyHeartFruits);
   els.heartFruitLayer?.addEventListener("click", (event) => {
     const fruit = event.target.closest?.(".heart-fruit");
@@ -12821,6 +13290,15 @@ function bindEvents() {
   els.animalEncounterSend?.addEventListener("click", openEncounterLetterComposer);
   window.addEventListener("resize", repositionOpenAnimalEncounterCard, { passive: true });
   els.recordForm.addEventListener("submit", saveRecord);
+  els.recordRetryButton?.addEventListener("click", () => {
+    if (els.recordForm?.requestSubmit) {
+      els.recordForm.requestSubmit();
+    } else {
+      els.recordForm?.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    }
+  });
+  els.oneLine?.addEventListener("input", scheduleRecordDraftSave);
+  els.detailText?.addEventListener("input", scheduleRecordDraftSave);
   els.toggleDetail.addEventListener("click", () => {
     const isHidden = els.detailWrap.classList.toggle("hidden");
     els.toggleDetail.innerHTML = isHidden ? '조금 더 적기 <span aria-hidden="true">⌄</span>' : '간단히 접기 <span aria-hidden="true">⌃</span>';
@@ -12835,6 +13313,7 @@ function bindEvents() {
     if (!moodKey || !selectedMoods.includes(moodKey)) return;
     selectedMoods = selectedMoods.filter((key) => key !== moodKey);
     renderMoodSelection();
+    scheduleRecordDraftSave();
   });
   $$(".mood-choice").forEach((button) => button.addEventListener("click", () => {
     const moodKey = button.dataset.mood;
@@ -12843,6 +13322,7 @@ function bindEvents() {
     if (selectedMoods.includes(moodKey)) {
       selectedMoods = selectedMoods.filter((key) => key !== moodKey);
       renderMoodSelection();
+      scheduleRecordDraftSave();
       return;
     }
 
@@ -12853,6 +13333,7 @@ function bindEvents() {
 
     selectedMoods = [...selectedMoods, moodKey];
     renderMoodSelection();
+    scheduleRecordDraftSave();
   }));
   $$('[data-close]').forEach((button) => button.addEventListener("click", closeAllSheets));
   els.sheetOverlay.addEventListener("click", closeAllSheets);
@@ -13648,8 +14129,17 @@ async function init() {
   setupGardenWorldSizing();
   setupFriendGardenWorldSizing();
   renderFeedbackCategorySelection();
-  await handleOAuthCallback();
-  await syncSession();
+  try {
+    await handleOAuthCallback();
+    await syncSession();
+  } catch (error) {
+    console.error("TodayForest initial session load failed:", error);
+    publicEntryView = "auth";
+    authLoadFailed = Boolean(currentUser);
+    renderAuthUI();
+    setAuthError("연결이 잠시 원활하지 않아요. 잠시 후 다시 시도해 주세요.", { retry: () => window.location.reload() });
+    return;
+  }
 
   // 로그인 전에는 공통 로그인 화면을 먼저 보여줍니다.
   // 손님맞이 장면은 로그인 후, 내 나무가 없는 신규 계정 전용으로 연결할 예정입니다.
@@ -13676,6 +14166,7 @@ async function init() {
       selectedAnimalV2VisitId = "";
       closeAnimalEncounterCard();
       state = cloneDefault();
+      gardenSecondaryLoadedForUser = "";
       selectedMoods = [];
       selectedLetterRecipientId = "";
       invitePreviewHandled = false;
@@ -13691,6 +14182,7 @@ async function init() {
       stopLettersAutoRefresh();
       configureRetentionWindPolling();
       state = cloneDefault();
+      gardenSecondaryLoadedForUser = "";
       resetWelcomeOnboardingSurface();
     }
     renderAuthUI();
