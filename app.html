@@ -308,6 +308,14 @@
       </div>
     </header>
 
+    <!-- GARDEN NEXT GOAL CHIP v1: 지금 할 일 한 가지를 작은 칩으로만 보여 줍니다. -->
+    <div class="garden-goal-row" id="gardenGoalRow">
+      <button class="garden-goal-chip" id="gardenGoalChip" type="button">
+        <span class="garden-goal-chip-icon" id="gardenGoalChipIcon" aria-hidden="true">🌱</span>
+        <span class="garden-goal-chip-text" id="gardenGoalChipText">첫 마음 기록 남기고 첫 정원 장식 받기</span>
+      </button>
+    </div>
+
     <section class="garden-stage" id="gardenStage" aria-label="내 나무가 있는 정원">
       <div class="pastel-glow glow-one"></div>
       <div class="pastel-glow glow-two"></div>
@@ -353,8 +361,8 @@
             <span aria-hidden="true">✦</span>
           </button>
           <div class="found-item-hint" id="foundItemHint" role="status" aria-live="polite" hidden>
-            <span>오늘 숲에서 작은 것을 찾았어요</span>
-            <strong>반짝이는 곳을 눌러보세요</strong>
+            <span id="foundItemHintKicker">오늘 숲에서 작은 것을 찾았어요</span>
+            <strong id="foundItemHintText">반짝이는 곳을 눌러보세요</strong>
           </div>
           <div class="ground-shadow" aria-hidden="true"></div>
         </div>
@@ -363,7 +371,7 @@
       <div class="found-item-reward-reveal" id="foundItemRewardReveal" role="status" aria-live="polite" hidden>
         <div class="found-item-reward-glow" aria-hidden="true"></div>
         <div class="found-item-reward-card">
-          <span class="found-item-reward-kicker">숲에서 작은 것을 찾았어요</span>
+          <span class="found-item-reward-kicker" id="foundItemRewardKicker">숲에서 작은 것을 찾았어요</span>
           <span class="found-item-reward-art" aria-hidden="true">
             <i class="found-item-reward-spark is-one">✦</i>
             <i class="found-item-reward-spark is-two">✦</i>
@@ -373,6 +381,10 @@
           <strong id="foundItemRewardName">작은 것</strong>
           <p id="foundItemRewardDetail"></p>
           <small id="foundItemRewardDestination"></small>
+          <div class="found-item-reward-actions" id="foundItemRewardActions" hidden>
+            <button class="found-item-reward-action" id="foundItemRewardAction" type="button">정원 꾸미기로 확인하기</button>
+            <button class="found-item-reward-dismiss" id="foundItemRewardDismiss" type="button">나중에 볼래요</button>
+          </div>
         </div>
       </div>
 
@@ -620,6 +632,7 @@
         <h2 id="firstWalkTutorialTitle"></h2>
         <p id="firstWalkTutorialBody"></p>
         <small id="firstWalkTutorialHint"></small>
+        <button class="first-walk-complete-action" id="firstWalkCompleteAction" type="button" hidden>정원 꾸미기로 확인하기</button>
       </div>
     </section>
   </main>

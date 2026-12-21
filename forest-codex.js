@@ -1,4 +1,4 @@
-import { DECORATION_RECIPE_CATALOG } from "./decoration-recipes.js?v=decoration-recipes-v1";
+import { DECORATION_RECIPE_CATALOG } from "./decoration-recipes.js?v=decoration-recipes-v1-4";
 
 const BASIC_DECORATIONS = Object.freeze([
   { itemKey: "pink_wildflower", name: "분홍 들꽃", detail: "작은 들꽃이 나무 가까이에 피었어요.", asset: "assets/decorations/pink-wildflower.png" },
