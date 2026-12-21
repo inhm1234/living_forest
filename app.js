@@ -3064,6 +3064,7 @@ function closeAllSheets({ force = false } = {}) {
     window.clearTimeout(returnedLetterSeenTimer);
     returnedLetterSeenTimer = null;
   }
+  window.TodayForestBlogPoints?.closeSheet?.();
 }
 
 function getStage() {
@@ -7422,6 +7423,11 @@ async function submitSpecialForestFriendPreviewLetter() {
       returnAt: result.return_at,
       letterId: result.letter_id || "",
     };
+
+    // 상상둥의 작업실 포인트 연동: 특별친구 편지 저장 성공 직후 forest_letter(+5P) 적립을 알린다.
+    window.dispatchEvent(new CustomEvent("todayforest:garden-letter-sent", {
+      detail: { letterId: result.letter_id || "", recipientName: journey.recipientName },
+    }));
     if (!journey.availableAt || !journey.returnAt) {
       throw new Error("SPECIAL_FRIEND_DELIVERY_SETUP_FAILED");
     }
@@ -7594,6 +7600,11 @@ async function sendGardenLetter(event) {
     const availableAt = letter.available_at || new Date(Date.now() + fallbackDeliveryMs).toISOString();
     const sentAt = new Date().toISOString();
     const outgoingId = letter.letter_id || `pending-${Date.now()}`;
+
+    // 상상둥의 작업실 포인트 연동: 편지 저장 성공 직후 forest_letter(+5P) 적립을 알린다.
+    window.dispatchEvent(new CustomEvent("todayforest:garden-letter-sent", {
+      detail: { letterId: letter.letter_id || "", recipientName },
+    }));
 
     rememberAnimalDelivery(outgoingId, animal, sentAt, availableAt, {
       to: recipientName,

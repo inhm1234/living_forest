@@ -1,0 +1,336 @@
+/* 오늘의숲 활동 ↔ 상상둥의 작업실 포인트 연동 UI
+   세계관을 해치지 않는 작은 칩 · 바텀시트 · 토스트만 담당합니다. */
+
+.bfp-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px 13px;
+  border: 1px solid rgba(108, 170, 134, 0.32);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #3f6652;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(86, 150, 105, 0.12);
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.bfp-chip:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 14px 28px rgba(86, 150, 105, 0.16);
+}
+.bfp-chip:focus-visible {
+  outline: 3px solid rgba(115, 173, 141, 0.4);
+  outline-offset: 3px;
+}
+.bfp-chip-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: linear-gradient(145deg, #e7f6ec, #d4eedd);
+  font-size: 17px;
+}
+.bfp-chip.is-linked .bfp-chip-icon {
+  background: linear-gradient(145deg, #d9f2e2, #bfe6cd);
+}
+.bfp-chip-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.bfp-chip-copy b {
+  color: #3f6652;
+  font-size: 13px;
+  font-weight: 950;
+}
+.bfp-chip-copy small {
+  overflow: hidden;
+  color: #74907f;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bfp-chip-arrow {
+  flex: 0 0 auto;
+  color: #8bb39a;
+  font-size: 21px;
+  line-height: 1;
+}
+
+.bfp-scrim {
+  position: fixed;
+  z-index: 54;
+  inset: 0;
+  background: rgba(45, 66, 56, 0.28);
+  backdrop-filter: blur(5px);
+}
+.bfp-scrim.hidden { display: none; }
+
+.bfp-sheet {
+  z-index: 55;
+  background: rgba(250, 253, 251, 0.97);
+  border-color: rgba(255, 255, 255, 0.92);
+}
+
+.bfp-intro {
+  margin: 14px 0 0;
+  color: #5d7483;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.62;
+}
+.bfp-rules {
+  display: grid;
+  gap: 7px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bfp-rules li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  border: 1px solid rgba(108, 170, 134, 0.2);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #4f6a7b;
+  font-size: 12.5px;
+  font-weight: 850;
+}
+.bfp-rules li b {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  color: #3d7a5b;
+  font-size: 13.5px;
+  font-weight: 950;
+}
+.bfp-rules li small {
+  color: #93a7b3;
+  font-size: 10.5px;
+  font-weight: 750;
+}
+
+.bfp-form { margin-top: 15px; }
+.bfp-field { display: block; margin-top: 11px; }
+.bfp-field:first-child { margin-top: 0; }
+.bfp-field span {
+  display: block;
+  margin-bottom: 6px;
+  color: #607789;
+  font-size: 12.5px;
+  font-weight: 900;
+}
+.bfp-field input {
+  display: block;
+  width: 100%;
+  padding: 12px 13px;
+  border: 1px solid #dbe6df;
+  border-radius: 15px;
+  background: #fff;
+  color: #3d5160;
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+  box-shadow: inset 0 1px 1px rgba(74, 96, 111, 0.03);
+}
+.bfp-field input::placeholder { color: #a9b8c1; font-weight: 600; }
+.bfp-field input:focus {
+  outline: none;
+  border-color: #8dc2a0;
+  box-shadow: 0 0 0 3px rgba(115, 173, 141, 0.18);
+}
+
+.bfp-msg {
+  min-height: 18px;
+  margin: 10px 2px 0;
+  color: #4a8a66;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+.bfp-msg.is-error { color: #bc6e82; }
+.bfp-msg:empty { display: none; }
+
+.bfp-primary {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 14px;
+  border: 0;
+  border-radius: 17px;
+  background: linear-gradient(135deg, #87caa0, #5f9a7a);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 950;
+  box-shadow: 0 13px 22px rgba(86, 150, 105, 0.22);
+  cursor: pointer;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+}
+.bfp-primary:hover { transform: translateY(-1px); }
+.bfp-primary:disabled { cursor: wait; opacity: 0.72; transform: none; }
+.bfp-primary:focus-visible { outline: 3px solid rgba(115, 173, 141, 0.4); outline-offset: 3px; }
+
+.bfp-signup {
+  margin: 13px 0 0;
+  color: #7f929f;
+  font-size: 12px;
+  font-weight: 750;
+  text-align: center;
+}
+.bfp-signup a {
+  color: #3f7a5b;
+  font-weight: 900;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.bfp-footnote {
+  margin: 10px 0 0;
+  color: #9aadb7;
+  font-size: 10.5px;
+  font-weight: 650;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.bfp-linked-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-top: 14px;
+  padding: 12px 13px;
+  border: 1px solid rgba(108, 170, 134, 0.26);
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(232, 247, 238, 0.9), rgba(255, 255, 255, 0.85));
+}
+.bfp-linked-leaf {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: #d8f0e1;
+  font-size: 18px;
+}
+.bfp-linked-card b {
+  display: block;
+  color: #35614a;
+  font-size: 14px;
+  font-weight: 950;
+}
+.bfp-linked-card p {
+  margin: 3px 0 0;
+  color: #74907f;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.bfp-balance {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 13px 14px;
+  border-radius: 17px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(133, 173, 195, 0.2);
+}
+.bfp-balance span {
+  color: #6d8494;
+  font-size: 12.5px;
+  font-weight: 850;
+}
+.bfp-balance strong {
+  color: #35614a;
+  font-size: 20px;
+  font-weight: 950;
+  letter-spacing: -0.03em;
+}
+.bfp-linked-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 14px;
+}
+.bfp-ghost,
+.bfp-unlink {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 10px;
+  border-radius: 15px;
+  font-size: 12.5px;
+  font-weight: 900;
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+}
+.bfp-ghost {
+  border: 1px solid rgba(108, 170, 134, 0.35);
+  background: rgba(255, 255, 255, 0.85);
+  color: #3f7a5b;
+}
+.bfp-unlink {
+  border: 1px solid rgba(188, 110, 130, 0.25);
+  background: #fff5f7;
+  color: #b06a7d;
+}
+.bfp-ghost:focus-visible,
+.bfp-unlink:focus-visible {
+  outline: 3px solid rgba(115, 173, 141, 0.4);
+  outline-offset: 3px;
+}
+
+/* 적립 토스트 — 화면 하단, 기존 숲 토스트(.toast) 위에 겹치지 않게 놓는다. */
+.bfp-toast {
+  position: fixed;
+  z-index: 95;
+  left: 50%;
+  bottom: max(148px, calc(env(safe-area-inset-bottom) + 148px));
+  max-width: calc(100% - 32px);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 11px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 999px;
+  background: linear-gradient(135deg, #3f7a5b, #2f5d46);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 14px 30px rgba(38, 74, 55, 0.32);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-50%) translateY(8px);
+  transition: opacity 0.22s ease, transform 0.22s ease, visibility 0.22s ease;
+  pointer-events: none;
+}
+.bfp-toast.is-visible {
+  opacity: 1;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+@media (max-width: 420px) {
+  .bfp-toast { font-size: 12px; padding: 10px 14px; bottom: max(142px, calc(env(safe-area-inset-bottom) + 142px)); }
+  .bfp-rules li { padding: 9px 12px; }
+}

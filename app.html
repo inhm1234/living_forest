@@ -61,6 +61,7 @@
   <link rel="stylesheet" href="friend-connection-safety.css?v=phase8-6-link-purpose-v1-2" />
   <link rel="stylesheet" href="first-day-qa.css?v=first-day-qa-v1-0" />
   <link rel="stylesheet" href="garden-mobile-density.css?v=garden-mobile-density-v1-0" />
+  <link rel="stylesheet" href="blog-points-link.css?v=blog-points-v1" />
   <script>
     // DEV 주소에서는 실제 GA4로 전송하지 않아 운영 통계를 섞지 않습니다.
     // 운영 루트(/)에 같은 파일을 반영하면 G-YC872G7MH1로 자동 전송됩니다.
@@ -262,6 +263,14 @@
           <span id="authErrorText"></span>
           <button type="button" class="auth-retry-button hidden" id="authRetryButton">다시 시도</button>
         </div>
+        <button type="button" class="bfp-chip" id="bfpOpenFromAuth" data-bfp-open aria-label="상상둥의 작업실 포인트 연동">
+          <span class="bfp-chip-icon" aria-hidden="true">🌿</span>
+          <span class="bfp-chip-copy">
+            <b>작업실 포인트 연동</b>
+            <small id="bfpAuthStatus">오늘의숲 활동으로 작업실 포인트 받기</small>
+          </span>
+          <span class="bfp-chip-arrow" aria-hidden="true">›</span>
+        </button>
       </div>
     </div>
   </section>
@@ -973,6 +982,15 @@
         <span class="account-menu-action-arrow" aria-hidden="true">›</span>
       </button>
 
+      <button class="account-menu-action bfp-account-action" id="bfpOpenFromAccount" data-bfp-open type="button">
+        <span class="account-menu-action-icon" aria-hidden="true">🌿</span>
+        <span class="account-menu-action-copy">
+          <b>작업실 포인트 연동</b>
+          <small id="bfpAccountStatus">오늘의숲 활동으로 작업실 포인트를 받아요.</small>
+        </span>
+        <span class="account-menu-action-arrow" aria-hidden="true">›</span>
+      </button>
+
       <button class="account-menu-action account-menu-signout" id="signOutButton" type="button">
         <span class="account-menu-action-icon" aria-hidden="true">↪</span>
         <span class="account-menu-action-copy">
@@ -984,6 +1002,58 @@
     </div>
 
     <p class="sheet-footnote account-menu-footnote">로그아웃하기 전 확인창이 한 번 더 나타나요.</p>
+  </section>
+
+  <!-- 상상둥의 작업실 포인트 연동 (blog-points-link.js) -->
+  <div class="bfp-scrim hidden" id="blogPointsScrim" aria-hidden="true"></div>
+  <section class="bottom-sheet bfp-sheet hidden" id="blogPointsSheet" role="dialog" aria-modal="true" aria-labelledby="blogPointsSheetTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div>
+        <p class="sheet-kicker">WORKSHOP POINTS</p>
+        <h2 id="blogPointsSheetTitle">🌿 작업실 포인트 연동</h2>
+      </div>
+      <button class="close-button" data-bfp-close type="button" aria-label="작업실 포인트 연동 닫기">×</button>
+    </div>
+
+    <div id="bfpConnectView">
+      <p class="bfp-intro">〈상상둥의 작업실〉 계정을 한 번 연결해 두면, 오늘의숲에서 마음을 남기고 편지를 보낼 때마다 작업실 포인트가 함께 쌓여요.</p>
+      <ul class="bfp-rules" aria-label="오늘의숲 활동 포인트">
+        <li><span>오늘의숲 출석</span><b>+10P <small>하루 1회</small></b></li>
+        <li><span>마음 기록 쓰기</span><b>+15P <small>하루 2회</small></b></li>
+        <li><span>숲 편지 보내기</span><b>+5P <small>하루 3회</small></b></li>
+      </ul>
+      <form id="bfpConnectForm" class="bfp-form" novalidate>
+        <label class="bfp-field"><span>작업실 아이디</span><input id="bfpUsername" type="text" maxlength="16" autocomplete="username" placeholder="작업실 아이디" spellcheck="false" /></label>
+        <label class="bfp-field"><span>비밀번호</span><input id="bfpPassword" type="password" maxlength="100" autocomplete="current-password" placeholder="비밀번호" /></label>
+        <p class="bfp-msg" id="bfpConnectMsg" role="status"></p>
+        <button type="submit" class="bfp-primary" id="bfpConnectSubmit">연결하고 출석 포인트 받기</button>
+      </form>
+      <p class="bfp-signup">아직 작업실 계정이 없다면? <a href="https://inhm1234.github.io/lounge/" target="_blank" rel="noopener">만들기</a></p>
+      <p class="bfp-footnote">비밀번호는 저장하지 않아요. 연결한 뒤에는 작업실 로그인 토큰만 이 기기에 보관합니다.</p>
+    </div>
+
+    <div id="bfpLinkedView" class="hidden">
+      <div class="bfp-linked-card">
+        <span class="bfp-linked-leaf" aria-hidden="true">🌿</span>
+        <div>
+          <b id="bfpLinkedName">작업실 계정</b>
+          <p>오늘의숲 활동이 작업실 포인트로 적립되고 있어요.</p>
+        </div>
+      </div>
+      <div class="bfp-balance"><span>작업실 보유 포인트</span><strong id="bfpBalance">— P</strong></div>
+      <ul class="bfp-rules" aria-label="오늘의숲 활동 포인트">
+        <li><span>오늘의숲 출석</span><b>+10P <small>하루 1회</small></b></li>
+        <li><span>마음 기록 쓰기</span><b>+15P <small>하루 2회</small></b></li>
+        <li><span>숲 편지 보내기</span><b>+5P <small>하루 3회</small></b></li>
+      </ul>
+      <p class="bfp-msg" id="bfpLinkedMsg" role="status"></p>
+      <div class="bfp-linked-actions">
+        <a class="bfp-ghost" href="https://inhm1234.github.io/" target="_blank" rel="noopener">작업실 가기 ↗</a>
+        <button type="button" class="bfp-unlink" id="bfpUnlink">연동 해제</button>
+      </div>
+      <p class="bfp-footnote">연동 해제는 이 기기에서만 이뤄지고, 이미 쌓인 포인트는 그대로 남아요.</p>
+    </div>
   </section>
 
   <div class="sheet-overlay hidden" id="sheetOverlay" aria-hidden="true"></div>
@@ -1489,6 +1559,7 @@
   <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v1"></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v1"></script>
   <script type="module" src="app.js?v=forest-refresh-v1"></script>
+  <script src="blog-points-link.js?v=blog-points-v1" defer></script>
   <script type="module" src="forest-codex.js?v=forest-codex-v1-4"></script>
   <script type="module" src="friend-connection-safety.js?v=first-day-qa-v1-0"></script>
   <script type="module" src="tree-animal-call.js?v=tree-call-decorate-fix-v2"></script>
