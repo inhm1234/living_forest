@@ -393,6 +393,13 @@
       award: award,
       openSheet: openSheet,
       closeSheet: closeSheet,
+      // 모두의 숲 보상(+3P/+5P)처럼 다른 모듈이 적립한 뒤 잔액 표시를 맞춥니다.
+      syncBalance: function (points) {
+        if (points == null || !Number.isFinite(Number(points))) return;
+        state.points = Number(points);
+        if (state.token) state.connected = true;
+        renderStatus();
+      },
       getState: function () {
         return { connected: state.connected, points: state.points, account: state.account };
       },

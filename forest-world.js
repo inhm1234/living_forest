@@ -12,14 +12,19 @@
  *  · 정체성: 물을 붓는 방식이 아니라 ‘따뜻한 마음 남기기’입니다.
  *      남의 나무에는 6가지 마음 스탬프(🌿☀️🌙✨🍃🌸)와 짧은 한마디(선택, 40자)를 남기고,
  *      내 나무에는 도착한 마음들을 모아 봅니다.
- *  · 쓰기는 Supabase SECURITY DEFINER RPC 두 개로만:
- *      upsert_my_world_tree(p_slot_id | null)  ·  cheer_world_tree(p_tree_user_id, p_stamp_key, p_note)
- *      읽기는 get_world_* · 받은 마음함은 get_world_tree_notes(p_tree_user_id, p_limit)
+ *  · 쓰기는 Supabase SECURITY DEFINER RPC 로만:
+ *      upsert_my_world_tree(p_slot_id | null)  ·  cheer_world_tree(p_tree_user_id, p_stamp_key, p_note, p_blog_token)
+ *      toggle_world_neighbor(p_target_user_id) · claim_world_treasure(p_treasure_key, p_blog_token)
+ *      읽기는 get_world_* · 받은 마음함은 get_world_tree_notes · 내 통계는 get_world_my_stats
+ *      이웃 목록은 get_my_world_neighbors · 오늘의 숨은 보물은 get_world_treasures
+ *  · 1단계 확장: 💛 마음 보상(작업실 +3P, 하루 5회 · 마일스톤 3단계 · 받은 마음 오라)
+ *      🤝 이웃/맞이웃 · 🎁 날짜 결정적 숨은 보물(황금 도토리·희귀 나비·작은 여우, +5P)
+ *      ✨ 공동 숲 마음 축제 게이지(이번 주 50개 목표 · 오로라/반딧불)
  *  · 모듈은 app.html 에서 지연 로드되며, 월드를 열기 전까지는 어떤 요청도 보내지 않습니다.
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v4-0";
+const WORLD_MODULE_VERSION = "forest-world-v5-0";
 const SECTOR_W = 3200;
 const WORLD_H = 1700;
 const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
@@ -142,6 +147,35 @@ const HEART_STAMP_MAP = new Map([
 const HEART_NOTE_MAX = 40;
 const HEART_NOTES_LIMIT = 8;
 
+/* 💛 마음 나누기 마일스톤 3단계 (누적 보낸 마음 수 기준) */
+const MILESTONES = [
+  { key: "lamp", count: 3, icon: "🏮", name: "온기 등불", desc: "마음을 3번 나누면 내 나무 곁에 온기 등불이 켜져요." },
+  { key: "mailbox", count: 10, icon: "📮", name: "마음 우체통", desc: "마음을 10번 나누면 마음 우체통이 놓여요." },
+  { key: "garland", count: 30, icon: "🎐", name: "별빛 가랜드", desc: "마음을 30번 나누면 별빛 가랜드가 반짝여요." },
+];
+
+/* 🎁 날짜(KST)로 결정되는 숨은 보물 · 방랑 손님 3종 */
+const TREASURE_KINDS = {
+  golden_acorn: { key: "golden_acorn", icon: "🌰", label: "황금 도토리", cls: "is-acorn", found: "반짝이는 황금 도토리를 발견했어요!" },
+  rare_butterfly: { key: "rare_butterfly", icon: "🦋", label: "희귀 나비", cls: "is-butterfly", found: "희귀 나비가 손끝에 앉았어요!" },
+  little_fox: { key: "little_fox", icon: "🦊", label: "작은 여우", cls: "is-fox", found: "작은 여우가 꼬리를 흔들며 인사해요!" },
+};
+
+/* 받은 마음(cheer_count)이 쌓일수록 나무 주변 빛무리·꽃잎/별빛 오라가 풍성해집니다. */
+const HEART_LOVE_TIERS = [
+  { key: 4, min: 30, cls: "loved-4", label: "별빛 오라" },
+  { key: 3, min: 15, cls: "loved-3", label: "꽃잎 오라" },
+  { key: 2, min: 5, cls: "loved-2", label: "빛무리" },
+  { key: 1, min: 1, cls: "loved-1", label: "온기" },
+  { key: 0, min: 0, cls: "loved-0", label: "" },
+];
+const HEART_LOVE_CLASSES = HEART_LOVE_TIERS.map((tier) => tier.cls);
+
+function heartTierFor(count) {
+  const n = Math.max(0, Math.round(Number(count) || 0));
+  return HEART_LOVE_TIERS.find((tier) => n >= tier.min) || HEART_LOVE_TIERS[HEART_LOVE_TIERS.length - 1];
+}
+
 const BUTTERFLY_SPOTS = [
   { x: 13, y: 83, hue: 330, dur: 7.5 },
   { x: 23, y: 73, hue: 45, dur: 8.8 },
@@ -209,7 +243,17 @@ const state = {
   trees: [],
   treeMap: new Map(),
   treesBySector: new Map(),
-  summary: { totalTrees: 0, totalSectors: 0 },
+  summary: { totalTrees: 0, totalSectors: 0, totalHearts: 0, weeklyHearts: 0, weeklyGoal: 50, festivalActive: false },
+  myStats: { sentHearts: 0, sentToday: 0, receivedHearts: 0, loaded: false },
+  neighbors: new Map(),
+  neighborsLoaded: false,
+  neighborsBusy: false,
+  treasures: [],
+  treasuresLoaded: false,
+  treasuresBusy: false,
+  modal: "",
+  festivalNotified: false,
+  milestoneToastShown: "",
   loadedSectors: new Set(),
   loadingSectors: new Set(),
   worldSectors: MIN_SECTORS,
@@ -495,6 +539,15 @@ function worldTemplate() {
         <button type="button" class="world-random-button" id="worldRandomButton" aria-label="랜덤 나무 구경"><span aria-hidden="true">🎲</span><b><span class="world-random-long">랜덤 나무 구경</span><span class="world-random-short">랜덤</span></b></button>
       </div>
 
+      <div class="world-eco-bar" id="worldEcoBar" aria-label="숲 소식 · 이웃 · 마음 축제">
+        <button type="button" class="world-eco-chip world-neighbor-button" id="worldNeighborButton" aria-haspopup="dialog" aria-controls="worldNeighborModal"><span aria-hidden="true">👥</span><b>이웃</b><em id="worldNeighborCount">0</em></button>
+        <button type="button" class="world-eco-chip world-festival-pill" id="worldFestivalPill" aria-haspopup="dialog" aria-controls="worldFestivalModal" aria-label="공동 숲 마음 축제">
+          <span class="world-festival-label"><span aria-hidden="true">✨</span> 숲 마음 <b id="worldFestivalCount">0</b>/<span id="worldFestivalGoal">50</span></span>
+          <span class="world-festival-track" aria-hidden="true"><i id="worldFestivalFill"></i></span>
+        </button>
+        <button type="button" class="world-eco-chip world-milestone-chip" id="worldMilestoneButton" aria-haspopup="dialog" aria-controls="worldMilestoneModal"><span aria-hidden="true" id="worldMilestoneIcon">💛</span><b>보낸 마음</b><em id="worldSentCount">0</em></button>
+      </div>
+
       <div class="world-viewport" id="worldViewport" tabindex="0" aria-label="모두의 숲 캔버스. 끌어서 둘러보고, 나무를 눌러 관찰할 수 있어요.">
         <div class="world-backdrop" aria-hidden="true">
           <div class="world-sky">
@@ -504,6 +557,8 @@ function worldTemplate() {
             <span class="world-stars" id="worldStars"></span>
           </div>
           <div class="world-clouds" id="worldClouds"></div>
+          <div class="world-aurora" id="worldAurora" aria-hidden="true"><i></i><i></i><i></i></div>
+          <div class="world-festival-fireflies" id="worldFestivalFireflies" aria-hidden="true"></div>
         </div>
         <div class="world-stage" id="worldStage" data-time="day" style="width:${MIN_SECTORS * SECTOR_W}px">
           <div class="world-sectors" id="worldSectors"></div>
@@ -558,6 +613,10 @@ function worldTemplate() {
           <div><span aria-hidden="true">📅</span><b id="worldCardDays"></b><small>함께한 마음</small></div>
           <div><span aria-hidden="true">💛</span><b id="worldCardCheers"></b><small>받은 마음</small></div>
         </div>
+        <div class="world-card-neighbor-wrap" id="worldCardNeighborWrap" hidden>
+          <button type="button" class="world-card-neighbor" id="worldCardNeighbor" aria-pressed="false">🤝 이웃 추가</button>
+        </div>
+        <div class="world-card-milestones" id="worldCardMilestones" hidden></div>
         <div class="world-card-decos-wrap">
           <p class="world-card-decos-title">대표 장식</p>
           <div class="world-card-decos" id="worldCardDecos"></div>
@@ -584,6 +643,37 @@ function worldTemplate() {
         </div>
         <p class="world-card-foot" id="worldCardFoot">마음 기록 본문은 보이지 않아요. 정원 이름·나무 단계·일수·기분 성향만 함께해요.</p>
       </aside>
+
+      <div class="world-modal hidden" id="worldNeighborModal" role="dialog" aria-modal="true" aria-labelledby="worldNeighborTitle">
+        <div class="world-modal-card">
+          <button type="button" class="world-modal-close" id="worldNeighborClose" aria-label="내 이웃 닫기">×</button>
+          <p class="world-modal-kicker">MY NEIGHBORS</p>
+          <h3 class="world-modal-title" id="worldNeighborTitle"><span aria-hidden="true">👥</span> 내 이웃</h3>
+          <p class="world-modal-desc">이웃의 나무로 바로 찾아갈 수 있어요. 서로 이웃이면 💛 맞이웃!</p>
+          <ul class="world-neighbor-list" id="worldNeighborList"></ul>
+          <p class="world-neighbor-empty hidden" id="worldNeighborEmpty">아직 이웃이 없어요. 마음에 드는 나무 카드에서 「🤝 이웃 추가」를 눌러 보세요.</p>
+        </div>
+      </div>
+
+      <div class="world-modal hidden" id="worldMilestoneModal" role="dialog" aria-modal="true" aria-labelledby="worldMilestoneTitle">
+        <div class="world-modal-card">
+          <button type="button" class="world-modal-close" id="worldMilestoneClose" aria-label="마음 보상 닫기">×</button>
+          <p class="world-modal-kicker">HEART MILESTONES</p>
+          <h3 class="world-modal-title" id="worldMilestoneTitle"><span aria-hidden="true">💛</span> 마음 나누기 보상</h3>
+          <p class="world-modal-desc" id="worldMilestoneDesc"></p>
+          <ul class="world-milestone-list" id="worldMilestoneList"></ul>
+          <p class="world-modal-note">작업실 포인트를 연동하면 마음을 남길 때마다 +3P(하루 최대 5번)가 함께 쌓여요.</p>
+        </div>
+      </div>
+
+      <div class="world-modal hidden" id="worldFestivalModal" role="dialog" aria-modal="true" aria-labelledby="worldFestivalTitle">
+        <div class="world-modal-card">
+          <button type="button" class="world-modal-close" id="worldFestivalClose" aria-label="공동 숲 마음 축제 닫기">×</button>
+          <p class="world-modal-kicker">FOREST HEART FESTIVAL</p>
+          <h3 class="world-modal-title" id="worldFestivalTitle"><span aria-hidden="true">✨</span> 공동 숲 마음 축제</h3>
+          <div id="worldFestivalBody"></div>
+        </div>
+      </div>
 
       <div class="world-toast hidden" id="worldToast" role="status" aria-live="polite"></div>
     </div>
@@ -619,6 +709,19 @@ function buildBackdrop() {
     els.clouds.innerHTML = defs.map((d) =>
       `<span class="world-cloud" style="top:${d.top}%;--scale:${d.scale};--dur:${d.dur}s;--delay:${d.delay}s;--op:${d.op}"><i></i><i></i><i></i></span>`
     ).join("");
+  }
+
+  if (els.festivalFireflies) {
+    const rnd = seeded(50722);
+    let html = "";
+    for (let i = 0; i < 16; i += 1) {
+      const x = (6 + rnd() * 88).toFixed(2);
+      const y = (34 + rnd() * 52).toFixed(2);
+      const dur = (3.2 + rnd() * 2.8).toFixed(2);
+      const delay = (rnd() * 4).toFixed(2);
+      html += `<span style="left:${x}%;top:${y}%;--dur:${dur}s;--delay:-${delay}s"></span>`;
+    }
+    els.festivalFireflies.innerHTML = html;
   }
 
   state.backdropBuilt = true;
@@ -1121,6 +1224,23 @@ function particlesMarkup(tree, trait) {
   return html;
 }
 
+function loveSparklesMarkup(tier, seed) {
+  if (!tier || !tier.key) return "";
+  const count = Math.min(5, 1 + tier.key);
+  const rnd = seeded((Number(seed) || 1) + tier.key * 97);
+  let html = "";
+  for (let i = 0; i < count; i += 1) {
+    const left = (rnd() * 76 - 38).toFixed(1);
+    const top = (rnd() * 26 - 34).toFixed(1);
+    const delay = (rnd() * 4).toFixed(2);
+    const dur = (4.2 + rnd() * 2.4).toFixed(2);
+    const drift = (rnd() * 30 - 15).toFixed(0);
+    const glyph = tier.key >= 4 ? "✦" : tier.key >= 3 ? "❀" : tier.key >= 2 ? "❁" : "♥";
+    html += `<i style="--lx:${left};--ly:${top};--delay:-${delay}s;--dur:${dur}s;--drift:${drift}px">${glyph}</i>`;
+  }
+  return html;
+}
+
 function buildTreeElement(tree) {
   const trait = traitFor(tree.trait_key, tree.trait_label);
   const stage = stageFor(tree.tree_stage);
@@ -1130,13 +1250,23 @@ function buildTreeElement(tree) {
   const seed = hashString(tree.user_id || tree.slot_id);
   const swayDur = (4.8 + (seed % 20) / 10).toFixed(1);
   const swayDelay = -((seed % 30) / 10).toFixed(1);
+  const loveTier = heartTierFor(tree.cheer_count);
+  const neighbor = !isMe ? state.neighbors.get(tree.user_id) : null;
+  const neighborCls = neighbor ? (neighbor.is_mutual ? " is-neighbor is-mutual-neighbor" : " is-neighbor") : "";
+  const neighborMark = neighbor
+    ? `<span class="world-tree-neighbor-mark" aria-hidden="true">${neighbor.is_mutual ? "💛 맞이웃" : "🤝 이웃"}</span>`
+    : "";
+  const neighborTag = neighbor
+    ? `<em class="world-tree-neighbor-tag">${neighbor.is_mutual ? "맞이웃" : "이웃"}</em>`
+    : "";
   const el = document.createElement("button");
   el.type = "button";
-  el.className = `world-tree ${trait.cls}${isMe ? " is-me" : ""}${state.selectedUserId === tree.user_id ? " is-selected" : ""}`;
+  el.className = `world-tree ${trait.cls} ${loveTier.cls}${isMe ? " is-me" : ""}${neighborCls}${state.selectedUserId === tree.user_id ? " is-selected" : ""}`;
   el.dataset.userId = tree.user_id;
   el.dataset.slotId = tree.slot_id;
   el.dataset.sector = String(tree.sector_idx);
   el.dataset.trait = trait.key;
+  el.dataset.loveTier = String(loveTier.key);
   el.style.left = `${tree.x_pct}%`;
   el.style.top = `${tree.y_pct}%`;
   el.style.zIndex = String(Math.round(tree.y_pct * 10));
@@ -1144,10 +1274,11 @@ function buildTreeElement(tree) {
   el.style.setProperty("--crown-y", `${Math.round(-art * crownFactor)}px`);
   el.style.setProperty("--sway-dur", `${swayDur}s`);
   el.style.setProperty("--sway-delay", `${swayDelay}s`);
-  el.setAttribute("aria-label", `${tree.sector_idx + 1}번 숲 · ${tree.garden_name} — ${trait.label}, 마음 ${tree.record_days}일째${isMe ? ", 내 나무" : ""}. 눌러서 관찰하기`);
+  el.setAttribute("aria-label", `${tree.sector_idx + 1}번 숲 · ${tree.garden_name} — ${trait.label}, 마음 ${tree.record_days}일째${isMe ? ", 내 나무" : ""}${neighbor ? (neighbor.is_mutual ? ", 맞이웃" : ", 이웃") : ""}${loveTier.key ? `, 받은 마음 ${Math.round(Number(tree.cheer_count) || 0)}개` : ""}. 눌러서 관찰하기`);
   el.innerHTML = `
     <span class="world-tree-anchor">
     <span class="world-tree-aura" aria-hidden="true"></span>
+    <span class="world-tree-glow" aria-hidden="true"></span>
     <span class="world-tree-shadow" aria-hidden="true"></span>
     <span class="world-tree-plate" aria-hidden="true">
       <span class="world-tree-sway">
@@ -1155,8 +1286,10 @@ function buildTreeElement(tree) {
       </span>
     </span>
     <span class="world-tree-particles" aria-hidden="true">${particlesMarkup(tree, trait)}</span>
+    <span class="world-tree-love" aria-hidden="true">${loveSparklesMarkup(loveTier, seed)}</span>
+    ${neighborMark}
     <span class="world-tree-decos" aria-hidden="true">${decorationsMarkup(tree)}</span>
-    <span class="world-tree-tag"><span class="world-tree-tag-trait" aria-hidden="true">${trait.icon}</span><b>${escapeHtml(tree.garden_name)}</b>${isMe ? '<em>내 나무</em>' : ""}<small>마음 ${Math.max(0, Number(tree.record_days) || 0)}일째</small>${Number(tree.cheer_count) > 0 ? `<span class="world-tree-cheer" data-tree-cheer>💛 ${Number(tree.cheer_count)}</span>` : '<span class="world-tree-cheer" data-tree-cheer hidden></span>'}</span>
+    <span class="world-tree-tag"><span class="world-tree-tag-trait" aria-hidden="true">${trait.icon}</span><b>${escapeHtml(tree.garden_name)}</b>${isMe ? '<em>내 나무</em>' : ""}${neighborTag}<small>마음 ${Math.max(0, Number(tree.record_days) || 0)}일째</small>${Number(tree.cheer_count) > 0 ? `<span class="world-tree-cheer" data-tree-cheer>💛 ${Number(tree.cheer_count)}</span>` : '<span class="world-tree-cheer" data-tree-cheer hidden></span>'}</span>
     </span>`;
   return el;
 }
@@ -1182,6 +1315,28 @@ function buildSlotElement(slot, sector) {
   return el;
 }
 
+function buildTreasureElement(treasure) {
+  const meta = TREASURE_KINDS[treasure.kind] || TREASURE_KINDS.golden_acorn;
+  const el = document.createElement("button");
+  el.type = "button";
+  el.className = `world-treasure ${meta.cls}${treasure.claimed_by_me ? " is-claimed" : ""}`;
+  el.dataset.treasureKey = treasure.treasure_key;
+  el.dataset.kind = treasure.kind;
+  el.dataset.sector = String(treasure.sector_idx);
+  el.style.left = `${treasure.x_pct}%`;
+  el.style.top = `${treasure.y_pct}%`;
+  el.style.zIndex = String(Math.round(treasure.y_pct * 10) + 1);
+  el.setAttribute("aria-label", `${treasure.claimed_by_me ? "오늘 이미 찾은" : "숨은 보물"} ${treasure.label} — 눌러서 만나기`);
+  el.innerHTML = `
+    <span class="world-treasure-anchor" aria-hidden="true">
+      <span class="world-treasure-glow"></span>
+      <span class="world-treasure-spark">✦</span><span class="world-treasure-spark">✧</span><span class="world-treasure-spark">✦</span>
+      <span class="world-treasure-icon">${meta.icon}</span>
+      <span class="world-treasure-label">${treasure.claimed_by_me ? "찾음 ✓" : "✦ 반짝"}</span>
+    </span>`;
+  return el;
+}
+
 function renderSectorEntities(sector, container) {
   if (!container) return;
   const trees = sectorTrees(sector);
@@ -1191,10 +1346,15 @@ function renderSectorEntities(sector, container) {
   LOCAL_SLOTS.forEach((slot) => {
     if (!occupied.has(slot.key)) items.push({ y: slot.y, kind: "slot", slot });
   });
+  state.treasures.forEach((treasure) => {
+    if (treasure.sector_idx === sector) items.push({ y: Number(treasure.y_pct), kind: "treasure", treasure });
+  });
   items.sort((a, b) => a.y - b.y);
   const frag = document.createDocumentFragment();
   items.forEach((item) => {
-    frag.appendChild(item.kind === "tree" ? buildTreeElement(item.tree) : buildSlotElement(item.slot, sector));
+    if (item.kind === "tree") frag.appendChild(buildTreeElement(item.tree));
+    else if (item.kind === "treasure") frag.appendChild(buildTreasureElement(item.treasure));
+    else frag.appendChild(buildSlotElement(item.slot, sector));
   });
   container.replaceChildren(frag);
 }
@@ -1268,7 +1428,12 @@ function updateTotalBadge() {
 function applySummary(summary) {
   const totalTrees = Math.max(0, Math.round(Number(summary?.total_trees ?? summary?.totalTrees) || 0));
   const totalSectors = Math.max(0, Math.round(Number(summary?.total_sectors ?? summary?.totalSectors) || 0));
-  state.summary = { totalTrees, totalSectors };
+  const totalHearts = Math.max(0, Math.round(Number(summary?.total_hearts ?? summary?.totalHearts) || 0));
+  const weeklyHearts = Math.max(0, Math.round(Number(summary?.weekly_hearts ?? summary?.weeklyHearts) || 0));
+  const goalRaw = Math.round(Number(summary?.weekly_heart_goal ?? summary?.weeklyHeartGoal) || 50);
+  const weeklyGoal = goalRaw > 0 ? goalRaw : 50;
+  const festivalActive = Boolean(summary?.festival_active ?? summary?.festivalActive ?? (weeklyHearts >= weeklyGoal));
+  state.summary = { totalTrees, totalSectors, totalHearts, weeklyHearts, weeklyGoal, festivalActive };
   const target = Math.min(MAX_SECTORS, Math.max(MIN_SECTORS, totalSectors + 1, state.worldSectors));
   if (target !== state.worldSectors) {
     state.worldSectors = target;
@@ -1277,6 +1442,28 @@ function applySummary(summary) {
   }
   updateTotalBadge();
   updateSubtitle();
+  updateFestivalUi();
+}
+
+function updateFestivalUi() {
+  const { weeklyHearts, weeklyGoal, totalHearts, festivalActive } = state.summary;
+  const pct = clamp(Math.round((weeklyHearts / weeklyGoal) * 100), 0, 100);
+  if (els.festivalCount) els.festivalCount.textContent = String(weeklyHearts);
+  if (els.festivalGoal) els.festivalGoal.textContent = String(weeklyGoal);
+  if (els.festivalFill) els.festivalFill.style.width = `${pct}%`;
+  els.festivalPill?.classList.toggle("is-ready", festivalActive);
+  els.festivalPill?.setAttribute(
+    "aria-label",
+    `공동 숲 마음 축제: 이번 주 마음 ${weeklyHearts} / ${weeklyGoal}개${festivalActive ? " · 축제 열림" : ""}. 눌러서 안내 보기`
+  );
+  els.shell?.classList.toggle("is-festival", festivalActive);
+  if (state.modal === "festival") renderFestivalModal();
+  if (festivalActive && state.open && !state.festivalNotified) {
+    state.festivalNotified = true;
+    window.setTimeout(() => toast("✨ 이번 주 어느새 마음이 모여 온 숲에 오로라·반딧불 축제가 열렸어요!"), 900);
+  }
+  if (!festivalActive) state.festivalNotified = false;
+  void totalHearts;
 }
 
 function applyWorldWidth() {
@@ -1791,6 +1978,8 @@ async function loadWorld({ focus = "auto" } = {}) {
   try {
     state.me = readMe();
     state.treeMap.clear();
+    state.treasures = [];
+    state.treasuresLoaded = false;
     state.loadedSectors.clear();
     state.loadingSectors.clear();
     state.mountedRange = { min: -1, max: -1 };
@@ -1812,6 +2001,7 @@ async function loadWorld({ focus = "auto" } = {}) {
     if (legacy) {
       const rows = await fetchLegacyAllTrees();
       mergeTrees(rows);
+      state.treasures = await fetchTreasuresSafe();
       const maxSector = state.trees.reduce((m, t) => Math.max(m, t.sector_idx), 0);
       summary = { total_trees: state.trees.length, total_sectors: state.trees.length ? maxSector + 1 : 0 };
       applySummary(summary);
@@ -1831,16 +2021,19 @@ async function loadWorld({ focus = "auto" } = {}) {
       ensureWorldSectorsFor(focusSectorIdx);
       const from = Math.max(0, focusSectorIdx - 1);
       const to = Math.min(state.worldSectors - 1, focusSectorIdx + 1);
-      const rows = await fetchTreesRange(from, to);
+      const [rows, treasureRows] = await Promise.all([fetchTreesRange(from, to), fetchTreasuresSafe()]);
       mergeTrees(rows);
+      state.treasures = treasureRows;
       for (let k = from; k <= to; k += 1) state.loadedSectors.add(k);
     }
+    state.treasures.forEach((treasure) => ensureWorldSectorsFor(treasure.sector_idx));
 
     state.loaded = true;
     hideLoading();
     renderMountedEntities();
     updateTotalBadge();
     updateSubtitle();
+    updateFestivalUi();
 
     if (focus === "auto") {
       const mine = myTreeRow();
@@ -1855,6 +2048,8 @@ async function loadWorld({ focus = "auto" } = {}) {
     ensureCameraLoop();
     window.dispatchEvent(new CustomEvent("todayforest:world-loaded", { detail: { count: state.summary.totalTrees } }));
     void syncMyTreeMeta();
+    void refreshNeighbors({ silent: true });
+    void refreshMyStats();
   } catch (error) {
     console.warn("TodayForest world load failed:", error);
     showError("잠시 뒤 다시 시도해 주세요.");
@@ -1893,12 +2088,116 @@ async function callUpsert(slotId) {
   return rows[0] ? normalizeTree(rows[0]) : null;
 }
 
+function getBlogToken() {
+  try {
+    return window.localStorage.getItem("blog_session_token") || "";
+  } catch (e) {
+    return "";
+  }
+}
+
+function syncBlogBalance(points) {
+  if (points == null || !Number.isFinite(Number(points))) return;
+  try {
+    window.TodayForestBlogPoints?.syncBalance?.(Number(points));
+  } catch (e) { /* 포인트 잔액 표시 동기화는 실패해도 괜찮아요. */ }
+}
+
 async function callCheer(treeUserId, stampKey = "warm", note = null) {
   const client = await getClient();
   const { data, error } = await client.rpc("cheer_world_tree", {
     p_tree_user_id: treeUserId,
     p_stamp_key: stampKey,
     p_note: note || null,
+    p_blog_token: getBlogToken() || null,
+  });
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows[0] || null;
+}
+
+async function callMyStats() {
+  const client = await getClient();
+  const { data, error } = await client.rpc("get_world_my_stats");
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return {
+    sentHearts: Math.max(0, Math.round(Number(row?.sent_hearts_count) || 0)),
+    sentToday: Math.max(0, Math.round(Number(row?.sent_hearts_today) || 0)),
+    receivedHearts: Math.max(0, Math.round(Number(row?.received_hearts_count) || 0)),
+  };
+}
+
+function normalizeNeighbor(row) {
+  if (!row || !row.target_user_id) return null;
+  const sector = Math.max(0, Math.round(Number(row.sector_idx) || 0));
+  const slot = String(row.slot_id || "");
+  const parsed = parseSlotId(slot);
+  return {
+    user_id: String(row.target_user_id),
+    garden_name: String(row.garden_name || "이름 없는 숲").slice(0, 40),
+    trait_key: TRAITS[row.trait_key] ? row.trait_key : "sparkling_fruit",
+    trait_label: String(row.trait_label || "").slice(0, 40),
+    tree_stage: clamp(Math.round(Number(row.tree_stage) || 1), 1, 14),
+    record_days: Math.max(0, Math.round(Number(row.record_days) || 0)),
+    cheer_count: Math.max(0, Math.round(Number(row.cheer_count) || 0)),
+    slot_id: parsed ? parsed.slotId : slot,
+    sector_idx: parsed ? parsed.sector : sector,
+    local_slot_idx: parsed ? parsed.localIdx : Math.max(0, Math.round(Number(row.local_slot_idx) || 0)),
+    x_pct: clamp(Number.isFinite(Number(row.x_pct)) ? Number(row.x_pct) : (parsed ? parsed.x : 50), 0, 100),
+    y_pct: clamp(Number.isFinite(Number(row.y_pct)) ? Number(row.y_pct) : (parsed ? parsed.y : 74), 30, 100),
+    is_mutual: Boolean(row.is_mutual),
+    created_at: String(row.created_at || ""),
+  };
+}
+
+async function callMyNeighbors() {
+  const client = await getClient();
+  const { data, error } = await client.rpc("get_my_world_neighbors");
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows.map(normalizeNeighbor).filter(Boolean);
+}
+
+async function callToggleNeighbor(targetUserId) {
+  const client = await getClient();
+  const { data, error } = await client.rpc("toggle_world_neighbor", { p_target_user_id: targetUserId });
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows[0] || null;
+}
+
+function normalizeTreasure(row) {
+  if (!row || !row.treasure_key) return null;
+  const kind = TREASURE_KINDS[row.kind] ? row.kind : "golden_acorn";
+  const meta = TREASURE_KINDS[kind];
+  return {
+    treasure_key: String(row.treasure_key),
+    kind,
+    label: String(row.label || meta.label).slice(0, 20),
+    icon: meta.icon,
+    sector_idx: Math.max(0, Math.round(Number(row.sector_idx) || 0)),
+    x_pct: clamp(Number(row.x_pct) || 50, 0, 100),
+    y_pct: clamp(Number(row.y_pct) || 80, 30, 100),
+    claim_date: String(row.claim_date || ""),
+    claimed_by_me: Boolean(row.claimed_by_me),
+    claimed_total: Math.max(0, Math.round(Number(row.claimed_total) || 0)),
+  };
+}
+
+async function callTreasures() {
+  const client = await getClient();
+  const { data, error } = await client.rpc("get_world_treasures");
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows.map(normalizeTreasure).filter(Boolean);
+}
+
+async function callClaimTreasure(treasureKey) {
+  const client = await getClient();
+  const { data, error } = await client.rpc("claim_world_treasure", {
+    p_treasure_key: treasureKey,
+    p_blog_token: getBlogToken() || null,
   });
   if (error) throw error;
   const rows = Array.isArray(data) ? data : (data ? [data] : []);
@@ -1928,6 +2227,436 @@ async function refreshSummary() {
     applySummary(summary);
     updateSubtitle();
   } catch (e) { /* 요약 갱신 실패는 치명적이지 않습니다. */ }
+}
+
+/* ---------------- 💛 마음 보상 · 🤝 이웃 · 🎁 숨은 보물 · ✨ 공동 축제 ---------------- */
+
+function nextMilestoneFor(sent) {
+  return MILESTONES.find((m) => sent < m.count) || null;
+}
+
+function milestoneTierFor(sent) {
+  let out = null;
+  MILESTONES.forEach((m) => { if (sent >= m.count) out = m; });
+  return out;
+}
+
+function milestoneProgress(sent) {
+  const next = nextMilestoneFor(sent);
+  if (!next) {
+    return { next: null, pct: 100, prev: MILESTONES[MILESTONES.length - 1].count, remaining: 0 };
+  }
+  const prev = [...MILESTONES].reverse().find((m) => sent >= m.count);
+  const base = prev ? prev.count : 0;
+  const pct = clamp(Math.round(((sent - base) / (next.count - base)) * 100), 0, 100);
+  return { next, pct, prev: base, remaining: next.count - sent };
+}
+
+function milestoneBadgeMarkup(sent) {
+  return MILESTONES.map((m) => {
+    const lit = sent >= m.count;
+    return `<span class="world-card-milestone-badge${lit ? " is-lit" : ""}" title="${m.count}번 · ${m.name}"><i aria-hidden="true">${m.icon}</i><b>${m.name}</b><small>${lit ? "달성 ✓" : `${m.count}번`}</small></span>`;
+  }).join("");
+}
+
+function cardMilestonesMarkup() {
+  const sent = state.myStats.sentHearts;
+  const prog = milestoneProgress(sent);
+  const line = prog.next
+    ? `다음 보상 「${prog.next.name}」까지 ${prog.remaining}번 남았어요 · 지금까지 ${sent}번`
+    : `모든 마음 보상을 모았어요! 지금까지 ${sent}번 ✨`;
+  return `<p class="world-card-milestones-title"><span aria-hidden="true">💛</span> 마음 나누기 보상</p>
+    <div class="world-card-milestone-badges">${milestoneBadgeMarkup(sent)}</div>
+    <div class="world-milestone-track" aria-hidden="true"><i style="width:${prog.pct}%"></i></div>
+    <p class="world-card-milestones-next">${line}</p>`;
+}
+
+function renderCardMilestones() {
+  if (!els.cardMilestones) return;
+  const tree = treeRow(state.selectedUserId);
+  const isMe = Boolean(tree && state.me.loggedIn && tree.user_id === state.me.userId);
+  els.cardMilestones.hidden = !isMe;
+  if (isMe) els.cardMilestones.innerHTML = cardMilestonesMarkup();
+}
+
+function renderMilestoneModal() {
+  const sent = state.myStats.sentHearts;
+  const prog = milestoneProgress(sent);
+  if (els.milestoneDesc) {
+    els.milestoneDesc.textContent = `지금까지 마음 ${sent}번을 나눴어요${state.me.loggedIn ? "" : " · 로그인하면 보상을 모아요"}. ${prog.next ? `다음은 「${prog.next.name}」까지 ${prog.remaining}번!` : "모든 보상을 모았어요!"}`;
+  }
+  if (els.milestoneList) {
+    els.milestoneList.innerHTML = MILESTONES.map((m) => {
+      const done = sent >= m.count;
+      const isNext = Boolean(prog.next && prog.next.key === m.key);
+      const idx = MILESTONES.indexOf(m);
+      const prevCount = idx > 0 ? MILESTONES[idx - 1].count : 0;
+      const pct = done ? 100 : clamp(Math.round(((sent - prevCount) / (m.count - prevCount)) * 100), 0, 100);
+      return `<li class="world-milestone-item${done ? " is-done" : ""}${isNext ? " is-next" : ""}">
+        <span class="world-milestone-badge" aria-hidden="true">${m.icon}</span>
+        <div class="world-milestone-body">
+          <b>${m.name}</b>
+          <small>마음 ${m.count}번 나누기</small>
+          <p>${m.desc}</p>
+          <div class="world-milestone-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
+        </div>
+        <span class="world-milestone-state">${done ? "달성 ✓" : `${Math.max(0, m.count - sent)}번 남음`}</span>
+      </li>`;
+    }).join("");
+  }
+}
+
+function updateMilestoneUi() {
+  const sent = state.myStats.sentHearts;
+  if (els.sentCount) els.sentCount.textContent = String(sent);
+  if (els.milestoneIcon) els.milestoneIcon.textContent = milestoneTierFor(sent)?.icon || "💛";
+  renderCardMilestones();
+  if (state.modal === "milestone") renderMilestoneModal();
+}
+
+async function refreshMyStats({ silent = true } = {}) {
+  if (!state.me.loggedIn) {
+    state.myStats = { sentHearts: 0, sentToday: 0, receivedHearts: 0, loaded: true };
+    updateMilestoneUi();
+    return;
+  }
+  try {
+    const stats = await callMyStats();
+    state.myStats = { ...stats, loaded: true };
+  } catch (error) {
+    if (!silent && !isMissingFunctionError(error)) console.warn("TodayForest world stats failed:", error);
+    state.myStats = { sentHearts: 0, sentToday: 0, receivedHearts: 0, loaded: true };
+  }
+  updateMilestoneUi();
+}
+
+function updateNeighborUi() {
+  const list = Array.from(state.neighbors.values());
+  const mutual = list.filter((n) => n.is_mutual).length;
+  if (els.neighborCount) els.neighborCount.textContent = String(list.length);
+  els.neighborButton?.classList.toggle("has-neighbors", list.length > 0);
+  els.neighborButton?.classList.toggle("has-mutual", mutual > 0);
+  els.neighborButton?.setAttribute("aria-label", `내 이웃 ${list.length}명${mutual ? ` · 맞이웃 ${mutual}명` : ""}. 눌러서 이웃 목록 보기`);
+  syncTreeNeighborMarks();
+  syncCardNeighborUi();
+  if (state.modal === "neighbor") renderNeighborModal();
+}
+
+function syncTreeNeighborMarks() {
+  els.stage?.querySelectorAll(".world-tree").forEach((el) => {
+    const uid = el.dataset.userId;
+    if (!uid || (state.me.loggedIn && uid === state.me.userId)) return;
+    const info = state.neighbors.get(uid);
+    el.classList.toggle("is-neighbor", Boolean(info));
+    el.classList.toggle("is-mutual-neighbor", Boolean(info?.is_mutual));
+    const anchor = el.querySelector(".world-tree-anchor");
+    let mark = el.querySelector(".world-tree-neighbor-mark");
+    let tag = el.querySelector(".world-tree-neighbor-tag");
+    if (info) {
+      const label = info.is_mutual ? "💛 맞이웃" : "🤝 이웃";
+      const tagLabel = info.is_mutual ? "맞이웃" : "이웃";
+      if (!mark && anchor) {
+        mark = document.createElement("span");
+        mark.className = "world-tree-neighbor-mark";
+        mark.setAttribute("aria-hidden", "true");
+        anchor.appendChild(mark);
+      }
+      if (mark) mark.textContent = label;
+      if (!tag) {
+        tag = document.createElement("em");
+        tag.className = "world-tree-neighbor-tag";
+        el.querySelector(".world-tree-tag small")?.before(tag);
+      }
+      if (tag) tag.textContent = tagLabel;
+    } else {
+      mark?.remove();
+      tag?.remove();
+    }
+  });
+}
+
+function addNeighborFromTree(tree, isMutual) {
+  if (!tree) return;
+  state.neighbors.set(tree.user_id, {
+    user_id: tree.user_id,
+    garden_name: tree.garden_name,
+    trait_key: tree.trait_key,
+    trait_label: tree.trait_label,
+    tree_stage: tree.tree_stage,
+    record_days: tree.record_days,
+    cheer_count: tree.cheer_count,
+    slot_id: tree.slot_id,
+    sector_idx: tree.sector_idx,
+    local_slot_idx: tree.local_slot_idx,
+    x_pct: tree.x_pct,
+    y_pct: tree.y_pct,
+    is_mutual: Boolean(isMutual),
+    created_at: new Date().toISOString(),
+  });
+}
+
+async function refreshNeighbors({ silent = true } = {}) {
+  if (!state.me.loggedIn) {
+    state.neighbors = new Map();
+    state.neighborsLoaded = true;
+    updateNeighborUi();
+    return;
+  }
+  try {
+    const rows = await callMyNeighbors();
+    state.neighbors = new Map(rows.map((row) => [row.user_id, row]));
+    state.neighborsLoaded = true;
+  } catch (error) {
+    if (isMissingFunctionError(error)) {
+      state.neighbors = new Map();
+      state.neighborsLoaded = true;
+    } else if (!silent) {
+      console.warn("TodayForest neighbors load failed:", error);
+    }
+  }
+  updateNeighborUi();
+}
+
+function syncCardNeighborUi() {
+  const tree = treeRow(state.selectedUserId);
+  const wrap = els.cardNeighborWrap;
+  const btn = els.cardNeighbor;
+  if (!wrap || !btn) return;
+  const isMe = Boolean(tree && state.me.loggedIn && tree.user_id === state.me.userId);
+  wrap.hidden = !tree || isMe;
+  if (!tree || isMe) return;
+  const info = state.neighbors.get(tree.user_id);
+  btn.classList.remove("is-neighbor", "is-mutual", "is-guest");
+  btn.disabled = state.neighborsBusy;
+  if (!state.me.loggedIn) {
+    btn.textContent = "🤝 이웃 추가 (로그인 필요)";
+    btn.classList.add("is-guest");
+    btn.setAttribute("aria-pressed", "false");
+    return;
+  }
+  if (!info) {
+    btn.textContent = "🤝 이웃 추가";
+    btn.setAttribute("aria-pressed", "false");
+  } else if (!info.is_mutual) {
+    btn.textContent = "🤝 이웃됨";
+    btn.classList.add("is-neighbor");
+    btn.setAttribute("aria-pressed", "true");
+  } else {
+    btn.textContent = "💛 맞이웃";
+    btn.classList.add("is-neighbor", "is-mutual");
+    btn.setAttribute("aria-pressed", "true");
+  }
+}
+
+async function handleToggleNeighbor() {
+  const tree = treeRow(state.selectedUserId);
+  if (!tree || state.neighborsBusy) return;
+  if (!state.me.loggedIn) {
+    toast("맛보기로 구경 중이에요. 로그인하면 이웃을 추가하고 자주 찾아갈 수 있어요 🤝");
+    return;
+  }
+  if (tree.user_id === state.me.userId) return;
+  state.neighborsBusy = true;
+  syncCardNeighborUi();
+  try {
+    const result = await callToggleNeighbor(tree.user_id);
+    if (result) {
+      const isNeighbor = Boolean(result.is_neighbor);
+      const isMutual = Boolean(result.is_mutual);
+      if (isNeighbor) {
+        addNeighborFromTree(tree, isMutual);
+        toast(isMutual
+          ? `💛 “${tree.garden_name}”님과 맞이웃이 되었어요!`
+          : `🤝 “${tree.garden_name}”님을 이웃으로 추가했어요`);
+      } else {
+        state.neighbors.delete(tree.user_id);
+        toast(`🤝 “${tree.garden_name}”님 이웃을 해제했어요`);
+      }
+      updateNeighborUi();
+      await refreshNeighbors({ silent: true });
+    }
+  } catch (error) {
+    const msg = String(error?.message || "");
+    if (msg.includes("NOT_AUTHENTICATED")) toast("로그인하면 이웃을 추가할 수 있어요 🤝");
+    else if (msg.includes("CANNOT_NEIGHBOR_SELF")) toast("내 나무는 이웃으로 추가할 수 없어요 🌱");
+    else if (msg.includes("WORLD_TREE_NOT_FOUND")) toast("나무가 옮겨졌어요. 숲을 새로 불러올게요.");
+    else toast("이웃 설정을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+  } finally {
+    state.neighborsBusy = false;
+    syncCardNeighborUi();
+  }
+}
+
+function renderNeighborModal() {
+  if (!els.neighborList) return;
+  if (!state.me.loggedIn) {
+    els.neighborList.innerHTML = "";
+    if (els.neighborEmpty) {
+      els.neighborEmpty.textContent = "로그인하면 이웃을 추가하고 이웃의 나무로 바로 찾아갈 수 있어요 🤝";
+      els.neighborEmpty.classList.remove("hidden");
+    }
+    return;
+  }
+  const list = Array.from(state.neighbors.values()).sort((a, b) => Number(b.is_mutual) - Number(a.is_mutual));
+  if (!list.length) {
+    els.neighborList.innerHTML = "";
+    if (els.neighborEmpty) {
+      els.neighborEmpty.textContent = "아직 이웃이 없어요. 마음에 드는 나무 카드에서 「🤝 이웃 추가」를 눌러 보세요.";
+      els.neighborEmpty.classList.remove("hidden");
+    }
+    return;
+  }
+  els.neighborEmpty?.classList.add("hidden");
+  els.neighborList.innerHTML = list.map((n) => `
+    <li class="world-neighbor-item${n.is_mutual ? " is-mutual" : ""}">
+      <button type="button" class="world-neighbor-row" data-neighbor-jump="${escapeHtml(n.user_id)}">
+        <span class="world-neighbor-avatar" aria-hidden="true">${n.is_mutual ? "💛" : "🤝"}</span>
+        <span class="world-neighbor-text">
+          <b>${escapeHtml(n.garden_name)}</b>
+          <small>${n.sector_idx + 1}번 숲 · 마음 ${n.record_days}일째${n.is_mutual ? " · 맞이웃" : ""}</small>
+        </span>
+        <span class="world-neighbor-go">이동 →</span>
+      </button>
+    </li>`).join("");
+}
+
+function jumpToNeighbor(userId) {
+  const info = state.neighbors.get(userId);
+  if (!info) return;
+  closeModal();
+  closeVisitCard();
+  if (state.placementMode) exitPlacementMode();
+  ensureWorldSectorsFor(info.sector_idx);
+  ensureSectorsLoaded(Math.max(0, info.sector_idx - 1), info.sector_idx + 1);
+  const px = (info.sector_idx + info.x_pct / 100) * SECTOR_W;
+  const py = (info.y_pct / 100) * WORLD_H;
+  focusOnWorldPx(px, py, { animate: true, anchorY: 0.52, zoneKey: nearestZoneKey(info.x_pct), sector: info.sector_idx });
+  toast(`👥 ${info.sector_idx + 1}번 숲의 “${info.garden_name}”${josaFor(info.garden_name, "object")} 만나러 왔어요`);
+  window.setTimeout(() => {
+    if (state.open && state.modal === "" && treeRow(userId)) openVisitCard(userId);
+  }, 520);
+}
+
+function renderFestivalModal() {
+  if (!els.festivalBody) return;
+  const { weeklyHearts, weeklyGoal, totalHearts, festivalActive } = state.summary;
+  const pct = clamp(Math.round((weeklyHearts / weeklyGoal) * 100), 0, 100);
+  const remaining = Math.max(0, weeklyGoal - weeklyHearts);
+  els.festivalBody.innerHTML = `
+    <p class="world-festival-msg">이번 주 모두의 숲에 모인 마음</p>
+    <div class="world-festival-big"><b>${weeklyHearts}</b> / ${weeklyGoal}</div>
+    <div class="world-festival-modal-track" aria-hidden="true"><i style="width:${pct}%"></i></div>
+    <p class="world-festival-msg">${festivalActive ? `✨ ${weeklyGoal}개의 마음이 모여 온 숲에 오로라와 반딧불 축제가 열렸어요!` : `${remaining}개의 마음이 더 모이면 전체 숲에 오로라·반딧불 축제가 열려요! 마음을 남겨 축제를 앞당겨 주세요 ✨`}</p>
+    <p class="world-festival-total">지금까지 숲에 모인 마음 ${totalHearts}개 · 이번 주 ${weeklyHearts}개</p>`;
+}
+
+function openModal(name) {
+  state.modal = name;
+  if (els.neighborModal) els.neighborModal.classList.toggle("hidden", name !== "neighbor");
+  if (els.milestoneModal) els.milestoneModal.classList.toggle("hidden", name !== "milestone");
+  if (els.festivalModal) els.festivalModal.classList.toggle("hidden", name !== "festival");
+  if (name === "neighbor") renderNeighborModal();
+  if (name === "milestone") renderMilestoneModal();
+  if (name === "festival") renderFestivalModal();
+}
+
+function closeModal() {
+  state.modal = "";
+  [els.neighborModal, els.milestoneModal, els.festivalModal].forEach((el) => el?.classList.add("hidden"));
+}
+
+function playTreasureFx(el, treasure) {
+  if (!el) return;
+  const host = el.querySelector(".world-treasure-anchor") || el;
+  if (state.reducedMotion) {
+    el.classList.add("is-found");
+    window.setTimeout(() => el.classList.remove("is-found"), 700);
+    return;
+  }
+  const meta = TREASURE_KINDS[treasure.kind] || TREASURE_KINDS.golden_acorn;
+  const fx = document.createElement("span");
+  fx.className = "world-treasure-fx";
+  fx.setAttribute("aria-hidden", "true");
+  const glyphs = [meta.icon, "✦", "✧", "⭐", "💫", "✧", "✦", meta.icon, "✧", "✨"];
+  for (let i = 0; i < glyphs.length; i += 1) {
+    const piece = document.createElement("i");
+    piece.textContent = glyphs[i];
+    piece.style.setProperty("--dx", `${Math.round(Math.random() * 160 - 80)}px`);
+    piece.style.setProperty("--delay", `${i * 60}ms`);
+    piece.style.setProperty("--rot", `${Math.round(Math.random() * 80 - 40)}deg`);
+    fx.appendChild(piece);
+  }
+  const plus = document.createElement("b");
+  plus.textContent = `🎁 ${treasure.label} +1`;
+  fx.appendChild(plus);
+  host.appendChild(fx);
+  el.classList.add("is-found");
+  window.setTimeout(() => {
+    fx.remove();
+    el.classList.remove("is-found");
+  }, 1800);
+}
+
+async function handleTreasureTap(key) {
+  const treasure = state.treasures.find((t) => t.treasure_key === key);
+  if (!treasure || state.treasuresBusy) return;
+  const el = els.stage?.querySelector(`.world-treasure[data-treasure-key="${key}"]`);
+  if (!state.me.loggedIn) {
+    playTreasureFx(el, treasure);
+    toast(`✨ 숨은 보물 「${treasure.label}」${josaFor(treasure.label, "object")} 찾았어요! 로그인하고 받아가세요 🎁`);
+    return;
+  }
+  if (treasure.claimed_by_me) {
+    toast(`오늘은 이미 「${treasure.label}」${josaFor(treasure.label, "object")} 받았어요 ✨`);
+    return;
+  }
+  state.treasuresBusy = true;
+  try {
+    const result = await callClaimTreasure(treasure.treasure_key);
+    if (!result) return;
+    const claimed = Boolean(result.claimed);
+    if (claimed) {
+      treasure.claimed_by_me = true;
+      treasure.claimed_total = Math.max(0, Math.round(Number(result.claimed_total) || treasure.claimed_total + 1));
+      playTreasureFx(el, treasure);
+      if (el) {
+        el.classList.add("is-claimed");
+        const label = el.querySelector(".world-treasure-label");
+        if (label) label.textContent = "찾음 ✓";
+        el.setAttribute("aria-label", `오늘 이미 찾은 숨은 보물 ${treasure.label} — 눌러서 만나기`);
+      }
+      const awarded = Number(result.awarded_points) || 0;
+      if (awarded > 0) {
+        syncBlogBalance(result.blog_points);
+        toast(`🎁 「${treasure.label}」 획득! 상상둥의 작업실 +${awarded}P 적립 (보유 ${Number(result.blog_points) || 0} P)`);
+      } else {
+        toast(`🎁 「${treasure.label}」 획득! 오늘의 숨은 보물을 받았어요 ✨`);
+      }
+    } else {
+      treasure.claimed_by_me = true;
+      if (el) el.classList.add("is-claimed");
+      toast(`오늘은 이미 「${treasure.label}」${josaFor(treasure.label, "object")} 받았어요 ✨`);
+    }
+  } catch (error) {
+    const msg = String(error?.message || "");
+    if (msg.includes("NOT_AUTHENTICATED")) toast("로그인하면 숨은 보물을 받을 수 있어요 🎁");
+    else if (msg.includes("TREASURE_NOT_FOUND")) toast("오늘의 보물이 바뀌었어요. 숲을 새로 불러올게요.");
+    else toast("보물을 받지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+  } finally {
+    state.treasuresBusy = false;
+  }
+}
+
+async function fetchTreasuresSafe() {
+  try {
+    const rows = await callTreasures();
+    state.treasuresLoaded = true;
+    return rows;
+  } catch (error) {
+    state.treasuresLoaded = true;
+    if (!isMissingFunctionError(error)) console.warn("TodayForest treasures load failed:", error);
+    return [];
+  }
 }
 
 /* ---------------- 관찰 카드 ---------------- */
@@ -2068,6 +2797,9 @@ function openVisitCard(userId) {
   els.cardDecos.innerHTML = decos.length
     ? decos.map(decorChipMarkup).join("")
     : '<span class="world-card-deco-empty">아직 대표 장식이 없어요</span>';
+  syncCardNeighborUi();
+  renderCardMilestones();
+  if (isMe && !state.myStats.loaded) void refreshMyStats();
 
   // 내 나무: 옮겨 심기 + 도착한 마음함 / 남의 나무: 마음 남기기(스탬프·한마디) + 모인 마음
   state.selectedStamp = HEART_STAMPS[0].key;
@@ -2164,6 +2896,12 @@ function updateTreeCheerDom(tree) {
   const el = els.stage?.querySelector(`.world-tree[data-user-id="${tree.user_id}"]`);
   if (!el) return;
   el.classList.add("is-cheered");
+  const tier = heartTierFor(tree.cheer_count);
+  HEART_LOVE_CLASSES.forEach((cls) => el.classList.remove(cls));
+  el.classList.add(tier.cls);
+  el.dataset.loveTier = String(tier.key);
+  const love = el.querySelector(".world-tree-love");
+  if (love) love.innerHTML = loveSparklesMarkup(tier, hashString(tree.user_id || tree.slot_id));
   let badge = el.querySelector("[data-tree-cheer]");
   if (!badge) {
     badge = document.createElement("span");
@@ -2216,7 +2954,30 @@ async function handleCheer() {
         els.cardCheer.classList.add("is-done");
         if (els.cardNote) els.cardNote.value = "";
         syncHeartComposer();
-        toast(`“${tree.garden_name}”님에게 따뜻한 마음을 남겼어요 💛 받은 마음 ${tree.cheer_count}`);
+        const hadStats = state.myStats.loaded;
+        const prevSent = state.myStats.sentHearts;
+        const awarded = Math.max(0, Math.round(Number(result.awarded_points) || 0));
+        const sentCount = Number.isFinite(Number(result.sent_hearts_count))
+          ? Math.max(0, Math.round(Number(result.sent_hearts_count)))
+          : prevSent + 1;
+        const todayCount = Number.isFinite(Number(result.hearts_today))
+          ? Math.max(0, Math.round(Number(result.hearts_today)))
+          : state.myStats.sentToday + 1;
+        state.myStats = { ...state.myStats, sentHearts: sentCount, sentToday: todayCount, loaded: true };
+        updateMilestoneUi();
+        // 방금 남긴 마음 1개를 숲 마음 축제 게이지에도 바로 반영합니다.
+        state.summary = {
+          ...state.summary,
+          weeklyHearts: state.summary.weeklyHearts + 1,
+          totalHearts: state.summary.totalHearts + 1,
+        };
+        state.summary.festivalActive = state.summary.weeklyHearts >= state.summary.weeklyGoal;
+        updateFestivalUi();
+        const reached = hadStats ? MILESTONES.find((m) => prevSent < m.count && sentCount >= m.count) : null;
+        if (awarded > 0) syncBlogBalance(result.blog_points);
+        const rewardPart = awarded > 0 ? ` · 상상둥의 작업실 +${awarded}P 적립!` : "";
+        const milestonePart = reached ? ` · ${reached.icon} 「${reached.name}」 보상 달성!` : "";
+        toast(`“${tree.garden_name}”님에게 따뜻한 마음을 남겼어요 💛 받은 마음 ${tree.cheer_count}${rewardPart}${milestonePart}`);
         await loadHeartNotes(tree.user_id);
       } else {
         els.cardCheer.textContent = "💛 오늘은 이미 마음을 남겼어요";
@@ -2423,6 +3184,7 @@ async function handleRandomTree() {
 function onKeyDown(event) {
   if (!state.open) return;
   if (event.key === "Escape") {
+    if (state.modal) { closeModal(); return; }
     if (!els.prompt?.classList.contains("hidden")) { cancelSlotPrompt(); return; }
     if (state.placementMode) { exitPlacementMode(); return; }
     if (!els.card?.classList.contains("hidden")) { closeVisitCard(); return; }
@@ -2454,6 +3216,7 @@ async function openWorld(trigger = null) {
   randomToken += 1;
   stopCameraMotion();
   resetPointerTracking();
+  closeModal();
   document.body.classList.add("forest-world-open");
   els.overlay?.classList.remove("hidden");
   buildBackdrop();
@@ -2490,6 +3253,7 @@ function closeWorld() {
   randomToken += 1;
   stopCameraMotion();
   resetPointerTracking();
+  closeModal();
   closeVisitCard();
   els.prompt?.classList.add("hidden");
   els.overlay?.classList.add("hidden");
@@ -2736,6 +3500,29 @@ function bindControls() {
   els.cardClose?.addEventListener("click", closeVisitCard);
   els.cardCheer?.addEventListener("click", () => void handleCheer());
   els.cardMove?.addEventListener("click", enterPlacementMode);
+  els.cardNeighbor?.addEventListener("click", () => void handleToggleNeighbor());
+  els.neighborButton?.addEventListener("click", () => {
+    if (!state.me.loggedIn) {
+      toast("맛보기로 구경 중이에요. 로그인하면 이웃을 추가하고 이웃의 나무로 찾아갈 수 있어요 🤝");
+      return;
+    }
+    openModal("neighbor");
+  });
+  els.festivalPill?.addEventListener("click", () => openModal("festival"));
+  els.milestoneButton?.addEventListener("click", () => openModal("milestone"));
+  els.neighborClose?.addEventListener("click", closeModal);
+  els.milestoneClose?.addEventListener("click", closeModal);
+  els.festivalClose?.addEventListener("click", closeModal);
+  [els.neighborModal, els.milestoneModal, els.festivalModal].forEach((modal) => {
+    modal?.addEventListener("click", (event) => {
+      if (event.target === modal) closeModal();
+    });
+  });
+  els.neighborList?.addEventListener("click", (event) => {
+    const btn = event.target.closest?.("[data-neighbor-jump]");
+    if (!btn) return;
+    jumpToNeighbor(btn.dataset.neighborJump);
+  });
   els.cardStamps?.addEventListener("click", (event) => {
     const chip = event.target.closest?.("[data-heart-stamp]");
     if (!chip) return;
@@ -2762,9 +3549,14 @@ function bindControls() {
     });
   });
 
-  // 나무 · 빈 자리 클릭 (위임 — 마운트된 타일 전체가 대상)
+  // 나무 · 빈 자리 · 숨은 보물 클릭 (위임 — 마운트된 타일 전체가 대상)
   els.stage?.addEventListener("click", (event) => {
     if (Date.now() < state.suppressClickUntil) return;
+    const treasureEl = event.target.closest(".world-treasure");
+    if (treasureEl) {
+      void handleTreasureTap(treasureEl.dataset.treasureKey);
+      return;
+    }
     const slotEl = event.target.closest(".world-slot");
     if (slotEl) {
       askAboutSlot(slotEl.dataset.slotId);
@@ -2801,7 +3593,12 @@ function bindControls() {
   });
   window.addEventListener("todayforest:garden-session-ready", () => {
     state.me = readMe();
-    if (state.open) { updateSubtitle(); syncPlacementClasses(); }
+    if (state.open) {
+      updateSubtitle();
+      syncPlacementClasses();
+      void refreshNeighbors({ silent: true });
+      void refreshMyStats();
+    }
   });
 }
 
@@ -2848,6 +3645,28 @@ function init() {
     timeBadge: document.querySelector("#worldTimeBadge"),
     totalBadge: document.querySelector("#worldTotalBadge"),
     explorerBar: document.querySelector("#worldExplorerBar"),
+    ecoBar: document.querySelector("#worldEcoBar"),
+    neighborButton: document.querySelector("#worldNeighborButton"),
+    neighborCount: document.querySelector("#worldNeighborCount"),
+    festivalPill: document.querySelector("#worldFestivalPill"),
+    festivalCount: document.querySelector("#worldFestivalCount"),
+    festivalGoal: document.querySelector("#worldFestivalGoal"),
+    festivalFill: document.querySelector("#worldFestivalFill"),
+    milestoneButton: document.querySelector("#worldMilestoneButton"),
+    milestoneIcon: document.querySelector("#worldMilestoneIcon"),
+    sentCount: document.querySelector("#worldSentCount"),
+    festivalFireflies: document.querySelector("#worldFestivalFireflies"),
+    neighborModal: document.querySelector("#worldNeighborModal"),
+    neighborClose: document.querySelector("#worldNeighborClose"),
+    neighborList: document.querySelector("#worldNeighborList"),
+    neighborEmpty: document.querySelector("#worldNeighborEmpty"),
+    milestoneModal: document.querySelector("#worldMilestoneModal"),
+    milestoneClose: document.querySelector("#worldMilestoneClose"),
+    milestoneDesc: document.querySelector("#worldMilestoneDesc"),
+    milestoneList: document.querySelector("#worldMilestoneList"),
+    festivalModal: document.querySelector("#worldFestivalModal"),
+    festivalClose: document.querySelector("#worldFestivalClose"),
+    festivalBody: document.querySelector("#worldFestivalBody"),
     sectorStrip: document.querySelector("#worldSectorStrip"),
     sectorPrev: document.querySelector("#worldSectorPrev"),
     sectorNext: document.querySelector("#worldSectorNext"),
@@ -2876,6 +3695,9 @@ function init() {
     cardDays: document.querySelector("#worldCardDays"),
     cardCheers: document.querySelector("#worldCardCheers"),
     cardDecos: document.querySelector("#worldCardDecos"),
+    cardNeighborWrap: document.querySelector("#worldCardNeighborWrap"),
+    cardNeighbor: document.querySelector("#worldCardNeighbor"),
+    cardMilestones: document.querySelector("#worldCardMilestones"),
     heartCompose: document.querySelector("#worldHeartCompose"),
     cardStamps: document.querySelector("#worldCardStamps"),
     cardNote: document.querySelector("#worldCardNote"),
@@ -2918,6 +3740,16 @@ window.TodayForestWorld = {
     trees: state.treeMap.size,
     totalTrees: state.summary.totalTrees,
     totalSectors: state.summary.totalSectors,
+    totalHearts: state.summary.totalHearts,
+    weeklyHearts: state.summary.weeklyHearts,
+    weeklyGoal: state.summary.weeklyGoal,
+    festivalActive: state.summary.festivalActive,
+    sentHearts: state.myStats.sentHearts,
+    sentToday: state.myStats.sentToday,
+    neighbors: state.neighbors.size,
+    mutualNeighbors: Array.from(state.neighbors.values()).filter((n) => n.is_mutual).length,
+    treasures: state.treasures.map((t) => ({ key: t.treasure_key, kind: t.kind, sector: t.sector_idx, x: t.x_pct, y: t.y_pct, claimed: t.claimed_by_me, claimedTotal: t.claimed_total })),
+    modal: state.modal,
     worldSectors: state.worldSectors,
     loadedSectors: Array.from(state.loadedSectors).sort((a, b) => a - b),
     mountedSectors: state.tiles
@@ -2955,4 +3787,5 @@ window.TodayForestWorld = {
   __slots: LOCAL_SLOTS,
   __zones: ZONES,
   __heartStamps: HEART_STAMPS,
+  __milestones: MILESTONES,
 };
