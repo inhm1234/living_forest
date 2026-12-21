@@ -384,6 +384,14 @@
     } catch (e) { /* 토스트를 못 보여줘도 편지 루프는 계속됩니다. */ }
   }
 
+  function objectParticle(word) {
+    var text = String(word || "").trim();
+    var last = text.slice(-1);
+    var code = last.charCodeAt(0);
+    var hasBatchim = code >= 0xAC00 && code <= 0xD7A3 && (code - 0xAC00) % 28 !== 0;
+    return hasBatchim ? "\uc744" : "\ub97c";
+  }
+
   function isGardenVisible() {
     var app = document.getElementById("gardenApp");
     return Boolean(app && !app.classList.contains("hidden"));
@@ -689,7 +697,7 @@
     renderRewardView(letter, scope);
     showToast(
       reward.type === "decoration"
-        ? "🌿 " + (FRIENDS[letter.animalKind] || FRIENDS.bird).name + "가 「" + reward.name + "」을 물어다 줬어요!"
+        ? "🌿 " + (FRIENDS[letter.animalKind] || FRIENDS.bird).name + "가 「" + reward.name + "」" + objectParticle(reward.name) + " 물어다 줬어요!"
         : "🌿 " + (FRIENDS[letter.animalKind] || FRIENDS.bird).name + "가 조합 재료 조각을 물어다 줬어요!"
     );
     sync();
