@@ -1,0 +1,472 @@
+/* =========================================================
+   오늘의숲 · 매일 즐길 거리 (forest-daily-activities.js)
+   - HUD의 「📋 오늘의 숲」 칩, 오늘의 미션 3가지, 오늘의 씨앗 뽑기, 원오브텐 바로가기
+   ========================================================= */
+
+.forest-daily-row {
+  display: flex;
+  justify-content: center;
+  margin: -6px 2px 12px;
+}
+
+.forest-daily-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px 7px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(255, 252, 240, 0.92), rgba(238, 250, 240, 0.9));
+  color: #5e7563;
+  font-size: 11.5px;
+  font-weight: 850;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  box-shadow: 0 6px 14px rgba(112, 128, 102, 0.12);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease, background 0.16s ease;
+}
+
+.forest-daily-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 9px 18px rgba(112, 128, 102, 0.18);
+}
+
+.forest-daily-chip:active { transform: translateY(0); }
+
+.forest-daily-chip-count {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  color: #5a8468;
+  font-size: 10.5px;
+  font-weight: 950;
+  box-shadow: inset 0 0 0 1px rgba(122, 168, 138, 0.22);
+}
+
+.forest-daily-chip.is-complete {
+  border-color: rgba(255, 232, 150, 0.95);
+  background: linear-gradient(135deg, rgba(255, 251, 226, 0.98), rgba(231, 250, 226, 0.94));
+  color: #4d7054;
+}
+
+.forest-daily-chip.is-complete .forest-daily-chip-count {
+  background: #fff7d8;
+  color: #8a7427;
+}
+
+.welcome-sandbox-garden .forest-daily-row { display: none; }
+
+/* ---------- 시트 ---------- */
+.forest-act-scrim {
+  position: fixed;
+  z-index: 44;
+  inset: 0;
+  background: rgba(61, 75, 92, 0.28);
+  backdrop-filter: blur(5px);
+}
+
+.forest-act-scrim.hidden,
+.forest-act-sheet.hidden { display: none; }
+
+.forest-act-sheet {
+  position: fixed;
+  z-index: 45;
+  left: 50%;
+  bottom: 0;
+  width: min(100%, 560px);
+  max-height: min(88vh, 780px);
+  overflow: auto;
+  padding: 13px 20px calc(24px + env(safe-area-inset-bottom));
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  border-bottom: 0;
+  border-radius: 29px 29px 0 0;
+  background: rgba(250, 252, 255, 0.97);
+  box-shadow: 0 -18px 55px rgba(69, 84, 104, 0.22);
+  transform: translateX(-50%);
+  animation: forest-act-rise 0.24s ease;
+}
+
+@keyframes forest-act-rise {
+  from { opacity: 0; transform: translate(-50%, 18px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.forest-act-sheet .sheet-handle {
+  width: 42px;
+  height: 5px;
+  margin: 0 auto 12px;
+  border-radius: 999px;
+  background: rgba(122, 143, 162, 0.28);
+}
+
+.forest-act-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.forest-act-kicker {
+  margin: 0 0 4px;
+  color: #8ea08f;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.forest-act-head h2 {
+  margin: 0;
+  color: #38524f;
+  font-size: 23px;
+  letter-spacing: -0.06em;
+}
+
+.forest-act-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: #eef1f4;
+  color: #708193;
+  font-size: 23px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.forest-act-progress-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0 12px;
+  color: #6c8575;
+  font-size: 12px;
+  font-weight: 850;
+}
+
+.forest-act-progress-bar {
+  flex: 1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(190, 214, 198, 0.35);
+}
+
+.forest-act-progress-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #9cd5ab, #7cc193);
+  transition: width 0.4s ease;
+}
+
+.forest-act-missions {
+  display: grid;
+  gap: 8px;
+}
+
+.forest-act-mission {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid rgba(116, 150, 130, 0.16);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #465e57;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.forest-act-mission:hover {
+  transform: translateY(-1px);
+  border-color: rgba(124, 178, 143, 0.42);
+  box-shadow: 0 10px 20px rgba(96, 132, 108, 0.14);
+}
+
+.forest-act-mission-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #f3faf0, #e7f4ea);
+  font-size: 19px;
+}
+
+.forest-act-mission-copy { min-width: 0; flex: 1; }
+.forest-act-mission-copy b { display: block; font-size: 13.5px; font-weight: 950; letter-spacing: -0.02em; }
+.forest-act-mission-copy small { display: block; margin-top: 2px; color: #899c92; font-size: 11px; font-weight: 750; line-height: 1.4; }
+
+.forest-act-mission-state {
+  flex: 0 0 auto;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: #eef6ef;
+  color: #5c8b6b;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.forest-act-mission.is-done {
+  border-color: rgba(140, 206, 162, 0.5);
+  background: linear-gradient(135deg, rgba(242, 252, 245, 0.95), rgba(232, 248, 236, 0.9));
+  cursor: default;
+}
+
+.forest-act-mission.is-done:hover { transform: none; box-shadow: none; }
+
+.forest-act-mission.is-done .forest-act-mission-icon {
+  background: linear-gradient(145deg, #dcf5e3, #c9eed5);
+}
+
+.forest-act-mission.is-done .forest-act-mission-state {
+  background: #d8f2e0;
+  color: #3f8259;
+}
+
+.forest-act-mission.is-done .forest-act-mission-copy b {
+  text-decoration: line-through;
+  text-decoration-color: rgba(90, 145, 110, 0.45);
+}
+
+.forest-act-reward {
+  margin-top: 12px;
+  padding: 13px 14px;
+  border: 1px solid rgba(255, 231, 150, 0.9);
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(255, 252, 232, 0.98), rgba(238, 251, 233, 0.95));
+  box-shadow: 0 12px 24px rgba(162, 148, 94, 0.14);
+}
+
+.forest-act-reward.hidden { display: none; }
+
+.forest-act-reward-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0 0 4px;
+  color: #5c7248;
+  font-size: 14px;
+  font-weight: 950;
+}
+
+.forest-act-reward p {
+  margin: 0;
+  color: #7d8a6f;
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1.55;
+}
+
+.forest-act-reward-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.forest-act-mini-button {
+  padding: 7px 12px;
+  border: 1px solid rgba(120, 168, 138, 0.32);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.86);
+  color: #55775f;
+  font-size: 11.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.forest-act-mini-button:hover { background: #fff; }
+
+.forest-act-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 18px 2px 8px;
+}
+
+.forest-act-section-head h3 {
+  margin: 0;
+  color: #425b55;
+  font-size: 15px;
+  font-weight: 950;
+  letter-spacing: -0.03em;
+}
+
+.forest-act-section-head small {
+  color: #93a49a;
+  font-size: 10.5px;
+  font-weight: 750;
+}
+
+.forest-act-seed-card {
+  border: 1px solid rgba(146, 178, 152, 0.24);
+  border-radius: 20px;
+  background: linear-gradient(135deg, rgba(255, 253, 244, 0.95), rgba(240, 250, 240, 0.92));
+  padding: 10px;
+}
+
+.forest-act-seed-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: #51695b;
+  text-align: left;
+  cursor: pointer;
+}
+
+.forest-act-seed-button:hover .forest-act-seed-art { transform: rotate(-8deg) scale(1.08); }
+
+.forest-act-seed-art {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  border-radius: 16px;
+  background: linear-gradient(145deg, #fff5d8, #ffe9bb);
+  font-size: 25px;
+  box-shadow: 0 8px 16px rgba(191, 164, 96, 0.18);
+  transition: transform 0.2s ease;
+}
+
+.forest-act-seed-copy { min-width: 0; flex: 1; }
+.forest-act-seed-copy b { display: block; font-size: 13.5px; font-weight: 950; }
+.forest-act-seed-copy small { display: block; margin-top: 2px; color: #91a193; font-size: 11px; font-weight: 750; }
+
+.forest-act-seed-button:disabled { cursor: default; opacity: 0.72; }
+.forest-act-seed-button:disabled:hover .forest-act-seed-art { transform: none; }
+
+.forest-act-seed-result {
+  margin-top: 6px;
+  padding: 12px 12px 11px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(148, 180, 152, 0.2);
+  animation: forest-seed-pop 0.42s cubic-bezier(0.26, 0.7, 0.36, 1.12);
+}
+
+.forest-act-seed-result.hidden { display: none; }
+
+@keyframes forest-seed-pop {
+  0% { opacity: 0; transform: scale(0.92) translateY(6px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.forest-act-seed-icon { font-size: 22px; line-height: 1; }
+
+.forest-act-seed-line {
+  margin: 6px 0 4px;
+  color: #435c50;
+  font-size: 15px;
+  font-weight: 950;
+  letter-spacing: -0.03em;
+  line-height: 1.45;
+}
+
+.forest-act-seed-tip {
+  margin: 0;
+  color: #7f9286;
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1.55;
+}
+
+.forest-act-seed-reward {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 9px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f3f9e9;
+  color: #6e854e;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.forest-act-seed-retry-note {
+  margin: 8px 2px 0;
+  color: #96a59b;
+  font-size: 10.5px;
+  font-weight: 750;
+  text-align: center;
+}
+
+.forest-act-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.forest-act-link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 13px;
+  border: 1px solid rgba(116, 150, 130, 0.18);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.82);
+  color: #48615b;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.forest-act-link:hover { transform: translateY(-1px); box-shadow: 0 10px 20px rgba(96, 132, 108, 0.14); }
+.forest-act-link > span { font-size: 18px; line-height: 1; }
+.forest-act-link b { font-size: 12.5px; font-weight: 950; letter-spacing: -0.02em; }
+.forest-act-link small { color: #90a196; font-size: 10.5px; font-weight: 750; line-height: 1.35; }
+
+/* ---------- 완료 축하 연출 ---------- */
+.forest-act-confetti {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.forest-act-confetti span {
+  position: absolute;
+  top: -6%;
+  font-size: var(--fc-size, 20px);
+  opacity: 0;
+  animation: forest-act-confetti-fall var(--fc-dur, 1.9s) ease-in forwards;
+  animation-delay: var(--fc-delay, 0s);
+}
+
+@keyframes forest-act-confetti-fall {
+  0% { opacity: 0; transform: translateY(0) rotate(0deg); }
+  12% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(108vh) rotate(var(--fc-rot, 180deg)); }
+}
+
+@media (max-width: 470px) {
+  .forest-daily-row { margin: -8px 2px 10px; }
+  .forest-daily-chip { padding: 6px 11px 6px 9px; font-size: 11px; }
+  .forest-act-sheet { padding: 12px 16px calc(22px + env(safe-area-inset-bottom)); }
+  .forest-act-head h2 { font-size: 21px; }
+  .forest-act-links { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forest-act-sheet { animation: none; }
+  .forest-act-confetti span { animation-duration: 1.1s; }
+}

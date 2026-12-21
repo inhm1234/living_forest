@@ -68,6 +68,9 @@
   <link rel="stylesheet" href="first-day-qa.css?v=first-day-qa-v1-0" />
   <link rel="stylesheet" href="garden-mobile-density.css?v=garden-mobile-density-v1-0" />
   <link rel="stylesheet" href="blog-points-link.css?v=blog-points-v1" />
+  <link rel="stylesheet" href="forest-ambience-sfx.css?v=forest-ambience-sfx-v1-0" />
+  <link rel="stylesheet" href="forest-daily-activities.css?v=forest-daily-activities-v1-0" />
+  <link rel="stylesheet" href="forest-album-card.css?v=forest-album-card-v1-0" />
   <script>
     // DEV 주소에서는 실제 GA4로 전송하지 않아 운영 통계를 섞지 않습니다.
     // 운영 루트(/)에 같은 파일을 반영하면 G-YC872G7MH1로 자동 전송됩니다.
@@ -266,6 +269,25 @@
           <span>로그인 없이 숲 구경하기 <small>(맛보기)</small></span>
         </button>
         <p class="guest-preview-note">가입 없이 정원 화면과 마음 기록 1회를 체험해 볼 수 있어요. 체험 기록은 저장되지 않아요.</p>
+        <!-- EMAIL AUTH v1: 카카오 로그인을 방해하지 않는 접이식 보조 로그인/가입 옵션 -->
+        <div class="email-auth" id="emailAuth">
+          <button type="button" class="email-auth-toggle" id="emailAuthToggle" aria-expanded="false" aria-controls="emailAuthPanel">
+            <span aria-hidden="true">✉️</span>
+            <span>이메일로 로그인 / 가입하기</span>
+            <span class="email-auth-chevron" aria-hidden="true">⌄</span>
+          </button>
+          <form class="email-auth-panel hidden" id="emailAuthPanel" novalidate>
+            <label class="email-auth-label" for="emailAuthEmail">이메일</label>
+            <input id="emailAuthEmail" name="email" type="email" autocomplete="email" inputmode="email" placeholder="example@email.com" required />
+            <label class="email-auth-label" for="emailAuthPassword">비밀번호</label>
+            <input id="emailAuthPassword" name="password" type="password" autocomplete="current-password" placeholder="6자 이상 입력해 주세요" minlength="6" required />
+            <div class="email-auth-actions">
+              <button type="submit" class="email-auth-submit" id="emailSignInButton">이메일로 로그인</button>
+              <button type="button" class="email-auth-signup" id="emailSignUpButton">처음이면 가입하기</button>
+            </div>
+            <p class="email-auth-message hidden" id="emailAuthMessage" role="status" aria-live="polite"></p>
+          </form>
+        </div>
         <p class="friend-code-auth-note hidden" id="friendCodeAuthNote">
           <span aria-hidden="true">🌿</span>
           로그인 후 친구 신청 대상을 다시 확인해요. 링크만 여는 것으로 친구가 자동 등록되지는 않아요.
@@ -1635,6 +1657,9 @@
   <script type="module" src="app.js?v=forest-refresh-v1"></script>
   <script src="blog-points-link.js?v=blog-points-v1" defer></script>
   <script src="forest-letter-friend.js?v=forest-letter-friend-v1-0" defer></script>
+  <script src="forest-ambience-sfx.js?v=forest-ambience-sfx-v1-0" defer></script>
+  <script src="forest-daily-activities.js?v=forest-daily-activities-v1-0" defer></script>
+  <script src="forest-album-card.js?v=forest-album-card-v1-0" defer></script>
   <script type="module" src="tree-animal-call.js?v=tree-call-decorate-fix-v2"></script>
   <script src="public-adfit.js?v=adsense-review-prep-v3" defer></script>
   <script>

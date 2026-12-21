@@ -11634,3 +11634,154 @@ body.animal-letter-open { overflow: hidden; }
   .animal-letter-dialog { animation: none !important; }
   .animal-letter-carrier { transition: none; }
 }
+
+/* =========================================================
+   2026-12-21 이메일 로그인 / 가입 (접이식 보조 옵션)
+   기존 카카오 로그인 버튼과 맛보기 버튼 아래에 작게 자리합니다.
+   ========================================================= */
+.email-auth {
+  margin-top: 12px;
+}
+
+.email-auth-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px dashed rgba(112, 140, 128, 0.36);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.5);
+  color: #6c8178;
+  font-size: 12.5px;
+  font-weight: 850;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+}
+
+.email-auth-toggle:hover {
+  background: rgba(255, 255, 255, 0.82);
+  border-color: rgba(112, 160, 135, 0.55);
+  color: #4f7261;
+}
+
+.email-auth-chevron {
+  display: inline-block;
+  font-size: 14px;
+  line-height: 1;
+  transition: transform 0.2s ease;
+}
+
+.email-auth-toggle[aria-expanded="true"] .email-auth-chevron {
+  transform: rotate(180deg);
+}
+
+.email-auth-panel {
+  margin-top: 9px;
+  padding: 12px 13px 13px;
+  border: 1px solid rgba(116, 150, 130, 0.2);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 10px 22px rgba(90, 112, 100, 0.1);
+  text-align: left;
+}
+
+.email-auth-panel.hidden { display: none; }
+
+.email-auth-label {
+  display: block;
+  margin: 2px 2px 4px;
+  color: #7b8f86;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+}
+
+.email-auth-panel input {
+  width: 100%;
+  min-height: 40px;
+  margin-bottom: 8px;
+  padding: 0 12px;
+  border: 1px solid rgba(116, 145, 130, 0.24);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #3f5650;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.email-auth-panel input::placeholder { color: #a9b7af; font-weight: 600; }
+
+.email-auth-panel input:focus-visible {
+  outline: 3px solid rgba(115, 173, 141, 0.3);
+  outline-offset: 1px;
+  border-color: rgba(110, 168, 134, 0.6);
+}
+
+.email-auth-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+  margin-top: 3px;
+}
+
+.email-auth-submit,
+.email-auth-signup {
+  min-height: 42px;
+  padding: 0 10px;
+  border-radius: 13px;
+  font-size: 12.5px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.email-auth-submit {
+  border: 1px solid rgba(108, 168, 132, 0.45);
+  background: linear-gradient(145deg, #ffffff, #e6f5ec);
+  color: #3f7357;
+  box-shadow: 0 8px 16px rgba(86, 130, 104, 0.14);
+}
+
+.email-auth-signup {
+  border: 1px solid rgba(150, 168, 190, 0.32);
+  background: rgba(255, 255, 255, 0.82);
+  color: #667c8e;
+}
+
+.email-auth-submit:hover,
+.email-auth-signup:hover { transform: translateY(-1px); }
+.email-auth-submit:disabled,
+.email-auth-signup:disabled,
+.email-auth-panel input:disabled { cursor: wait; opacity: 0.66; }
+
+.email-auth-message {
+  margin: 9px 2px 0;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(238, 248, 241, 0.92);
+  color: #537260;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.5;
+}
+
+.email-auth-message.hidden { display: none; }
+
+.email-auth-message.is-error {
+  background: rgba(255, 243, 246, 0.94);
+  color: #b56b7e;
+}
+
+.email-auth-message.is-success {
+  background: rgba(235, 248, 238, 0.96);
+  color: #46755a;
+}
+
+@media (max-width: 470px) {
+  .email-auth-actions { grid-template-columns: 1fr; }
+}

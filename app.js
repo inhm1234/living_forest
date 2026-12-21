@@ -12656,15 +12656,44 @@ let guestPreviewRecorded = false;
 let guestPreviewMood = "";
 let guestPreviewHandlersBound = false;
 
-// 숲친구 편지·도감 수집 현황처럼 다른 모듈이 읽기만 하는 정원 상태 스냅샷입니다.
-window.__todayForestGetGardenSnapshot = () => ({
-  userId: currentUser?.id || "",
-  guest: Boolean(guestPreviewActive),
-  foundItemKeys: [...new Set((state.foundItems || []).map((item) => item?.itemKey).filter(Boolean))],
-  recordsCount: Array.isArray(state.records) ? state.records.length : 0,
-  growth: Number(state.growth || 0),
-  todayRecorded: hasSavedToday(),
-});
+// 숲친구 편지·도감 수집 현황·회고 카드처럼 다른 모듈이 읽기만 하는 정원 상태 스냅샷입니다.
+window.__todayForestGetGardenSnapshot = () => {
+  const records = Array.isArray(state.records) ? state.records : [];
+  const growthValue = Number(state.growth || 0);
+  const stage = stageForGrowth(growthValue);
+  const foundItems = Array.isArray(state.foundItems) ? state.foundItems : [];
+  const moodSummary = recordMoodSummaryData(records);
+  const recordDayKeys = new Set(
+    records
+      .map((record) => (record && record.createdAt ? seoulDateKey(record.createdAt) : ""))
+      .filter(Boolean)
+  );
+  return {
+    userId: currentUser?.id || "",
+    guest: Boolean(guestPreviewActive),
+    foundItemKeys: [...new Set(foundItems.map((item) => item?.itemKey).filter(Boolean))],
+    recordsCount: records.length,
+    growth: growthValue,
+    todayRecorded: hasSavedToday(),
+    todayKey: seoulDateKey(),
+    // 내 숲 회고 카드(forest-album-card.js)용 요약
+    treeName: state.treeName || state.profileName || "",
+    profileName: state.profileName || "",
+    stageLabel: stage?.label || "",
+    stageShortLabel: stage?.shortLabel || stage?.label || "",
+    stageNumber: stage?.stage || 1,
+    recordDays: recordDayKeys.size,
+    streak: moodSummary.streak,
+    topMoods: moodSummary.topMoods.map((mood) => ({
+      key: mood.key,
+      icon: mood.icon,
+      label: mood.label,
+      count: mood.count,
+    })),
+    decorationsCount: foundItems.length,
+    thirtyDayComplete: recordDayKeys.size >= 30,
+  };
+};
 
 function guestPreviewRequestedFromUrl() {
   return new URL(window.location.href).searchParams.get("guestPreview") === "1";
@@ -12854,7 +12883,7 @@ function bindGuestPreviewControls() {
   // 캡처 단계에서 막고, '마음 남기기'만 맛보기 기록 시트로 연결합니다.
   els.gardenApp?.addEventListener("click", (event) => {
     if (!guestPreviewActive) return;
-    if (event.target?.closest?.("#guestPreviewBanner, #guestRecordSheet, #foundItemRewardReveal, #gardenGoalChip, #animalLetterCarrier")) return;
+    if (event.target?.closest?.("#guestPreviewBanner, #guestRecordSheet, #foundItemRewardReveal, #gardenGoalChip, #animalLetterCarrier, #forestSoundToggle, #forestDailyChip, #treeCallHitbox, #treeImage, #forestPetHitbox")) return;
     if (event.target?.closest?.("#openRecord")) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -13297,6 +13326,135 @@ async function beginKakaoLogin() {
   }
 }
 
+// EMAIL AUTH v1 -------------------------------------------------------------
+// 카카오 로그인을 방해하지 않는 접이식 보조 옵션입니다. 이메일+비밀번호로 로그인하거나 가입합니다.
+let emailAuthBusy = false;
+let emailAuthBound = false;
+
+function setEmailAuthMessage(message, tone = "") {
+  const box = document.querySelector("#emailAuthMessage");
+  if (!box) return;
+  box.classList.remove("is-error", "is-success");
+  if (!message) {
+    box.textContent = "";
+    box.classList.add("hidden");
+    return;
+  }
+  box.textContent = message;
+  box.classList.remove("hidden");
+  if (tone === "error") box.classList.add("is-error");
+  if (tone === "success") box.classList.add("is-success");
+}
+
+function setEmailAuthBusy(busy) {
+  emailAuthBusy = Boolean(busy);
+  ["#emailAuthEmail", "#emailAuthPassword", "#emailSignInButton", "#emailSignUpButton"].forEach((selector) => {
+    const field = document.querySelector(selector);
+    if (field) field.disabled = emailAuthBusy;
+  });
+}
+
+function emailAuthErrorMessage(error) {
+  const code = String(error?.code || error?.error_code || "").toLowerCase();
+  const message = String(error?.message || "").toLowerCase();
+  if (code === "invalid_credentials" || message.includes("invalid login credentials")) {
+    return "이메일 또는 비밀번호가 맞지 않아요. 다시 확인해 주세요.";
+  }
+  if (code === "email_not_confirmed" || message.includes("email not confirmed")) {
+    return "아직 이메일 확인이 끝나지 않았어요. 메일함의 확인 링크를 눌러 주세요.";
+  }
+  if (code === "user_already_exists" || code === "email_exists" || message.includes("already registered")) {
+    return "이미 가입된 이메일이에요. 「이메일로 로그인」으로 들어와 주세요.";
+  }
+  if (code === "weak_password" || message.includes("password")) {
+    return "비밀번호는 6자 이상으로 정해 주세요.";
+  }
+  if (code === "over_email_send_rate_limit" || code === "over_request_rate_limit" || message.includes("rate limit")) {
+    return "잠깐 쉬었다가 다시 시도해 주세요. 너무 빠르게 여러 번 요청했어요.";
+  }
+  return "이메일 로그인을 마치지 못했어요. 잠시 후 다시 시도해 주세요.";
+}
+
+function validateEmailAuthInput() {
+  const email = String(document.querySelector("#emailAuthEmail")?.value || "").trim();
+  const password = String(document.querySelector("#emailAuthPassword")?.value || "");
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    setEmailAuthMessage("이메일 주소를 정확히 적어 주세요.", "error");
+    document.querySelector("#emailAuthEmail")?.focus();
+    return null;
+  }
+  if (password.length < 6) {
+    setEmailAuthMessage("비밀번호는 6자 이상이어야 해요.", "error");
+    document.querySelector("#emailAuthPassword")?.focus();
+    return null;
+  }
+  return { email, password };
+}
+
+async function submitEmailAuth(mode) {
+  if (emailAuthBusy) return;
+  setAuthError("");
+  const input = validateEmailAuthInput();
+  if (!input) return;
+  setEmailAuthBusy(true);
+  setEmailAuthMessage(mode === "signup" ? "가입 정보를 보내고 있어요..." : "이메일 로그인 중이에요...", "");
+  try {
+    if (mode === "signup") {
+      const { data, error } = await supabase.auth.signUp({
+        email: input.email,
+        password: input.password,
+        options: { emailRedirectTo: `${window.location.origin}/` },
+      });
+      if (error) {
+        setEmailAuthMessage(emailAuthErrorMessage(error), "error");
+        return;
+      }
+      if (data?.session) {
+        setEmailAuthMessage("가입하고 바로 숲으로 들어왔어요 🌿", "success");
+        await syncSession();
+        return;
+      }
+      setEmailAuthMessage("가입 확인 메일을 보냈어요. 메일함의 링크를 누른 뒤 로그인해 주세요.", "success");
+      return;
+    }
+    const { error } = await supabase.auth.signInWithPassword({ email: input.email, password: input.password });
+    if (error) {
+      setEmailAuthMessage(emailAuthErrorMessage(error), "error");
+      return;
+    }
+    setEmailAuthMessage("로그인했어요. 내 정원으로 들어갈게요 🌿", "success");
+    await syncSession();
+  } catch (error) {
+    console.error("TodayForest email auth failed:", error);
+    setEmailAuthMessage("연결이 잠시 원활하지 않아요. 잠시 후 다시 시도해 주세요.", "error");
+  } finally {
+    setEmailAuthBusy(false);
+  }
+}
+
+function bindEmailAuth() {
+  if (emailAuthBound) return;
+  emailAuthBound = true;
+  const toggle = document.querySelector("#emailAuthToggle");
+  const panel = document.querySelector("#emailAuthPanel");
+  const signUpButton = document.querySelector("#emailSignUpButton");
+  if (!toggle || !panel) return;
+  toggle.addEventListener("click", () => {
+    const willOpen = panel.classList.contains("hidden");
+    panel.classList.toggle("hidden", !willOpen);
+    toggle.setAttribute("aria-expanded", String(willOpen));
+    setEmailAuthMessage("");
+    if (willOpen) window.setTimeout(() => document.querySelector("#emailAuthEmail")?.focus(), 60);
+  });
+  panel.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void submitEmailAuth("signin");
+  });
+  signUpButton?.addEventListener("click", () => {
+    void submitEmailAuth("signup");
+  });
+}
+
 async function handleOAuthCallback() {
   const currentUrl = new URL(window.location.href);
   const code = currentUrl.searchParams.get("code");
@@ -13686,6 +13844,7 @@ function bindEvents() {
   els.sharedMemoryExplore?.addEventListener("click", openPublicHomeFromSharedMemory);
   els.backToPublicHome?.addEventListener("click", returnToPublicHome);
   els.signInKakao?.addEventListener("click", beginKakaoLogin);
+  bindEmailAuth();
   els.authRetryButton?.addEventListener("click", () => { void handleAuthRetryClick(); });
   syncSpecialFriendShortcutVisibility();
   window.addEventListener("todayforest:special-friend-live-state", (event) => {

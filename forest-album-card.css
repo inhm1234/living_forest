@@ -1,0 +1,210 @@
+/* =========================================================
+   오늘의숲 · 내 숲 회고 앨범 카드 (forest-album-card.js)
+   ========================================================= */
+
+.forest-album-scrim {
+  position: fixed;
+  z-index: 46;
+  inset: 0;
+  background: rgba(56, 70, 86, 0.34);
+  backdrop-filter: blur(5px);
+}
+
+.forest-album-scrim.hidden,
+.forest-album-sheet.hidden { display: none; }
+
+.forest-album-sheet {
+  position: fixed;
+  z-index: 47;
+  left: 50%;
+  bottom: 0;
+  width: min(100%, 500px);
+  max-height: min(92vh, 860px);
+  overflow: auto;
+  padding: 13px 18px calc(22px + env(safe-area-inset-bottom));
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-bottom: 0;
+  border-radius: 29px 29px 0 0;
+  background: rgba(250, 252, 255, 0.97);
+  box-shadow: 0 -18px 55px rgba(60, 76, 96, 0.26);
+  transform: translateX(-50%);
+  animation: forest-album-rise 0.24s ease;
+}
+
+@keyframes forest-album-rise {
+  from { opacity: 0; transform: translate(-50%, 18px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.forest-album-sheet .sheet-handle {
+  width: 42px;
+  height: 5px;
+  margin: 0 auto 12px;
+  border-radius: 999px;
+  background: rgba(122, 143, 162, 0.28);
+}
+
+.forest-album-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.forest-album-kicker {
+  margin: 0 0 4px;
+  color: #93a196;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.forest-album-head h2 {
+  margin: 0;
+  color: #3a5150;
+  font-size: 22px;
+  letter-spacing: -0.06em;
+}
+
+.forest-album-close {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  background: #eef1f4;
+  color: #708193;
+  font-size: 23px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.forest-album-stage {
+  margin: 12px 0 10px;
+  padding: 10px;
+  border-radius: 24px;
+  background: linear-gradient(145deg, rgba(255, 249, 238, 0.9), rgba(236, 247, 241, 0.9));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.86);
+}
+
+.forest-album-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 18px;
+  box-shadow: 0 14px 28px rgba(80, 104, 88, 0.18);
+}
+
+.forest-album-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.forest-album-save,
+.forest-album-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 950;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.forest-album-save {
+  border: 1px solid rgba(110, 170, 134, 0.4);
+  background: linear-gradient(145deg, #ffffff, #e9f7ee);
+  color: #3f7357;
+  box-shadow: 0 10px 20px rgba(86, 130, 104, 0.16);
+}
+
+.forest-album-copy {
+  border: 1px solid rgba(255, 228, 158, 0.85);
+  background: linear-gradient(145deg, #fffdf4, #fff5da);
+  color: #7c6a34;
+  box-shadow: 0 10px 20px rgba(180, 160, 92, 0.14);
+}
+
+.forest-album-save:hover,
+.forest-album-copy:hover { transform: translateY(-1px); }
+
+.forest-album-status {
+  min-height: 16px;
+  margin: 8px 2px 0;
+  color: #6f8a76;
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.forest-album-text-wrap {
+  margin-top: 8px;
+  padding: 11px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.85);
+  box-shadow: inset 0 0 0 1px rgba(140, 165, 150, 0.18);
+}
+
+.forest-album-text-wrap b {
+  display: block;
+  margin-bottom: 5px;
+  color: #77897d;
+  font-size: 10.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+}
+
+.forest-album-text {
+  margin: 0;
+  color: #5d7166;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+/* 기록/설정 메뉴에 끼워 넣는 작은 진입 버튼 */
+.forest-album-records-entry {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 228, 158, 0.9);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255, 252, 238, 0.95), rgba(237, 250, 240, 0.92));
+  color: #6a7a54;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: pointer;
+  box-shadow: 0 8px 16px rgba(160, 148, 96, 0.12);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.forest-album-records-entry:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 20px rgba(160, 148, 96, 0.18);
+}
+
+@media (max-width: 470px) {
+  .forest-album-sheet { padding: 12px 14px calc(20px + env(safe-area-inset-bottom)); }
+  .forest-album-head h2 { font-size: 20px; }
+  .forest-album-actions { grid-template-columns: 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .forest-album-sheet { animation: none; }
+}
