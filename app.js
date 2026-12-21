@@ -1097,6 +1097,7 @@ const els = {
   detailWrap: $("#detailWrap"),
   toggleDetail: $("#toggleDetail"),
   recordsSummary: $("#recordsSummary"),
+  recordMoodSummary: $("#recordMoodSummary"),
   recordList: $("#recordList"),
   recordsStats: $("#recordsStats"),
   recordsCalendarLabel: $("#recordsCalendarLabel"),
@@ -5140,23 +5141,29 @@ function renderFoundItems() {
   // animalPreview에서는 사용자의 실제 배치 데이터를 읽어도 화면에는 그리지 않습니다.
   // 상태·좌표·DB는 그대로 두고, 검수 화면에서만 대상 방문자와 기본 정원 배경을 분리해 봅니다.
   const isCleanAnimalPreview = isAnimalPreviewMode();
+  // 숲친구 안부 편지 답장 선물은 이 기기(localStorage)에만 남는 장식이라 화면에만 함께 그립니다.
+  const letterGiftItems = isCleanAnimalPreview
+    ? []
+    : (window.TodayForestAnimalLetters?.getRewardFoundItems?.() || []);
   const allFoundItems = isCleanAnimalPreview
     ? []
-    : [...(state.foundItems || []), ...tutorialSandboxFoundItems()]
+    : [...(state.foundItems || []), ...tutorialSandboxFoundItems(), ...letterGiftItems]
       .filter((item) => foundItemCatalog[item.itemKey]);
   const foundItems = placedFoundItems(allFoundItems);
   els.foundItemsLayer.innerHTML = foundItems.map((item) => {
     const catalogItem = foundItemCatalog[item.itemKey];
     const position = foundItemDisplayPosition(item);
     const positionClass = position ? " has-custom-position" : "";
+    const giftClass = item.isLetterGift ? " is-letter-gift" : "";
     return `
-      <div class="found-item found-item-${escapeAttr(item.placementSlot)}${positionClass}${String(item.id) === String(selectedFoundItemId) ? " is-selected" : ""}" data-found-item-id="${escapeAttr(item.id)}" data-found-item="${escapeAttr(item.itemKey)}" aria-label="${escapeAttr(catalogItem.name)}"${foundItemPositionStyle(item)}>
+      <div class="found-item found-item-${escapeAttr(item.placementSlot)}${positionClass}${giftClass}${String(item.id) === String(selectedFoundItemId) ? " is-selected" : ""}" data-found-item-id="${escapeAttr(item.id)}" data-found-item="${escapeAttr(item.itemKey)}"${item.isLetterGift ? ' data-letter-gift="1"' : ""} aria-label="${escapeAttr(catalogItem.name)}"${foundItemPositionStyle(item)}>
         <img src="${escapeAttr(catalogItem.asset)}" alt="" draggable="false" />
       </div>
     `;
   }).join("");
 
-  renderGardenDecorateControls(allFoundItems);
+  // 편지 선물은 꾸미기·조합 재료 대상이 아니므로 기존 장식 관리에서 제외합니다.
+  renderGardenDecorateControls(allFoundItems.filter((item) => !item.isLetterGift));
   renderGardenGoalChip();
 
   const canDiscover = !isCleanAnimalPreview && canDiscoverFoundItem();
@@ -5736,6 +5743,59 @@ function weatherForGarden(gardenId, dateKey = seoulDateKey()) {
 
 function currentWeather() {
   return weatherForGarden(currentUser?.id || "guest");
+}
+
+// GARDEN TIME ATMOSPHERE V1 ------------------------------------------------
+// KST 시간대에 따라 정원 배경에 은은한 빛 레이어를 적용합니다.
+// 아침(06~10) · 낮(10~17) · 노을(17~20) · 밤(20~06) 네 가지이며 CSS만으로 가볍게 그립니다.
+const GARDEN_TIME_SLOTS = Object.freeze([
+  { key: "morning", label: "아침", icon: "🌅", range: "06~10시" },
+  { key: "day", label: "낮", icon: "☀️", range: "10~17시" },
+  { key: "sunset", label: "노을", icon: "🌇", range: "17~20시" },
+  { key: "night", label: "밤", icon: "🌙", range: "20~6시" },
+]);
+const GARDEN_TIME_SLOT_KEYS = GARDEN_TIME_SLOTS.map((slot) => slot.key);
+
+function kstHourFor(value = new Date()) {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return 0;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Seoul",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(date);
+  const hour = Number(parts.find((part) => part.type === "hour")?.value || 0);
+  return hour === 24 ? 0 : hour;
+}
+
+function gardenTimeSlotFor(value = new Date()) {
+  const hour = kstHourFor(value);
+  if (hour >= 6 && hour < 10) return "morning";
+  if (hour >= 10 && hour < 17) return "day";
+  if (hour >= 17 && hour < 20) return "sunset";
+  return "night";
+}
+
+function gardenTimeSlotMeta(key = "day") {
+  return GARDEN_TIME_SLOTS.find((slot) => slot.key === key) || GARDEN_TIME_SLOTS[1];
+}
+
+function previewTimeOfDayFromUrl() {
+  // 개발 화면 검수용: ?timePreview=morning / day / sunset / night 으로만 시간대를 고정합니다.
+  const value = new URL(window.location.href).searchParams.get("timePreview") || "";
+  return GARDEN_TIME_SLOT_KEYS.includes(value) ? value : "";
+}
+
+function applyGardenTimeAtmosphere(stage = els.gardenStage, date = new Date()) {
+  if (!stage) return "";
+  const slot = previewTimeOfDayFromUrl() || gardenTimeSlotFor(date);
+  if (stage.dataset.timeOfDay !== slot) {
+    stage.dataset.timeOfDay = slot;
+    stage.dispatchEvent(new CustomEvent("todayforest:garden-time-changed", {
+      detail: { slot, ...gardenTimeSlotMeta(slot) },
+    }));
+  }
+  return slot;
 }
 
 function seededRandom(seedValue) {
@@ -6566,6 +6626,7 @@ function renderGarden() {
   els.nextVisitorText.textContent = animalGrowthMessage();
   renderGardenStatus({ visiting, departing, approaching, traces, weather, unread });
 
+  applyGardenTimeAtmosphere(els.gardenStage);
   renderFoundItems();
   renderBranchLetters(unread);
   window.requestAnimationFrame(syncGardenWorldScale);
@@ -6576,6 +6637,8 @@ function renderGarden() {
   updateTodayRecordAction();
   renderGardenGoalChip();
   updateInstallCard();
+  // 숲친구 안부 편지 모듈이 정원이 보일 때만 동물 친구와 봉투를 보여 줄 수 있게 알립니다.
+  window.TodayForestAnimalLetters?.sync?.();
 }
 
 function receivedLetterPlacementForGrowth(growth) {
@@ -7162,6 +7225,106 @@ function recordStatsForMonth(records, byDate, year, month) {
     .map(([key, count]) => ({ key, count, ...moodMap[key] }));
 
   return { monthDays, totalDays, streak, topMoods };
+}
+
+// RECORD MOOD SUMMARY V1 ---------------------------------------------------
+// 마음 기록 시트 안에서 최근 기분 Top 3 · 연속 기록 일수 · 자주 남긴 시간대를 미니 카드로 보여줍니다.
+function recordMoodSummaryData(records = state.records || []) {
+  const sorted = [...(records || [])]
+    .filter((record) => record && record.createdAt)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  const byDate = recordsByDateKey(sorted);
+  const todayKey = seoulDateKey();
+  const cursor = new Date(`${todayKey}T12:00:00+09:00`);
+  if (!byDate.has(todayKey)) cursor.setDate(cursor.getDate() - 1);
+  let streak = 0;
+  for (let step = 0; step < 3660; step += 1) {
+    if (!byDate.has(seoulDateKey(cursor))) break;
+    streak += 1;
+    cursor.setDate(cursor.getDate() - 1);
+  }
+
+  const recentCutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+  const recent = sorted.filter((record) => new Date(record.createdAt).getTime() >= recentCutoff);
+  const moodPool = recent.length ? recent : sorted;
+  const moodCounts = new Map();
+  moodPool.forEach((record) => {
+    normalizeMoodKeys(record.mood).forEach((key) => {
+      if (!moodMap[key]) return;
+      moodCounts.set(key, (moodCounts.get(key) || 0) + 1);
+    });
+  });
+  const topMoods = [...moodCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 3)
+    .map(([key, count]) => ({ key, count, ...moodMap[key] }));
+  const maxMoodCount = Math.max(1, topMoods[0]?.count || 1);
+
+  const slotCounts = new Map(GARDEN_TIME_SLOT_KEYS.map((key) => [key, 0]));
+  sorted.forEach((record) => {
+    const slot = gardenTimeSlotFor(new Date(record.createdAt));
+    slotCounts.set(slot, (slotCounts.get(slot) || 0) + 1);
+  });
+  const topSlotEntry = [...slotCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || GARDEN_TIME_SLOT_KEYS.indexOf(a[0]) - GARDEN_TIME_SLOT_KEYS.indexOf(b[0]))[0];
+  const topSlotKey = topSlotEntry?.[0] || "day";
+  const topSlot = { ...gardenTimeSlotMeta(topSlotKey), count: Number(topSlotEntry?.[1] || 0) };
+
+  return {
+    totalDays: byDate.size,
+    streak,
+    topMoods,
+    maxMoodCount,
+    topSlot,
+    recentLabel: recent.length ? "최근 30일" : "전체 기록",
+  };
+}
+
+function renderRecordMoodSummary() {
+  const container = els.recordMoodSummary;
+  if (!container) return;
+  const summary = recordMoodSummaryData(state.records || []);
+  if (!summary.totalDays) {
+    container.classList.add("is-empty");
+    container.innerHTML = `
+      <div class="record-mood-summary-empty">
+        <span class="record-mood-summary-empty-icon" aria-hidden="true">🌱</span>
+        <p><b>내 숲 기분 요약</b><small>첫 마음을 남기면 여기에 최근 기분과 자주 남긴 시간대가 차곡차곡 쌓여요.</small></p>
+      </div>
+    `;
+    return;
+  }
+  container.classList.remove("is-empty");
+  container.innerHTML = `
+    <div class="record-mood-summary-head">
+      <div>
+        <p class="record-mood-summary-kicker">MY FOREST MOOD</p>
+        <h3>내 숲 기분 요약</h3>
+      </div>
+      <div class="record-mood-summary-streak" aria-label="연속 기록 ${summary.streak}일">
+        <span>연속 기록</span>
+        <strong>${summary.streak}<small>일</small></strong>
+      </div>
+    </div>
+    <div class="record-mood-summary-grid">
+      <div class="record-mood-summary-block">
+        <span class="record-mood-summary-label">${escapeHTML(summary.recentLabel)} 기분 Top 3</span>
+        <div class="record-mood-summary-moods">
+          ${summary.topMoods.map((mood) => `
+            <div class="record-mood-summary-mood">
+              <span class="record-mood-summary-mood-copy"><i aria-hidden="true">${mood.icon}</i><b>${escapeHTML(mood.label)}</b><em>${mood.count}번</em></span>
+              <span class="record-mood-summary-bar" aria-hidden="true"><i style="width:${Math.round((mood.count / summary.maxMoodCount) * 100)}%"></i></span>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+      <div class="record-mood-summary-block record-mood-summary-block-slot">
+        <span class="record-mood-summary-label">자주 남긴 시간대</span>
+        <strong class="record-mood-summary-slot"><i aria-hidden="true">${summary.topSlot.icon}</i>${escapeHTML(summary.topSlot.label)}<small>${summary.topSlot.range} · ${summary.topSlot.count}번</small></strong>
+        <span class="record-mood-summary-total">지금까지 <b>${summary.totalDays}</b>일의 마음</span>
+      </div>
+    </div>
+  `;
 }
 
 function shiftRecordCalendarMonth(delta) {
@@ -12493,6 +12656,16 @@ let guestPreviewRecorded = false;
 let guestPreviewMood = "";
 let guestPreviewHandlersBound = false;
 
+// 숲친구 편지·도감 수집 현황처럼 다른 모듈이 읽기만 하는 정원 상태 스냅샷입니다.
+window.__todayForestGetGardenSnapshot = () => ({
+  userId: currentUser?.id || "",
+  guest: Boolean(guestPreviewActive),
+  foundItemKeys: [...new Set((state.foundItems || []).map((item) => item?.itemKey).filter(Boolean))],
+  recordsCount: Array.isArray(state.records) ? state.records.length : 0,
+  growth: Number(state.growth || 0),
+  todayRecorded: hasSavedToday(),
+});
+
 function guestPreviewRequestedFromUrl() {
   return new URL(window.location.href).searchParams.get("guestPreview") === "1";
 }
@@ -12681,7 +12854,7 @@ function bindGuestPreviewControls() {
   // 캡처 단계에서 막고, '마음 남기기'만 맛보기 기록 시트로 연결합니다.
   els.gardenApp?.addEventListener("click", (event) => {
     if (!guestPreviewActive) return;
-    if (event.target?.closest?.("#guestPreviewBanner, #guestRecordSheet, #foundItemRewardReveal, #gardenGoalChip")) return;
+    if (event.target?.closest?.("#guestPreviewBanner, #guestRecordSheet, #foundItemRewardReveal, #gardenGoalChip, #animalLetterCarrier")) return;
     if (event.target?.closest?.("#openRecord")) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -13090,6 +13263,7 @@ function renderAll() {
   renderMoodSelection();
   renderGarden();
   renderRecords();
+  renderRecordMoodSummary();
   renderLetters();
   renderFriends();
   renderFirstWalkTutorial();
@@ -13520,6 +13694,10 @@ function bindEvents() {
   els.gardenStatusMain?.addEventListener("click", handleGardenStatusMainClick);
   els.gardenStatusNext?.addEventListener("click", showNextGardenStatus);
   els.gardenGoalChip?.addEventListener("click", handleGardenGoalChipClick);
+  window.addEventListener("todayforest:animal-letter-reward", () => {
+    // 숲친구 편지 선물이 정원에 놓이면 그 자리에서 바로 보이게 다시 그립니다.
+    renderFoundItems();
+  });
   els.foundItemRewardAction?.addEventListener("click", handleFoundItemRewardActionClick);
   els.foundItemRewardDismiss?.addEventListener("click", hideFoundItemRewardReveal);
   els.foundItemRewardReveal?.addEventListener("click", (event) => {
@@ -13595,6 +13773,7 @@ function bindEvents() {
     setMoodOptionsExpanded(false);
     clearRecordSaveError();
     restoreRecordDraftIfAvailable();
+    renderRecordMoodSummary();
     openSheet(els.recordSheet);
     renderMoodSelection();
     renderFirstWalkTutorial();
@@ -14623,6 +14802,10 @@ async function init() {
     updateInstallCard();
   });
   bindEvents();
+  // 정원 분위기(아침·낮·노을·밤)는 1분마다 시간대를 다시 확인해 자정이나 해 질 무렵에 자연스럽게 이어집니다.
+  window.setInterval(() => {
+    if (!document.hidden) applyGardenTimeAtmosphere(els.gardenStage);
+  }, 60000);
   setupGardenWorldSizing();
   setupFriendGardenWorldSizing();
   renderFeedbackCategorySelection();

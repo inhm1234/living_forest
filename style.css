@@ -11119,3 +11119,518 @@ body.is-garden-inventory-manager-open { overflow: hidden; }
 
 /* 작업실 포인트(+15P) 토스트가 떠 있을 때는 정원 토스트를 그 위로 올립니다. */
 body:has(.bfp-toast.is-visible) .toast { bottom: max(198px, calc(env(safe-area-inset-bottom) + 198px)); }
+
+/* ==========================================================================
+   GARDEN TIME ATMOSPHERE V1: KST 시간대별 정원 분위기 (아침·낮·노을·밤)
+   CSS만으로 은은한 빛·달빛·반딧불을 그리고 prefers-reduced-motion을 존중합니다.
+   ========================================================================== */
+.garden-stage .time-atmosphere {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.garden-stage .time-atmosphere > span { position: absolute; pointer-events: none; }
+.garden-stage .time-sky-glow { inset: 0; opacity: 0; transition: opacity .6s ease; }
+.garden-stage .time-sun,
+.garden-stage .time-moon {
+  opacity: 0;
+  transition: opacity .6s ease;
+  border-radius: 50%;
+}
+.garden-stage .time-stars,
+.garden-stage .time-fireflies { opacity: 0; transition: opacity .8s ease; }
+.garden-stage .time-stars {
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 52%;
+  background-image:
+    radial-gradient(1.5px 1.5px at 10% 18%, #fff 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 22% 9%, #fff 50%, transparent 52%),
+    radial-gradient(1.6px 1.6px at 34% 24%, #fff 50%, transparent 52%),
+    radial-gradient(1.1px 1.1px at 47% 12%, #fff 50%, transparent 52%),
+    radial-gradient(1.4px 1.4px at 58% 28%, #fff 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 69% 15%, #fff 50%, transparent 52%),
+    radial-gradient(1.5px 1.5px at 82% 22%, #fff 50%, transparent 52%),
+    radial-gradient(1.1px 1.1px at 91% 10%, #fff 50%, transparent 52%),
+    radial-gradient(1.3px 1.3px at 16% 38%, #fff 50%, transparent 52%),
+    radial-gradient(1.2px 1.2px at 75% 40%, #fff 50%, transparent 52%);
+}
+.garden-stage .time-fireflies { inset: 0; }
+.garden-stage .time-fireflies i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fdfbb4 0 38%, rgba(255, 247, 160, 0) 72%);
+  box-shadow: 0 0 9px 3px rgba(250, 244, 150, .5);
+  opacity: 0;
+}
+.garden-stage .time-fireflies i:nth-child(1) { left: 14%; top: 58%; animation: timeFireflyDrift 6.4s ease-in-out -0.4s infinite alternate; }
+.garden-stage .time-fireflies i:nth-child(2) { left: 27%; top: 72%; animation: timeFireflyDrift 7.8s ease-in-out -2.1s infinite alternate; }
+.garden-stage .time-fireflies i:nth-child(3) { left: 41%; top: 64%; animation: timeFireflyDrift 5.9s ease-in-out -3.3s infinite alternate; }
+.garden-stage .time-fireflies i:nth-child(4) { left: 58%; top: 76%; animation: timeFireflyDrift 8.2s ease-in-out -1.2s infinite alternate; }
+.garden-stage .time-fireflies i:nth-child(5) { left: 71%; top: 60%; animation: timeFireflyDrift 6.8s ease-in-out -4.4s infinite alternate; }
+.garden-stage .time-fireflies i:nth-child(6) { left: 84%; top: 70%; animation: timeFireflyDrift 7.2s ease-in-out -2.7s infinite alternate; }
+.garden-stage .time-fireflies i:nth-child(7) { left: 49%; top: 84%; animation: timeFireflyDrift 6.1s ease-in-out -5.1s infinite alternate; }
+.garden-stage .time-fireflies i:nth-child(8) { left: 92%; top: 50%; animation: timeFireflyDrift 8.6s ease-in-out -0.9s infinite alternate; }
+
+/* 아침 06~10시: 상쾌한 햇살 */
+.garden-stage[data-time-of-day="morning"] .time-sky-glow {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse at 10% 0%, rgba(255, 236, 178, .72), rgba(255, 236, 178, 0) 56%),
+    linear-gradient(180deg, rgba(255, 241, 208, .34), rgba(255, 255, 255, 0) 56%);
+}
+.garden-stage[data-time-of-day="morning"] .time-sun {
+  opacity: 1;
+  left: 7%;
+  top: 30px;
+  width: 54px;
+  height: 54px;
+  background: radial-gradient(circle, #fff9e0 0 40%, rgba(255, 228, 148, .62) 60%, rgba(255, 228, 148, 0) 76%);
+  box-shadow: 0 0 34px 12px rgba(255, 236, 175, .5);
+  animation: timeSunBreath 6s ease-in-out infinite alternate;
+}
+.garden-stage[data-time-of-day="morning"] .time-sky-glow::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(118deg, rgba(255, 248, 214, .16) 0 14px, rgba(255, 248, 214, 0) 14px 46px);
+  mask-image: linear-gradient(180deg, rgba(0, 0, 0, .9), transparent 60%);
+  -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .9), transparent 60%);
+}
+
+/* 낮 10~17시: 포근한 숲 */
+.garden-stage[data-time-of-day="day"] .time-sky-glow {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse at 50% -8%, rgba(255, 247, 216, .52), rgba(255, 247, 216, 0) 60%),
+    linear-gradient(180deg, rgba(214, 236, 255, .22), rgba(255, 255, 255, 0) 52%);
+}
+.garden-stage[data-time-of-day="day"] .time-sun {
+  opacity: .82;
+  right: 12%;
+  top: 26px;
+  width: 46px;
+  height: 46px;
+  background: radial-gradient(circle, #fffbe8 0 44%, rgba(255, 236, 170, .5) 62%, rgba(255, 236, 170, 0) 78%);
+  box-shadow: 0 0 28px 9px rgba(255, 242, 196, .42);
+}
+
+/* 노을 17~20시: 주황빛 노을 */
+.garden-stage[data-time-of-day="sunset"] .time-sky-glow {
+  opacity: 1;
+  background:
+    linear-gradient(180deg, rgba(255, 158, 116, .44) 0%, rgba(255, 197, 142, .28) 28%, rgba(255, 233, 194, 0) 62%),
+    radial-gradient(ellipse at 50% 46%, rgba(255, 210, 150, .42), rgba(255, 210, 150, 0) 58%);
+}
+.garden-stage[data-time-of-day="sunset"] .time-sun {
+  opacity: 1;
+  left: 50%;
+  top: 40%;
+  width: 88px;
+  height: 88px;
+  transform: translateX(-50%);
+  background: radial-gradient(circle, #fff3d0 0 28%, rgba(255, 170, 98, .78) 50%, rgba(255, 148, 88, 0) 74%);
+  box-shadow: 0 0 40px 14px rgba(255, 178, 110, .42);
+  animation: timeSunsetBreath 7s ease-in-out infinite alternate;
+}
+
+/* 밤 20~06시: 잔잔한 달빛 + 반딧불 반짝임 */
+.garden-stage[data-time-of-day="night"] .time-sky-glow {
+  opacity: 1;
+  background:
+    linear-gradient(180deg, rgba(25, 37, 82, .62) 0%, rgba(43, 63, 118, .36) 42%, rgba(255, 255, 255, 0) 78%),
+    radial-gradient(ellipse at 84% 10%, rgba(214, 226, 255, .28), rgba(214, 226, 255, 0) 42%);
+}
+.garden-stage[data-time-of-day="night"] .time-moon {
+  opacity: 1;
+  right: 14%;
+  top: 30px;
+  width: 42px;
+  height: 42px;
+  background: radial-gradient(circle at 38% 38%, #fdfbe7 0 54%, rgba(253, 251, 231, 0) 57%);
+  box-shadow: 0 0 28px 7px rgba(253, 250, 220, .44);
+  animation: timeMoonBreath 7s ease-in-out infinite alternate;
+}
+.garden-stage[data-time-of-day="night"] .time-stars { opacity: .9; animation: timeStarTwinkle 5.4s ease-in-out infinite alternate; }
+.garden-stage[data-time-of-day="night"] .time-fireflies { opacity: 1; }
+.garden-stage[data-time-of-day="night"] .time-fireflies i { animation-name: timeFireflyDrift; opacity: 1; }
+.garden-stage[data-time-of-day="night"] .stage-topline,
+.garden-stage[data-time-of-day="night"] .visitor-card,
+.garden-stage[data-time-of-day="night"] .garden-status-bar,
+.garden-stage[data-time-of-day="night"] .stage-message {
+  box-shadow: 0 0 0 1px rgba(214, 228, 255, .12), 0 10px 22px rgba(24, 34, 70, .18);
+}
+@keyframes timeSunBreath { from { transform: scale(.96); } to { transform: scale(1.05); } }
+@keyframes timeSunsetBreath { from { transform: translateX(-50%) scale(.97); } to { transform: translateX(-50%) scale(1.04); } }
+@keyframes timeMoonBreath { from { opacity: .88; } to { opacity: 1; } }
+@keyframes timeStarTwinkle { from { opacity: .55; } to { opacity: .95; } }
+@keyframes timeFireflyDrift {
+  0% { transform: translate3d(0, 0, 0) scale(.85); opacity: .25; }
+  35% { opacity: .95; }
+  70% { transform: translate3d(10px, -12px, 0) scale(1.1); opacity: .7; }
+  100% { transform: translate3d(-6px, -22px, 0) scale(.9); opacity: .3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .garden-stage .time-atmosphere *,
+  .garden-stage .time-atmosphere *::after { animation: none !important; transition: none !important; }
+  .garden-stage .time-fireflies i { opacity: .7; }
+}
+
+/* ==========================================================================
+   RECORD MOOD SUMMARY V1: 마음 기록 시트 안 '내 숲 기분 요약' 미니 카드
+   ========================================================================== */
+.record-mood-summary {
+  margin: 12px 0 2px;
+  padding: 12px 14px;
+  border: 1px solid rgba(141, 171, 151, .22);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #f2faf3, #f7fbf6);
+}
+.record-mood-summary.is-empty { background: rgba(244, 250, 244, .72); }
+.record-mood-summary-empty { display: flex; align-items: center; gap: 10px; }
+.record-mood-summary-empty-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+  background: #e8f4e9;
+  font-size: 17px;
+}
+.record-mood-summary-empty p { display: grid; gap: 2px; margin: 0; }
+.record-mood-summary-empty b { color: #55705d; font-size: 12px; font-weight: 950; }
+.record-mood-summary-empty small { color: #8b9d91; font-size: 10px; font-weight: 750; line-height: 1.45; }
+.record-mood-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.record-mood-summary-kicker { margin: 0 0 2px; color: #91a69a; font-size: 8.5px; font-weight: 900; letter-spacing: .06em; }
+.record-mood-summary-head h3 { margin: 0; color: #47624f; font-size: 14px; letter-spacing: -.04em; }
+.record-mood-summary-streak { display: grid; justify-items: end; line-height: 1.1; }
+.record-mood-summary-streak span { color: #8fa294; font-size: 9px; font-weight: 850; }
+.record-mood-summary-streak strong { color: #4c7a59; font-size: 19px; font-weight: 950; }
+.record-mood-summary-streak strong small { margin-left: 1px; color: #7f9a86; font-size: 10px; font-weight: 850; }
+.record-mood-summary-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, .9fr); gap: 12px; margin-top: 10px; }
+.record-mood-summary-block { display: grid; gap: 6px; align-content: start; min-width: 0; }
+.record-mood-summary-block-slot { padding-left: 12px; border-left: 1px dashed rgba(140, 167, 148, .34); }
+.record-mood-summary-label { color: #8fa294; font-size: 9.5px; font-weight: 900; }
+.record-mood-summary-moods { display: grid; gap: 6px; }
+.record-mood-summary-mood { display: grid; gap: 3px; }
+.record-mood-summary-mood-copy { display: flex; align-items: center; gap: 4px; min-width: 0; color: #5f7867; font-size: 10.5px; font-weight: 850; }
+.record-mood-summary-mood-copy i { font-style: normal; font-size: 12px; }
+.record-mood-summary-mood-copy b { overflow: hidden; font-weight: 900; text-overflow: ellipsis; white-space: nowrap; }
+.record-mood-summary-mood-copy em { margin-left: auto; color: #8ba090; font-style: normal; font-weight: 800; }
+.record-mood-summary-bar { display: block; height: 5px; overflow: hidden; border-radius: 999px; background: rgba(143, 175, 151, .2); }
+.record-mood-summary-bar i { display: block; height: 100%; min-width: 6px; border-radius: inherit; background: linear-gradient(90deg, #9acfa6, #cfe19b); }
+.record-mood-summary-slot { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 4px; color: #4c6d57; font-size: 13px; font-weight: 950; }
+.record-mood-summary-slot i { font-style: normal; font-size: 15px; }
+.record-mood-summary-slot small { color: #8ca091; font-size: 9.5px; font-weight: 800; }
+.record-mood-summary-total { color: #8ca091; font-size: 9.5px; font-weight: 800; }
+.record-mood-summary-total b { color: #5d8067; }
+@media (max-width: 420px) {
+  .record-mood-summary { padding: 11px 12px; }
+  .record-mood-summary-grid { grid-template-columns: 1fr; gap: 9px; }
+  .record-mood-summary-block-slot { padding-top: 8px; padding-left: 0; border-top: 1px dashed rgba(140, 167, 148, .34); border-left: 0; }
+}
+
+/* ==========================================================================
+   FOREST FRIEND LETTER V1: 숲친구 안부 편지
+   정원에 편지를 물고 온 동물 친구 · 편지함 카드 · 편지/답장 모달
+   ========================================================================== */
+.animal-letter-carrier {
+  position: absolute;
+  z-index: 9;
+  top: 112px;
+  left: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 5px 9px 6px;
+  border: 1px solid rgba(255, 255, 255, .86);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, .7);
+  color: #5d7166;
+  box-shadow: 0 10px 20px rgba(92, 114, 98, .14);
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  text-align: center;
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.animal-letter-carrier[hidden] { display: none; }
+.animal-letter-carrier:hover { transform: translateY(-2px); box-shadow: 0 13px 24px rgba(92, 114, 98, .2); }
+.animal-letter-carrier-bubble {
+  max-width: 132px;
+  padding: 1px 4px 2px;
+  color: #66796d;
+  font-size: 9.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.animal-letter-carrier-art {
+  width: 46px;
+  height: 46px;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 6px rgba(89, 112, 133, .14));
+  animation: animalLetterBob 3.6s ease-in-out infinite alternate;
+}
+.animal-letter-carrier-envelope {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff7dc;
+  color: #b08742;
+  font-size: 10px;
+  box-shadow: 0 3px 8px rgba(120, 100, 60, .18);
+  animation: animalLetterEnvelopePulse 2.4s ease-in-out infinite alternate;
+}
+@keyframes animalLetterBob {
+  from { transform: translateY(0) rotate(-1.5deg); }
+  to { transform: translateY(-3px) rotate(1.5deg); }
+}
+@keyframes animalLetterEnvelopePulse {
+  from { transform: scale(.94); }
+  to { transform: scale(1.08); }
+}
+
+.animal-letter-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 11px 12px;
+  border: 1px solid rgba(137, 171, 148, .24);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #f3faf3, #fbfaf0);
+}
+.animal-letter-card-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 14px rgba(90, 116, 95, .1);
+}
+.animal-letter-card-art img { width: 36px; height: 36px; object-fit: contain; }
+.animal-letter-card-art i { position: absolute; right: 2px; bottom: 2px; font-style: normal; font-size: 11px; }
+.animal-letter-card-copy { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.animal-letter-card-kicker { margin: 0; color: #96aa9c; font-size: 8px; font-weight: 900; letter-spacing: .06em; }
+.animal-letter-card-copy b { color: #4c6656; font-size: 12px; font-weight: 950; line-height: 1.3; }
+.animal-letter-card-copy small {
+  display: -webkit-box;
+  overflow: hidden;
+  color: #809585;
+  font-size: 10px;
+  font-weight: 750;
+  line-height: 1.4;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.animal-letter-card-button {
+  flex: 0 0 auto;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 12px;
+  background: #e8f4e6;
+  color: #4c7255;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+body.animal-letter-open { overflow: hidden; }
+.animal-letter-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 260;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(56, 66, 58, .36);
+  backdrop-filter: blur(7px);
+}
+.animal-letter-backdrop[hidden] { display: none; }
+.animal-letter-dialog {
+  position: relative;
+  width: min(430px, 100%);
+  max-height: min(720px, calc(100dvh - 36px));
+  overflow-y: auto;
+  padding: 20px 20px 18px;
+  border: 1px solid rgba(139, 162, 146, .25);
+  border-radius: 26px;
+  background: linear-gradient(180deg, #fcfefb 0%, #f6fbf5 100%);
+  box-shadow: 0 28px 70px rgba(49, 68, 56, .25);
+  animation: forestCodexIn .2s ease-out both;
+  box-sizing: border-box;
+}
+.animal-letter-close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(133, 158, 141, .22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .86);
+  color: #6a7d70;
+  font-size: 21px;
+  line-height: 1;
+  cursor: pointer;
+}
+.animal-letter-head { display: flex; align-items: center; gap: 11px; padding-right: 34px; }
+.animal-letter-friend-art { width: 56px; height: 56px; object-fit: contain; filter: drop-shadow(0 6px 8px rgba(80, 103, 87, .14)); }
+.animal-letter-kicker { margin: 0 0 2px; color: #92a79a; font-size: 9px; font-weight: 900; letter-spacing: .05em; }
+.animal-letter-from { margin: 0; color: #75897c; font-size: 11px; font-weight: 800; line-height: 1.4; }
+.animal-letter-title { margin: 12px 0 6px; color: #3f5a4b; font-size: 19px; letter-spacing: -.04em; line-height: 1.3; }
+.animal-letter-body { margin: 0; color: #647a6d; font-size: 12px; font-weight: 700; line-height: 1.65; }
+.animal-letter-options { display: grid; gap: 7px; margin: 14px 0 0; padding: 0; border: 0; }
+.animal-letter-options legend { margin-bottom: 7px; padding: 0; color: #6c8174; font-size: 11.5px; font-weight: 900; }
+.animal-letter-option {
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 12px;
+  border: 1px solid rgba(135, 167, 146, .28);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .9);
+  color: #56705f;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 850;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, box-shadow .15s ease;
+}
+.animal-letter-option:hover { border-color: rgba(120, 168, 134, .55); }
+.animal-letter-option.is-selected {
+  border-color: #86bd93;
+  background: linear-gradient(135deg, #ecf9ee, #f7fbe8);
+  color: #3f6a4d;
+  box-shadow: 0 6px 14px rgba(95, 143, 107, .14);
+}
+.animal-letter-text-label { display: block; margin: 12px 0 5px; color: #73877a; font-size: 10.5px; font-weight: 900; }
+.animal-letter-text-label small { color: #9aaba0; font-weight: 750; }
+.animal-letter-text {
+  width: 100%;
+  padding: 9px 11px;
+  border: 1px solid rgba(135, 167, 146, .28);
+  border-radius: 13px;
+  background: rgba(255, 255, 255, .92);
+  color: #4e6658;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: none;
+  box-sizing: border-box;
+}
+.animal-letter-reply-note { margin: 10px 0 0; color: #8a9d91; font-size: 10px; font-weight: 750; line-height: 1.45; }
+.animal-letter-submit {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 11px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #8fc79c, #a8d78e);
+  color: #2f553d;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 950;
+  box-shadow: 0 8px 16px rgba(97, 146, 110, .22);
+  cursor: pointer;
+}
+.animal-letter-submit:disabled { background: #dfe9df; color: #96a89b; box-shadow: none; cursor: default; }
+.animal-letter-secondary {
+  width: 100%;
+  margin-top: 8px;
+  padding: 8px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: #86998c;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 850;
+  cursor: pointer;
+}
+.animal-letter-footnote { margin: 9px 0 0; color: #9aaba0; font-size: 9.5px; font-weight: 750; text-align: center; }
+.animal-letter-reward-view { display: grid; }
+.animal-letter-reward-friend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(236, 247, 238, .8);
+}
+.animal-letter-reward-friend img { width: 46px; height: 46px; object-fit: contain; }
+.animal-letter-reward-friend p { margin: 0; color: #54705f; font-size: 12px; font-weight: 800; line-height: 1.5; }
+.animal-letter-reward-answer { margin: 8px 0 0; color: #82968a; font-size: 10px; font-weight: 750; }
+.animal-letter-reward-card {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  padding: 14px 12px;
+  border: 1px solid rgba(154, 178, 155, .26);
+  border-radius: 19px;
+  background: linear-gradient(180deg, #ffffff, #f4faf2);
+  text-align: center;
+}
+.animal-letter-reward-kicker { color: #96a99c; font-size: 9px; font-weight: 900; letter-spacing: .03em; }
+.animal-letter-reward-art {
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  margin: 4px 0;
+  border-radius: 22px;
+  background: radial-gradient(circle at 50% 45%, #fff 0 25%, #eef7ee 75%);
+}
+.animal-letter-reward-art img { max-width: 78%; max-height: 78%; object-fit: contain; filter: drop-shadow(0 7px 8px rgba(80, 103, 87, .14)); }
+.animal-letter-reward-art.is-fragment { font-size: 40px; }
+.animal-letter-reward-name { color: #45624f; font-size: 15px; font-weight: 950; }
+.animal-letter-reward-detail { margin: 0; color: #75897c; font-size: 10.5px; font-weight: 750; line-height: 1.5; }
+.animal-letter-reward-destination { color: #869a8d; font-size: 9.5px; font-weight: 800; }
+.animal-letter-reward-point { color: #7ba183; font-size: 9.5px; font-weight: 850; }
+.animal-letter-carrier:focus-visible,
+.animal-letter-card-button:focus-visible,
+.animal-letter-close:focus-visible,
+.animal-letter-option:focus-visible,
+.animal-letter-submit:focus-visible,
+.animal-letter-secondary:focus-visible { outline: 3px solid rgba(120, 175, 137, .55); outline-offset: 2px; }
+
+/* 숲친구 편지 선물은 꾸미기 대상이 아니므로 꾸미기 중에도 집히지 않습니다. */
+.garden-stage.is-garden-decorating .found-item.is-letter-gift { pointer-events: none; cursor: default; }
+.garden-stage.is-garden-decorating .found-item.is-letter-gift::after { display: none; }
+
+@media (max-width: 480px) {
+  .animal-letter-carrier { top: 118px; left: 10px; padding: 4px 8px 5px; }
+  .animal-letter-carrier-art { width: 40px; height: 40px; }
+  .animal-letter-carrier-bubble { max-width: 112px; font-size: 9px; }
+  .animal-letter-backdrop { align-items: end; padding: 0; }
+  .animal-letter-dialog { width: 100%; max-height: 88dvh; padding: 18px 16px 16px; border-radius: 24px 24px 0 0; }
+  .animal-letter-title { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .animal-letter-carrier-art,
+  .animal-letter-carrier-envelope,
+  .animal-letter-dialog { animation: none !important; }
+  .animal-letter-carrier { transition: none; }
+}

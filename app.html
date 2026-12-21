@@ -1,10 +1,16 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <script src="todayforest-error-monitor.js?v=sentry-errors-v1"></script>
+  <script src="todayforest-error-monitor.js?v=sentry-errors-v1" defer></script>
   <!-- Production mirror of dev/garden-login-test v19 (v20 release) -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <!-- 초기 연결을 조금 더 빨리 시작하도록 주요 출처를 미리 준비합니다. -->
+  <link rel="preconnect" href="https://xdcsppaptcmgpvnzgoab.supabase.co" crossorigin />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
+  <link rel="modulepreload" href="app.js?v=forest-refresh-v1" />
+  <link rel="modulepreload" href="decoration-recipes.js?v=decoration-recipes-v1-4" />
   <meta name="theme-color" content="#eef1ff" />
   <meta name="color-scheme" content="light" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -38,7 +44,7 @@
   <link rel="stylesheet" href="public-home-phase8-9.css?v=phase8-9-landing-adfit-v1-0" />
   <link rel="stylesheet" href="oot-notifications.css?v=garden-button-labels-v1-3" />
   <link rel="stylesheet" href="tree-animal-call.css?v=tree-discovery-v1-6" />
-  <link rel="stylesheet" href="forest-codex.css?v=forest-codex-v1-4" />
+  <link rel="stylesheet" href="forest-codex.css?v=forest-codex-v1-5" />
   <link rel="stylesheet" href="forest-unicorn-preview.css?v=garden-header-refinement-v1" />
   <link rel="stylesheet" href="forest-friend-cinematic.css?v=operation-special-friend-v1-1" />
   <link rel="stylesheet" href="special-friend-first-meeting-live.css?v=operation-special-friend-v1" />
@@ -322,6 +328,15 @@
       <div class="cloud cloud-one"></div>
       <div class="cloud cloud-two"></div>
       <div class="rain-layer" id="rainLayer" aria-hidden="true"></div>
+
+      <!-- TIME ATMOSPHERE v1: KST 시간대에 따라 은은하게 바뀌는 정원 빛 (아침·낮·노을·밤) -->
+      <div class="time-atmosphere" id="timeAtmosphere" aria-hidden="true">
+        <span class="time-sky-glow"></span>
+        <span class="time-sun"></span>
+        <span class="time-moon"></span>
+        <span class="time-stars"></span>
+        <span class="time-fireflies"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+      </div>
 
       <!-- COORDINATE-WORLD-V1: 나무·장식·동물은 한 개의 고정 비율 정원 안에서 함께 확대/축소됩니다. -->
       <div class="garden-world-viewport">
@@ -1095,6 +1110,9 @@
       <button class="close-button" data-close="recordSheet" type="button" aria-label="마음 남기기 닫기">×</button>
     </div>
 
+    <!-- RECORD MOOD SUMMARY v1: 기록이 쌓일수록 최근 기분 Top 3 · 연속 기록 · 자주 남긴 시간대를 보여 줍니다. -->
+    <section class="record-mood-summary" id="recordMoodSummary" aria-label="내 숲 기분 요약"></section>
+
     <form id="recordForm" class="record-form">
       <p class="record-tutorial-note hidden" id="recordTutorialNote">
         <span class="record-tutorial-step">첫날의 작은 산책 · 2 / 3</span>
@@ -1611,20 +1629,46 @@
   <div class="heart-fruit-ceremony-lock hidden" id="heartFruitCeremonyLock" aria-hidden="true"></div>
   <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="assets/garden/tree_growth_v2/tree-growth-stage-map.js?v=tree-growth-14-v1"></script>
-  <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v1"></script>
-  <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v1"></script>
+  <script src="assets/garden/tree_growth_v2/tree-growth-stage-map.js?v=tree-growth-14-v1" defer></script>
+  <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v1" defer></script>
+  <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v1" defer></script>
   <script type="module" src="app.js?v=forest-refresh-v1"></script>
   <script src="blog-points-link.js?v=blog-points-v1" defer></script>
-  <script type="module" src="forest-codex.js?v=forest-codex-v1-4"></script>
-  <script type="module" src="friend-connection-safety.js?v=first-day-qa-v1-0"></script>
+  <script src="forest-letter-friend.js?v=forest-letter-friend-v1-0" defer></script>
   <script type="module" src="tree-animal-call.js?v=tree-call-decorate-fix-v2"></script>
-  <script type="module" src="forest-unicorn-preview.js?v=animal-preview-clean-v0-5"></script>
-  <script type="module" src="forest-friend-cinematic.js?v=operation-special-friend-v1-1"></script>
-  <script type="module" src="special-friend-first-meeting-live.js?v=first-day-qa-v1-0"></script>
-  <script type="module" src="oot-notifications.js?v=first-day-qa-v1-0"></script>
-  <script type="module" src="garden-life-motion.js?v=garden-life-motion-v0-5-1"></script>
-  <script type="module" src="shared-tree-v2-motion.js?v=shared-tree-v2-motion-prod-v1-2"></script>
   <script src="public-adfit.js?v=adsense-review-prep-v3" defer></script>
+  <script>
+    // 첫 화면(로그인·내 정원)을 그린 뒤에 부가 모듈을 순서대로 불러와
+    // 초기 렌더 블로킹과 불필요한 선행 요청을 줄입니다.
+    (function () {
+      var lateModules = [
+        "forest-codex.js?v=forest-codex-v1-5",
+        "friend-connection-safety.js?v=first-day-qa-v1-0",
+        "forest-unicorn-preview.js?v=animal-preview-clean-v0-5",
+        "forest-friend-cinematic.js?v=operation-special-friend-v1-1",
+        "special-friend-first-meeting-live.js?v=first-day-qa-v1-0",
+        "oot-notifications.js?v=first-day-qa-v1-0",
+        "garden-life-motion.js?v=garden-life-motion-v0-5-1",
+        "shared-tree-v2-motion.js?v=shared-tree-v2-motion-prod-v1-2"
+      ];
+      function loadNext(index) {
+        if (index >= lateModules.length) return;
+        var script = document.createElement("script");
+        script.type = "module";
+        script.src = lateModules[index];
+        script.onload = script.onerror = function () { loadNext(index + 1); };
+        document.body.appendChild(script);
+      }
+      function scheduleLateModules() {
+        if ("requestIdleCallback" in window) {
+          window.requestIdleCallback(function () { loadNext(0); }, { timeout: 1500 });
+        } else {
+          window.setTimeout(function () { loadNext(0); }, 350);
+        }
+      }
+      if (document.readyState === "complete") scheduleLateModules();
+      else window.addEventListener("load", scheduleLateModules, { once: true });
+    })();
+  </script>
 </body>
 </html>

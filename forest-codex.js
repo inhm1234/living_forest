@@ -187,6 +187,85 @@ function unlockedKeys() {
   return [...discoveredDecorationKeys(), ...discoveredAnimalKeys()].sort();
 }
 
+// CODEX PROGRESS & MILESTONES V1 -------------------------------------------
+// 도감 상단에서 전체 수집률과 마일스톤(첫 발견 · 첫 조합 · 숲친구 3종 · 마음 7일 등)을 확인합니다.
+function gardenRecordCountForCodex() {
+  try {
+    const snapshot = typeof window.__todayForestGetGardenSnapshot === "function"
+      ? window.__todayForestGetGardenSnapshot()
+      : null;
+    return Math.max(0, Number(snapshot?.recordsCount || 0));
+  } catch (_) {
+    return 0;
+  }
+}
+
+function codexProgressData() {
+  const rows = decorationRows();
+  const animalMap = animalRows();
+  const decorationsTotal = BASIC_DECORATIONS.length + CRAFTED_DECORATIONS.length;
+  const basicUnlocked = BASIC_DECORATIONS.filter((item) => Number(rows.get(item.itemKey)?.claim_count || 0) > 0).length;
+  const craftedUnlocked = CRAFTED_DECORATIONS.filter((item) => Number(rows.get(item.itemKey)?.claim_count || 0) > 0).length;
+  const decorationsUnlocked = basicUnlocked + craftedUnlocked;
+  const animalsUnlocked = ANIMALS.filter((animal) => Number(animalMap.get(animal.kind)?.visit_count || 0) > 0).length;
+  const total = decorationsTotal + ANIMALS.length;
+  const discovered = decorationsUnlocked + animalsUnlocked;
+  const percent = total > 0 ? Math.round((discovered / total) * 100) : 0;
+  const recordsCount = gardenRecordCountForCodex();
+  const milestones = [
+    { id: "first-find", icon: "🌼", label: "첫 발견", hint: "첫 장식을 도감에 남겼어요", done: decorationsUnlocked >= 1 },
+    { id: "first-craft", icon: "✨", label: "첫 조합", hint: "특별장식 1개 완성", done: craftedUnlocked >= 1 },
+    { id: "friends-3", icon: "🐿️", label: "숲친구 3종", hint: "숲친구 3종과 만남", done: animalsUnlocked >= 3 },
+    { id: "mood-7", icon: "🌱", label: "마음 7일", hint: "마음 기록 7일", done: recordsCount >= 7 },
+    { id: "deco-half", icon: "🌸", label: "작은 것 절반", hint: `장식 ${Math.ceil(decorationsTotal / 2)}종 발견`, done: decorationsUnlocked >= Math.ceil(decorationsTotal / 2) },
+    { id: "friends-all", icon: "🦉", label: "숲친구 모두", hint: `숲친구 ${ANIMALS.length}종 모두 만남`, done: animalsUnlocked >= ANIMALS.length },
+  ];
+  return {
+    total,
+    discovered,
+    percent,
+    basicUnlocked,
+    basicTotal: BASIC_DECORATIONS.length,
+    craftedUnlocked,
+    craftedTotal: CRAFTED_DECORATIONS.length,
+    animalsUnlocked,
+    animalTotal: ANIMALS.length,
+    milestones,
+  };
+}
+
+function renderProgress(root = dialog) {
+  if (!root) return;
+  const container = root.querySelector("[data-codex-progress]");
+  if (!container) return;
+  const progress = codexProgressData();
+  container.dataset.codexPercent = String(progress.percent);
+  container.dataset.codexDiscovered = String(progress.discovered);
+  container.innerHTML = `
+    <div class="forest-codex-progress-head">
+      <b>전체 숲 기록</b>
+      <span><strong>${progress.discovered}</strong> / ${progress.total} 발견 · ${progress.percent}%</span>
+    </div>
+    <div class="forest-codex-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${progress.total}" aria-valuenow="${progress.discovered}" aria-label="숲 도감 수집률 ${progress.percent}%">
+      <span style="width:${progress.percent}%"></span>
+    </div>
+    <div class="forest-codex-progress-breakdown">
+      <span>작은 것 <b>${progress.basicUnlocked + progress.craftedUnlocked}</b>/${progress.basicTotal + progress.craftedTotal}</span>
+      <span>특별장식 <b>${progress.craftedUnlocked}</b>/${progress.craftedTotal}</span>
+      <span>숲친구 <b>${progress.animalsUnlocked}</b>/${progress.animalTotal}</span>
+    </div>
+    <ul class="forest-codex-milestones" aria-label="도감 마일스톤">
+      ${progress.milestones.map((milestone) => `
+        <li class="forest-codex-milestone ${milestone.done ? "is-done" : "is-locked"}" data-milestone="${escapeHtml(milestone.id)}" title="${escapeHtml(milestone.hint)}" aria-label="${escapeHtml(milestone.label)} ${milestone.done ? "달성" : "미달성"} · ${escapeHtml(milestone.hint)}">
+          <span aria-hidden="true">${milestone.icon}</span>
+          <b>${escapeHtml(milestone.label)}</b>
+          <i aria-hidden="true">${milestone.done ? "✓" : ""}</i>
+        </li>
+      `).join("")}
+    </ul>
+  `;
+}
+
 function seenStorageKey() {
   return `${SEEN_STORAGE_PREFIX}:${codexUserId || "guest"}`;
 }
@@ -279,6 +358,7 @@ function ensureDialog() {
           <button type="button" data-codex-tab="decorations" aria-selected="true"><span>작은 것</span><i class="forest-codex-tab-new" data-codex-tab-new aria-hidden="true" hidden></i></button>
           <button type="button" data-codex-tab="animals" aria-selected="false"><span>숲친구</span><i class="forest-codex-tab-new" data-codex-tab-new aria-hidden="true" hidden></i></button>
         </nav>
+        <div class="forest-codex-progress" data-codex-progress aria-label="숲 도감 수집 현황"></div>
         <div class="forest-codex-body" data-codex-body aria-live="polite"></div>
       </section>
     </div>
@@ -481,6 +561,7 @@ function renderDialog() {
     button.classList.toggle("is-active", selected);
   });
   renderTabBadges();
+  renderProgress(root);
 
   const body = root.querySelector("[data-codex-body]");
   if (!body) return;
@@ -657,6 +738,9 @@ function install() {
     if (event.key === "Escape" && dialog && !dialog.hidden) closeCodex();
   });
   window.addEventListener("todayforest:garden-session-ready", () => { void fetchCodex({ quiet: true }); });
+  window.addEventListener("todayforest:garden-record-saved", () => {
+    if (dialog && !dialog.hidden) void fetchCodex({ quiet: true });
+  });
   window.addEventListener("todayforest:animal-encounter-open", (event) => {
     void syncEncounterCodexNotice(event?.detail?.kind);
   });

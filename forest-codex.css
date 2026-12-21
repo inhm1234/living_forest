@@ -364,3 +364,65 @@ body.forest-codex-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .forest-codex-card.is-new-focus { animation: none; }
 }
+
+/* FOREST CODEX V1.5 · 수집률 프로그레스 & 마일스톤 */
+.forest-codex-dialog { display: flex; flex-direction: column; }
+.forest-codex-body { flex: 1 1 auto; min-height: 0; max-height: none; }
+.forest-codex-progress {
+  margin: 12px 24px 0;
+  padding: 12px 14px;
+  border: 1px solid rgba(139, 167, 146, .2);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #f1faf2, #f9fcf7);
+}
+.forest-codex-progress-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.forest-codex-progress-head b { color: #4f6d58; font-size: 12px; font-weight: 950; }
+.forest-codex-progress-head span { color: #7f9586; font-size: 11px; font-weight: 850; }
+.forest-codex-progress-head strong { color: #43704f; font-size: 14px; }
+.forest-codex-progress-bar {
+  height: 9px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(144, 177, 152, .22);
+}
+.forest-codex-progress-bar span {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #8fc99d, #c7dd8e);
+  transition: width .45s ease;
+}
+.forest-codex-progress-breakdown { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 7px; color: #8ea195; font-size: 10px; font-weight: 800; }
+.forest-codex-progress-breakdown b { color: #5d8067; }
+.forest-codex-milestones { display: flex; flex-wrap: wrap; gap: 6px; margin: 9px 0 0; padding: 0; list-style: none; }
+.forest-codex-milestone {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px 5px 7px;
+  border: 1px solid rgba(148, 168, 153, .22);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .7);
+  color: #9aa9a0;
+  font-size: 10px;
+  font-weight: 850;
+}
+.forest-codex-milestone span { font-size: 12px; filter: grayscale(1); opacity: .55; }
+.forest-codex-milestone b { font-weight: 900; }
+.forest-codex-milestone i { font-style: normal; font-size: 10px; color: #5e966c; }
+.forest-codex-milestone.is-done {
+  border-color: rgba(126, 183, 141, .44);
+  background: linear-gradient(135deg, #eefbee, #f7fbe8);
+  color: #4a7357;
+  box-shadow: 0 5px 12px rgba(96, 140, 107, .10);
+}
+.forest-codex-milestone.is-done span { filter: none; opacity: 1; }
+@media (max-width: 640px) {
+  .forest-codex-progress { margin: 10px 18px 0; padding: 10px 12px; border-radius: 16px; }
+  .forest-codex-milestone { font-size: 9.5px; padding: 4px 8px 4px 6px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .forest-codex-progress-bar span { transition: none; }
+}
