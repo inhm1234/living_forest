@@ -177,18 +177,18 @@
 
   // 기본 장식 12종 (decoration-recipes.js BASIC_DECORATION_ITEM_KEYS와 같은 순서·배치 슬롯입니다).
   var BASIC_GIFTS = [
-    { itemKey: "pink_wildflower", name: "분홍 들꽃", asset: "assets/decorations/pink-wildflower.png", slot: "front_bed_left", detail: "작은 들꽃이 나무 가까이에 피었어요." },
-    { itemKey: "white_daisies", name: "하얀 데이지", asset: "assets/decorations/white-daisies.png", slot: "front_bed_right", detail: "하얀 데이지가 풀밭에 조용히 머물러요." },
-    { itemKey: "mushroom_pair", name: "작은 버섯 두 개", asset: "assets/decorations/mushroom-pair.png", slot: "tree_base_left", detail: "작은 버섯 두 개가 나무 아래에 자랐어요." },
-    { itemKey: "mossy_round_rock", name: "이끼 낀 둥근 돌", asset: "assets/decorations/mossy-round-rock.png", slot: "tree_base_right", detail: "이끼 낀 둥근 돌이 숲길 곁에 놓였어요." },
-    { itemKey: "amber_mushroom", name: "주황 버섯", asset: "assets/decorations/amber-mushroom.png", slot: "meadow_left", detail: "햇살빛 주황 버섯이 풀숲에서 고개를 내밀었어요." },
-    { itemKey: "leafy_pile", name: "낙엽 더미", asset: "assets/decorations/leafy-pile.png", slot: "meadow_right", detail: "바람이 모아둔 낙엽이 포근하게 쌓였어요." },
-    { itemKey: "tiny_hedgehog", name: "작은 고슴도치", asset: "assets/decorations/tiny-hedgehog.png", slot: "path_left", detail: "작은 고슴도치가 잠시 정원 가장자리에 쉬어가요." },
-    { itemKey: "tiny_squirrel", name: "작은 다람쥐", asset: "assets/decorations/tiny-squirrel.png", slot: "path_right", detail: "작은 다람쥐가 도토리를 꼭 안고 앉았어요." },
-    { itemKey: "branch_letter", name: "낮은 가지의 봉투", asset: "assets/decorations/branch-letter.png", slot: "low_branch_left", detail: "낮은 가지에 작은 봉투 하나가 살며시 걸렸어요." },
-    { itemKey: "forest_ribbon", name: "숲 리본", asset: "assets/decorations/forest-ribbon.png", slot: "low_branch_right", detail: "바람에 살랑이는 리본이 정원을 꾸며줘요." },
-    { itemKey: "firefly_jar", name: "반딧불 병", asset: "assets/decorations/firefly-jar.png", slot: "back_garden_left", detail: "작은 빛들이 유리병 안에서 조용히 반짝여요." },
-    { itemKey: "little_sign", name: "작은 표지판", asset: "assets/decorations/little-sign.png", slot: "back_garden_right", detail: "숲길을 가리키는 작은 표지판이 세워졌어요." },
+    { itemKey: "pink_wildflower", name: "분홍 들꽃", asset: "assets/decorations/pink-wildflower.webp", slot: "front_bed_left", detail: "작은 들꽃이 나무 가까이에 피었어요." },
+    { itemKey: "white_daisies", name: "하얀 데이지", asset: "assets/decorations/white-daisies.webp", slot: "front_bed_right", detail: "하얀 데이지가 풀밭에 조용히 머물러요." },
+    { itemKey: "mushroom_pair", name: "작은 버섯 두 개", asset: "assets/decorations/mushroom-pair.webp", slot: "tree_base_left", detail: "작은 버섯 두 개가 나무 아래에 자랐어요." },
+    { itemKey: "mossy_round_rock", name: "이끼 낀 둥근 돌", asset: "assets/decorations/mossy-round-rock.webp", slot: "tree_base_right", detail: "이끼 낀 둥근 돌이 숲길 곁에 놓였어요." },
+    { itemKey: "amber_mushroom", name: "주황 버섯", asset: "assets/decorations/amber-mushroom.webp", slot: "meadow_left", detail: "햇살빛 주황 버섯이 풀숲에서 고개를 내밀었어요." },
+    { itemKey: "leafy_pile", name: "낙엽 더미", asset: "assets/decorations/leafy-pile.webp", slot: "meadow_right", detail: "바람이 모아둔 낙엽이 포근하게 쌓였어요." },
+    { itemKey: "tiny_hedgehog", name: "작은 고슴도치", asset: "assets/decorations/tiny-hedgehog.webp", slot: "path_left", detail: "작은 고슴도치가 잠시 정원 가장자리에 쉬어가요." },
+    { itemKey: "tiny_squirrel", name: "작은 다람쥐", asset: "assets/decorations/tiny-squirrel.webp", slot: "path_right", detail: "작은 다람쥐가 도토리를 꼭 안고 앉았어요." },
+    { itemKey: "branch_letter", name: "낮은 가지의 봉투", asset: "assets/decorations/branch-letter.webp", slot: "low_branch_left", detail: "낮은 가지에 작은 봉투 하나가 살며시 걸렸어요." },
+    { itemKey: "forest_ribbon", name: "숲 리본", asset: "assets/decorations/forest-ribbon.webp", slot: "low_branch_right", detail: "바람에 살랑이는 리본이 정원을 꾸며줘요." },
+    { itemKey: "firefly_jar", name: "반딧불 병", asset: "assets/decorations/firefly-jar.webp", slot: "back_garden_left", detail: "작은 빛들이 유리병 안에서 조용히 반짝여요." },
+    { itemKey: "little_sign", name: "작은 표지판", asset: "assets/decorations/little-sign.webp", slot: "back_garden_right", detail: "숲길을 가리키는 작은 표지판이 세워졌어요." },
   ];
 
   var state = {

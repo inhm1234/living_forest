@@ -35,7 +35,19 @@ rsync -a --delete \
   --exclude '/*.sql' \
   --exclude '/*.md' \
   --exclude '/*.txt' \
+  --exclude '/assets/world/*.png' \
+  --exclude '/assets/garden/*.png' \
+  --exclude '/assets/garden/tree_growth/*.png' \
+  --exclude '/assets/decorations/*.png' \
+  --exclude '/assets/friends/*.png' \
+  --exclude '/assets/friends/forest-unicorn/*.png' \
+  --exclude '/assets/welcome/*.png' \
+  --exclude '/assets/share/living-forest-og.png' \
+  --exclude '/assets/login-bg-clear.jpg' \
   "$ROOT_DIR/" "$DIST_DIR/"
+
+# 위 제외 목록은 모두 2026-12-21 기준 운영 화면에서 참조하지 않는 legacy PNG/JPG 입니다.
+# 운영에서 쓰는 경량 WebP·SVG 자산(assets/**/*.webp 등)과 pwa/icons, OG 이미지는 그대로 포함합니다.
 
 # ads.txt and robots.txt are the intentional public text files.
 cp "$ROOT_DIR/ads.txt" "$DIST_DIR/ads.txt"

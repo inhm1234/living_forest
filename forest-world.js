@@ -9,13 +9,17 @@
  *    나무가 1,000그루를 넘어도 DOM과 애니메이션이 가볍습니다.
  *  · 공개 메타(정원 이름·나무 단계·총 마음 일수·기분 성향 특성·대표 장식 3개)만 서버에서 읽고,
  *    개인 마음 기록 본문은 절대 다루지 않습니다.
+ *  · 정체성: 물을 붓는 방식이 아니라 ‘따뜻한 마음 남기기’입니다.
+ *      남의 나무에는 6가지 마음 스탬프(🌿☀️🌙✨🍃🌸)와 짧은 한마디(선택, 40자)를 남기고,
+ *      내 나무에는 도착한 마음들을 모아 봅니다.
  *  · 쓰기는 Supabase SECURITY DEFINER RPC 두 개로만:
- *      upsert_my_world_tree(p_slot_id | null)  ·  cheer_world_tree(p_tree_user_id)
+ *      upsert_my_world_tree(p_slot_id | null)  ·  cheer_world_tree(p_tree_user_id, p_stamp_key, p_note)
+ *      읽기는 get_world_* · 받은 마음함은 get_world_tree_notes(p_tree_user_id, p_limit)
  *  · 모듈은 app.html 에서 지연 로드되며, 월드를 열기 전까지는 어떤 요청도 보내지 않습니다.
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v3-0";
+const WORLD_MODULE_VERSION = "forest-world-v4-0";
 const SECTOR_W = 3200;
 const WORLD_H = 1700;
 const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
@@ -71,18 +75,18 @@ const TRAITS = {
 };
 
 const DECORATIONS = {
-  pink_wildflower: { name: "분홍 들꽃", asset: "assets/decorations/pink-wildflower.png" },
-  white_daisies: { name: "하얀 데이지", asset: "assets/decorations/white-daisies.png" },
-  mushroom_pair: { name: "작은 버섯 두 개", asset: "assets/decorations/mushroom-pair.png" },
-  mossy_round_rock: { name: "이끼 낀 둥근 돌", asset: "assets/decorations/mossy-round-rock.png" },
-  amber_mushroom: { name: "주황 버섯", asset: "assets/decorations/amber-mushroom.png" },
-  leafy_pile: { name: "낙엽 더미", asset: "assets/decorations/leafy-pile.png" },
-  tiny_hedgehog: { name: "작은 고슴도치", asset: "assets/decorations/tiny-hedgehog.png" },
-  tiny_squirrel: { name: "작은 다람쥐", asset: "assets/decorations/tiny-squirrel.png" },
-  branch_letter: { name: "낮은 가지의 봉투", asset: "assets/decorations/branch-letter.png" },
-  forest_ribbon: { name: "숲 리본", asset: "assets/decorations/forest-ribbon.png" },
-  firefly_jar: { name: "반딧불 병", asset: "assets/decorations/firefly-jar.png" },
-  little_sign: { name: "작은 표지판", asset: "assets/decorations/little-sign.png" },
+  pink_wildflower: { name: "분홍 들꽃", asset: "assets/decorations/pink-wildflower.webp" },
+  white_daisies: { name: "하얀 데이지", asset: "assets/decorations/white-daisies.webp" },
+  mushroom_pair: { name: "작은 버섯 두 개", asset: "assets/decorations/mushroom-pair.webp" },
+  mossy_round_rock: { name: "이끼 낀 둥근 돌", asset: "assets/decorations/mossy-round-rock.webp" },
+  amber_mushroom: { name: "주황 버섯", asset: "assets/decorations/amber-mushroom.webp" },
+  leafy_pile: { name: "낙엽 더미", asset: "assets/decorations/leafy-pile.webp" },
+  tiny_hedgehog: { name: "작은 고슴도치", asset: "assets/decorations/tiny-hedgehog.webp" },
+  tiny_squirrel: { name: "작은 다람쥐", asset: "assets/decorations/tiny-squirrel.webp" },
+  branch_letter: { name: "낮은 가지의 봉투", asset: "assets/decorations/branch-letter.webp" },
+  forest_ribbon: { name: "숲 리본", asset: "assets/decorations/forest-ribbon.webp" },
+  firefly_jar: { name: "반딧불 병", asset: "assets/decorations/firefly-jar.webp" },
+  little_sign: { name: "작은 표지판", asset: "assets/decorations/little-sign.webp" },
   crafted_flower_meadow: { name: "꽃빛 작은 들판", asset: "assets/decorations/trade-flower-meadow.webp" },
   crafted_moonlit_mushroom_lamp: { name: "달빛 버섯등", asset: "assets/decorations/trade-moonlit-mushroom-lamp.webp" },
   crafted_mossy_path: { name: "이끼꽃 숲길", asset: "assets/decorations/trade-mossy-path.webp" },
@@ -98,7 +102,7 @@ const TIME_META = {
 /* 섹터 안 4개 구역 (x는 섹터 안 상대 %) */
 const ZONES = [
   { key: "stone", label: "돌길 뜰", icon: "🪨", x: 15, y: 74 },
-  { key: "stream", label: "개울가", icon: "💧", x: 38, y: 74 },
+  { key: "stream", label: "개울가", icon: "🌊", x: 38, y: 74 },
   { key: "hill", label: "햇살 언덕", icon: "☀️", x: 62, y: 72 },
   { key: "moon", label: "달빛 숲", icon: "🌙", x: 86, y: 74 },
 ];
@@ -120,6 +124,23 @@ const LOCAL_SLOTS = [
 ];
 
 const LOCAL_SLOT_BY_KEY = new Map(LOCAL_SLOTS.map((slot) => [slot.key, slot]));
+
+/* 6가지 마음 스탬프 (서버 허용 키와 1:1) — 'warm'은 기존 기록 호환용 기본값 */
+const HEART_STAMPS = [
+  { key: "comfort", icon: "🌿", label: "오늘도 수고했어요" },
+  { key: "sun", icon: "☀️", label: "따뜻한 햇살" },
+  { key: "moon", icon: "🌙", label: "편한 밤 되세요" },
+  { key: "sparkle", icon: "✨", label: "반짝이는 하루" },
+  { key: "leaf", icon: "🍃", label: "응원해요" },
+  { key: "blossom", icon: "🌸", label: "예쁜 숲이에요" },
+];
+const HEART_STAMP_WARM = { key: "warm", icon: "💛", label: "따뜻한 마음" };
+const HEART_STAMP_MAP = new Map([
+  [HEART_STAMP_WARM.key, HEART_STAMP_WARM],
+  ...HEART_STAMPS.map((stamp) => [stamp.key, stamp]),
+]);
+const HEART_NOTE_MAX = 40;
+const HEART_NOTES_LIMIT = 8;
 
 const BUTTERFLY_SPOTS = [
   { x: 13, y: 83, hue: 330, dur: 7.5 },
@@ -211,6 +232,9 @@ const state = {
   selectedUserId: "",
   pendingSlotId: "",
   cheerBusy: false,
+  selectedStamp: HEART_STAMPS[0].key,
+  heartNotes: new Map(),
+  heartNotesReq: 0,
   placeBusy: false,
   randomBusy: false,
   dragging: false,
@@ -532,15 +556,31 @@ function worldTemplate() {
         <div class="world-card-stats">
           <div><span aria-hidden="true">🌳</span><b id="worldCardStage"></b><small>나무 단계</small></div>
           <div><span aria-hidden="true">📅</span><b id="worldCardDays"></b><small>함께한 마음</small></div>
-          <div><span aria-hidden="true">💧</span><b id="worldCardCheers"></b><small>응원 물방울</small></div>
+          <div><span aria-hidden="true">💛</span><b id="worldCardCheers"></b><small>받은 마음</small></div>
         </div>
         <div class="world-card-decos-wrap">
           <p class="world-card-decos-title">대표 장식</p>
           <div class="world-card-decos" id="worldCardDecos"></div>
         </div>
-        <div class="world-card-actions">
-          <button type="button" class="world-card-cheer" id="worldCardCheer">💧 따뜻한 물 주기 (응원)</button>
+        <div class="world-heart-compose" id="worldHeartCompose">
+          <p class="world-heart-title"><span aria-hidden="true">💛</span> 마음 남기기</p>
+          <div class="world-heart-stamps" id="worldCardStamps" role="group" aria-label="마음 스탬프 고르기">
+            ${HEART_STAMPS.map((stamp) => `<button type="button" class="world-heart-stamp${stamp.key === state.selectedStamp ? " is-selected" : ""}" data-heart-stamp="${stamp.key}" aria-pressed="${stamp.key === state.selectedStamp}"><span aria-hidden="true">${stamp.icon}</span><b>${stamp.label}</b></button>`).join("")}
+          </div>
+          <label class="world-heart-note-label" for="worldCardNote">짧은 한마디 <small>선택 · 최대 40자</small></label>
+          <div class="world-heart-note-wrap">
+            <input type="text" id="worldCardNote" class="world-heart-note" maxlength="40" placeholder="전하고 싶은 한마디를 남겨 보세요" autocomplete="off" enterkeyhint="send" />
+            <span class="world-heart-count" id="worldCardNoteCount" aria-hidden="true">0/40</span>
+          </div>
+          <button type="button" class="world-card-cheer" id="worldCardCheer">💛 마음 남기기</button>
+        </div>
+        <div class="world-card-actions" id="worldCardActions">
           <button type="button" class="world-card-move" id="worldCardMove">🌱 내 나무 옮겨 심기</button>
+        </div>
+        <div class="world-heart-notes" id="worldHeartNotesWrap">
+          <p class="world-heart-notes-title" id="worldCardNotesTitle"><span aria-hidden="true">💛</span> 이 나무에 모인 마음들</p>
+          <ul class="world-heart-notes-list" id="worldCardNotes" aria-live="polite"></ul>
+          <p class="world-heart-notes-empty" id="worldCardNotesEmpty" hidden>아직 도착한 마음이 없어요.</p>
         </div>
         <p class="world-card-foot" id="worldCardFoot">마음 기록 본문은 보이지 않아요. 정원 이름·나무 단계·일수·기분 성향만 함께해요.</p>
       </aside>
@@ -1086,6 +1126,7 @@ function buildTreeElement(tree) {
   const stage = stageFor(tree.tree_stage);
   const isMe = state.me.loggedIn && tree.user_id === state.me.userId;
   const art = treeArtSize(tree);
+  const crownFactor = tree.tree_stage <= 3 ? 0.36 : tree.tree_stage <= 6 ? 0.54 : tree.tree_stage <= 9 ? 0.7 : 0.82;
   const seed = hashString(tree.user_id || tree.slot_id);
   const swayDur = (4.8 + (seed % 20) / 10).toFixed(1);
   const swayDelay = -((seed % 30) / 10).toFixed(1);
@@ -1100,6 +1141,7 @@ function buildTreeElement(tree) {
   el.style.top = `${tree.y_pct}%`;
   el.style.zIndex = String(Math.round(tree.y_pct * 10));
   el.style.setProperty("--art", `${art}px`);
+  el.style.setProperty("--crown-y", `${Math.round(-art * crownFactor)}px`);
   el.style.setProperty("--sway-dur", `${swayDur}s`);
   el.style.setProperty("--sway-delay", `${swayDelay}s`);
   el.setAttribute("aria-label", `${tree.sector_idx + 1}번 숲 · ${tree.garden_name} — ${trait.label}, 마음 ${tree.record_days}일째${isMe ? ", 내 나무" : ""}. 눌러서 관찰하기`);
@@ -1114,7 +1156,7 @@ function buildTreeElement(tree) {
     </span>
     <span class="world-tree-particles" aria-hidden="true">${particlesMarkup(tree, trait)}</span>
     <span class="world-tree-decos" aria-hidden="true">${decorationsMarkup(tree)}</span>
-    <span class="world-tree-tag"><span class="world-tree-tag-trait" aria-hidden="true">${trait.icon}</span><b>${escapeHtml(tree.garden_name)}</b>${isMe ? '<em>내 나무</em>' : ""}<small>마음 ${Math.max(0, Number(tree.record_days) || 0)}일째</small>${Number(tree.cheer_count) > 0 ? `<span class="world-tree-cheer" data-tree-cheer>💧 ${Number(tree.cheer_count)}</span>` : '<span class="world-tree-cheer" data-tree-cheer hidden></span>'}</span>
+    <span class="world-tree-tag"><span class="world-tree-tag-trait" aria-hidden="true">${trait.icon}</span><b>${escapeHtml(tree.garden_name)}</b>${isMe ? '<em>내 나무</em>' : ""}<small>마음 ${Math.max(0, Number(tree.record_days) || 0)}일째</small>${Number(tree.cheer_count) > 0 ? `<span class="world-tree-cheer" data-tree-cheer>💛 ${Number(tree.cheer_count)}</span>` : '<span class="world-tree-cheer" data-tree-cheer hidden></span>'}</span>
     </span>`;
   return el;
 }
@@ -1851,12 +1893,33 @@ async function callUpsert(slotId) {
   return rows[0] ? normalizeTree(rows[0]) : null;
 }
 
-async function callCheer(treeUserId) {
+async function callCheer(treeUserId, stampKey = "warm", note = null) {
   const client = await getClient();
-  const { data, error } = await client.rpc("cheer_world_tree", { p_tree_user_id: treeUserId });
+  const { data, error } = await client.rpc("cheer_world_tree", {
+    p_tree_user_id: treeUserId,
+    p_stamp_key: stampKey,
+    p_note: note || null,
+  });
   if (error) throw error;
   const rows = Array.isArray(data) ? data : (data ? [data] : []);
   return rows[0] || null;
+}
+
+async function callTreeNotes(treeUserId, limit = HEART_NOTES_LIMIT) {
+  const client = await getClient();
+  const { data, error } = await client.rpc("get_world_tree_notes", {
+    p_tree_user_id: treeUserId,
+    p_limit: limit,
+  });
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows.map((row) => ({
+    garden_name: String(row?.garden_name || "이름 없는 숲").slice(0, 40),
+    stamp_key: HEART_STAMP_MAP.has(row?.stamp_key) ? row.stamp_key : HEART_STAMP_WARM.key,
+    note: row?.note ? String(row.note).replace(/\s+/g, " ").trim().slice(0, HEART_NOTE_MAX) : "",
+    cheer_date: String(row?.cheer_date || ""),
+    created_at: String(row?.created_at || ""),
+  }));
 }
 
 async function refreshSummary() {
@@ -1871,8 +1934,105 @@ async function refreshSummary() {
 
 function closeVisitCard() {
   state.selectedUserId = "";
+  state.heartNotesReq += 1;
   els.card?.classList.add("hidden");
   els.stage?.querySelectorAll(".world-tree.is-selected").forEach((el) => el.classList.remove("is-selected"));
+}
+
+function heartStampFor(key) {
+  return HEART_STAMP_MAP.get(key) || HEART_STAMP_WARM;
+}
+
+function kstDateKey(date = new Date()) {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit" }).format(date);
+  } catch (e) {
+    return new Date(date.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  }
+}
+
+function heartDateLabel(dateStr) {
+  const key = String(dateStr || "").slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) return "";
+  if (key === kstDateKey()) return "오늘";
+  return `${Number(key.slice(5, 7))}.${Number(key.slice(8, 10))}`;
+}
+
+function cleanHeartNoteInput(text) {
+  return String(text || "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/(https?:\/\/|www\.[A-Za-z0-9])[^\s<>]*/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, HEART_NOTE_MAX)
+    .trim();
+}
+
+function syncHeartComposer() {
+  if (els.cardStamps) {
+    els.cardStamps.querySelectorAll("[data-heart-stamp]").forEach((chip) => {
+      const on = chip.dataset.heartStamp === state.selectedStamp;
+      chip.classList.toggle("is-selected", on);
+      chip.setAttribute("aria-pressed", String(on));
+    });
+  }
+  const raw = els.cardNote?.value || "";
+  if (els.cardNoteCount) els.cardNoteCount.textContent = `${Math.min(raw.length, HEART_NOTE_MAX)}/${HEART_NOTE_MAX}`;
+  els.cardNote?.classList.toggle("is-near-limit", raw.length >= HEART_NOTE_MAX);
+}
+
+function heartNoteMarkup(item) {
+  const stamp = heartStampFor(item.stamp_key);
+  const when = heartDateLabel(item.cheer_date);
+  const note = item.note ? `<p class="world-heart-item-note">${escapeHtml(item.note)}</p>` : "";
+  return `<li class="world-heart-item">
+    <span class="world-heart-item-stamp" aria-hidden="true">${stamp.icon}</span>
+    <div class="world-heart-item-body">
+      <div class="world-heart-item-top"><b>${escapeHtml(item.garden_name)}</b><span class="world-heart-item-stampname">${stamp.label}</span><time>${escapeHtml(when)}</time></div>
+      ${note}
+    </div>
+  </li>`;
+}
+
+function renderHeartNotes(userId) {
+  if (state.selectedUserId !== userId || !els.cardNotes) return;
+  const notes = state.heartNotes.get(userId);
+  if (notes === undefined) {
+    els.cardNotes.innerHTML = '<li class="world-heart-notes-status">마음을 불러오는 중…</li>';
+    if (els.cardNotesEmpty) els.cardNotesEmpty.hidden = true;
+    return;
+  }
+  if (!notes.length) {
+    els.cardNotes.innerHTML = "";
+    if (els.cardNotesEmpty) els.cardNotesEmpty.hidden = false;
+    return;
+  }
+  els.cardNotes.innerHTML = notes.slice(0, HEART_NOTES_LIMIT).map(heartNoteMarkup).join("");
+  if (els.cardNotesEmpty) els.cardNotesEmpty.hidden = true;
+}
+
+async function loadHeartNotes(treeUserId) {
+  const req = (state.heartNotesReq += 1);
+  state.heartNotes.delete(treeUserId);
+  renderHeartNotes(treeUserId);
+  try {
+    const notes = await callTreeNotes(treeUserId, HEART_NOTES_LIMIT);
+    if (req !== state.heartNotesReq) return;
+    state.heartNotes.set(treeUserId, notes);
+  } catch (error) {
+    if (req !== state.heartNotesReq) return;
+    if (isMissingFunctionError(error)) {
+      state.heartNotes.set(treeUserId, []);
+    } else {
+      state.heartNotes.delete(treeUserId);
+      if (state.selectedUserId === treeUserId && els.cardNotes) {
+        els.cardNotes.innerHTML = '<li class="world-heart-notes-status">마음을 불러오지 못했어요. 잠시 뒤 카드를 다시 열어 주세요.</li>';
+        if (els.cardNotesEmpty) els.cardNotesEmpty.hidden = true;
+      }
+      return;
+    }
+  }
+  renderHeartNotes(treeUserId);
 }
 
 function decorChipMarkup(key) {
@@ -1903,26 +2063,39 @@ function openVisitCard(userId) {
   els.cardDesc.textContent = trait.desc;
   els.cardStage.textContent = `${tree.tree_stage}단계 · ${stage.label}`;
   els.cardDays.textContent = `마음 ${tree.record_days}일째`;
-  els.cardCheers.textContent = `${tree.cheer_count}방울`;
+  els.cardCheers.textContent = String(tree.cheer_count);
   const decos = (tree.decorations || []).filter((key) => DECORATIONS[key]);
   els.cardDecos.innerHTML = decos.length
     ? decos.map(decorChipMarkup).join("")
     : '<span class="world-card-deco-empty">아직 대표 장식이 없어요</span>';
 
-  els.cardCheer.hidden = isMe;
+  // 내 나무: 옮겨 심기 + 도착한 마음함 / 남의 나무: 마음 남기기(스탬프·한마디) + 모인 마음
+  state.selectedStamp = HEART_STAMPS[0].key;
+  if (els.heartCompose) els.heartCompose.hidden = isMe;
+  if (els.cardActions) els.cardActions.hidden = !isMe;
   els.cardMove.hidden = !isMe;
+  if (els.cardNote) els.cardNote.value = "";
+  syncHeartComposer();
   if (els.cardCheer) {
     els.cardCheer.disabled = state.cheerBusy;
-    els.cardCheer.textContent = state.me.loggedIn ? "💧 따뜻한 물 주기 (응원)" : "💧 따뜻한 물 주기 (로그인 필요)";
+    els.cardCheer.textContent = state.me.loggedIn ? "💛 마음 남기기" : "💛 마음 남기기 (로그인 필요)";
     els.cardCheer.classList.remove("is-done");
   }
-  els.cardMove.hidden = !isMe;
+  if (els.cardNotesTitle) {
+    els.cardNotesTitle.innerHTML = `<span aria-hidden="true">💛</span> ${isMe ? "내 나무에 도착한 마음들" : "이 나무에 모인 마음들"}`;
+  }
+  if (els.cardNotesEmpty) {
+    els.cardNotesEmpty.textContent = isMe
+      ? "아직 내 나무에 도착한 마음이 없어요. 친구들이 마음을 남겨 주면 여기에 모여요."
+      : "아직 도착한 마음이 없어요. 첫 마음을 남겨 보세요.";
+  }
   els.cardFoot.textContent = isMe
     ? "내 나무는 다른 친구들의 모두의 숲에서도 이 모습으로 보여요. 마음 기록 본문은 보이지 않아요."
     : "마음 기록 본문은 보이지 않아요. 정원 이름·나무 단계·일수·기분 성향만 함께해요.";
 
   els.card.classList.remove("hidden");
   els.card.scrollTop = 0;
+  void loadHeartNotes(tree.user_id);
 
   // 카드가 화면 밖 나무를 가리지 않도록 선택한 나무를 왼편으로 부드럽게 맞춰 줍니다.
   const { vw, vh } = viewportSize();
@@ -1944,29 +2117,39 @@ function openVisitCard(userId) {
 function refreshCardCounts() {
   if (!state.selectedUserId || els.card?.classList.contains("hidden")) return;
   const tree = treeRow(state.selectedUserId);
-  if (tree) els.cardCheers.textContent = `${tree.cheer_count}방울`;
+  if (tree) els.cardCheers.textContent = String(tree.cheer_count);
 }
 
-/* ---------------- 응원 · 물주기 ---------------- */
+/* ---------------- 따뜻한 마음 남기기 (스탬프 · 짧은 한마디) ---------------- */
 
-function playCheerEffect(treeEl) {
+function playCheerEffect(treeEl, stampKey = HEART_STAMPS[0].key) {
   if (!treeEl) return;
   if (state.reducedMotion) {
     treeEl.classList.add("is-cheered");
     window.setTimeout(() => treeEl.classList.remove("is-cheered"), 700);
     return;
   }
+  const stamp = heartStampFor(stampKey);
   const fx = document.createElement("span");
   fx.className = "world-cheer-fx";
   fx.setAttribute("aria-hidden", "true");
-  for (let i = 0; i < 8; i += 1) {
-    const drop = document.createElement("i");
-    drop.style.setProperty("--dx", `${Math.round(Math.random() * 120 - 60)}px`);
-    drop.style.setProperty("--delay", `${i * 55}ms`);
-    fx.appendChild(drop);
+  const heartPath = "M12 20.6C9.2 18.9 3 14.6 3 9.2 3 6.3 5.1 4.2 7.8 4.2c1.6 0 3.1.8 4.2 2.2 1.1-1.4 2.6-2.2 4.2-2.2 2.7 0 4.8 2.1 4.8 5 0 5.4-6.2 9.7-9 11.4z";
+  for (let i = 0; i < 12; i += 1) {
+    const piece = document.createElement("i");
+    const isHeart = i % 2 === 0;
+    piece.className = isHeart ? "is-heart" : "is-leaf";
+    if (isHeart) {
+      piece.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${heartPath}"/></svg>`;
+    }
+    piece.style.setProperty("--dx", `${Math.round(Math.random() * 140 - 70)}px`);
+    piece.style.setProperty("--delay", `${i * 70}ms`);
+    piece.style.setProperty("--rot", `${Math.round(Math.random() * 70 - 35)}deg`);
+    piece.style.setProperty("--spin", `${Math.round(Math.random() * 120 - 60)}deg`);
+    piece.style.setProperty("--scale", `${(0.72 + Math.random() * 0.55).toFixed(2)}`);
+    fx.appendChild(piece);
   }
   const plus = document.createElement("b");
-  plus.textContent = "💧 +1";
+  plus.textContent = `${stamp.icon} 마음 +1`;
   fx.appendChild(plus);
   const host = treeEl.querySelector(".world-tree-anchor") || treeEl;
   host.appendChild(fx);
@@ -1974,7 +2157,7 @@ function playCheerEffect(treeEl) {
   window.setTimeout(() => {
     fx.remove();
     treeEl.classList.remove("is-cheered");
-  }, 1700);
+  }, 2100);
 }
 
 function updateTreeCheerDom(tree) {
@@ -1990,7 +2173,7 @@ function updateTreeCheerDom(tree) {
   }
   if (tree.cheer_count > 0) {
     badge.hidden = false;
-    badge.textContent = `💧 ${tree.cheer_count}`;
+    badge.textContent = `💛 ${tree.cheer_count}`;
   }
   window.setTimeout(() => el.classList.remove("is-cheered"), 900);
 }
@@ -1999,46 +2182,61 @@ async function handleCheer() {
   const tree = treeRow(state.selectedUserId);
   if (!tree || state.cheerBusy) return;
   if (!state.me.loggedIn) {
-    toast("맛보기로 구경 중이에요. 로그인하면 다른 친구 나무에 따뜻한 물을 줄 수 있어요 💧");
+    toast("맛보기로 구경 중이에요. 로그인하면 다른 친구 나무에 따뜻한 마음을 남길 수 있어요 💛");
     return;
   }
   if (tree.user_id === state.me.userId) {
-    toast("내 나무에는 스스로 물을 주지 않아도 매일 자라고 있어요 🌱");
+    toast("내 나무에는 다른 친구들이 마음을 남겨 줄 거예요 🌱");
     return;
   }
+  const stampKey = HEART_STAMP_MAP.has(state.selectedStamp) && state.selectedStamp !== HEART_STAMP_WARM.key
+    ? state.selectedStamp
+    : HEART_STAMPS[0].key;
+  const rawNote = els.cardNote?.value || "";
+  if (rawNote.length > HEART_NOTE_MAX) {
+    toast("한마디는 40자 안으로 남길 수 있어요.");
+    return;
+  }
+  const note = cleanHeartNoteInput(rawNote);
   state.cheerBusy = true;
   if (els.cardCheer) els.cardCheer.disabled = true;
   try {
-    const result = await callCheer(tree.user_id);
+    const result = await callCheer(tree.user_id, stampKey, note);
     if (result) {
       tree.cheer_count = Math.max(0, Number(result.cheer_count) || tree.cheer_count);
       const added = Boolean(result.added);
+      const effStamp = HEART_STAMP_MAP.has(result.stamp_key) ? result.stamp_key : stampKey;
       const treeEl = els.stage?.querySelector(`.world-tree[data-user-id="${tree.user_id}"]`);
       updateTreeCheerDom(tree);
       refreshCardCounts();
-      els.cardCheers.textContent = `${tree.cheer_count}방울`;
+      els.cardCheers.textContent = String(tree.cheer_count);
       if (added) {
-        playCheerEffect(treeEl);
-        els.cardCheer.textContent = "💧 오늘 마음 전달 완료";
+        playCheerEffect(treeEl, effStamp);
+        els.cardCheer.textContent = "💛 오늘 마음 전달 완료";
         els.cardCheer.classList.add("is-done");
-        toast(`“${tree.garden_name}”에게 따뜻한 물을 줬어요. 응원 물방울이 ${tree.cheer_count}방울이 됐어요 💧`);
+        if (els.cardNote) els.cardNote.value = "";
+        syncHeartComposer();
+        toast(`“${tree.garden_name}”님에게 따뜻한 마음을 남겼어요 💛 받은 마음 ${tree.cheer_count}`);
+        await loadHeartNotes(tree.user_id);
       } else {
-        els.cardCheer.textContent = "💧 오늘은 이미 물을 줬어요";
+        els.cardCheer.textContent = "💛 오늘은 이미 마음을 남겼어요";
         els.cardCheer.classList.add("is-done");
-        toast("오늘은 이미 따뜻한 물을 줬어요. 내일 또 응원해요 💧");
+        toast("오늘은 이미 마음을 남겼어요. 내일 또 전해요 💛");
       }
     }
   } catch (error) {
     const msg = String(error?.message || "");
     if (msg.includes("NOT_AUTHENTICATED")) {
-      toast("로그인하면 따뜻한 물을 줄 수 있어요 💧");
+      toast("로그인하면 따뜻한 마음을 남길 수 있어요 💛");
     } else if (msg.includes("CANNOT_CHEER_SELF")) {
-      toast("내 나무는 다른 친구가 응원해 줄 거예요 🌱");
+      toast("내 나무는 다른 친구들이 마음을 남겨 줄 거예요 🌱");
+    } else if (msg.includes("INVALID_STAMP")) {
+      toast("마음 스탬프를 다시 골라 주세요.");
     } else if (msg.includes("WORLD_TREE_NOT_FOUND")) {
       toast("나무가 옮겨졌어요. 숲을 새로 불러올게요.");
       void loadWorld({ focus: "keep" });
     } else {
-      toast("응원을 전하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      toast("마음을 전하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
     }
   } finally {
     state.cheerBusy = false;
@@ -2538,6 +2736,20 @@ function bindControls() {
   els.cardClose?.addEventListener("click", closeVisitCard);
   els.cardCheer?.addEventListener("click", () => void handleCheer());
   els.cardMove?.addEventListener("click", enterPlacementMode);
+  els.cardStamps?.addEventListener("click", (event) => {
+    const chip = event.target.closest?.("[data-heart-stamp]");
+    if (!chip) return;
+    const key = chip.dataset.heartStamp;
+    if (!HEART_STAMP_MAP.has(key) || key === HEART_STAMP_WARM.key) return;
+    state.selectedStamp = key;
+    syncHeartComposer();
+  });
+  els.cardNote?.addEventListener("input", syncHeartComposer);
+  els.cardNote?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    if (els.heartCompose && !els.heartCompose.hidden) void handleCheer();
+  });
   els.placeCancel?.addEventListener("click", exitPlacementMode);
   els.promptOk?.addEventListener("click", () => { if (state.pendingSlotId) void placeMyTree(state.pendingSlotId); });
   els.promptCancel?.addEventListener("click", cancelSlotPrompt);
@@ -2664,8 +2876,16 @@ function init() {
     cardDays: document.querySelector("#worldCardDays"),
     cardCheers: document.querySelector("#worldCardCheers"),
     cardDecos: document.querySelector("#worldCardDecos"),
+    heartCompose: document.querySelector("#worldHeartCompose"),
+    cardStamps: document.querySelector("#worldCardStamps"),
+    cardNote: document.querySelector("#worldCardNote"),
+    cardNoteCount: document.querySelector("#worldCardNoteCount"),
     cardCheer: document.querySelector("#worldCardCheer"),
+    cardActions: document.querySelector("#worldCardActions"),
     cardMove: document.querySelector("#worldCardMove"),
+    cardNotesTitle: document.querySelector("#worldCardNotesTitle"),
+    cardNotes: document.querySelector("#worldCardNotes"),
+    cardNotesEmpty: document.querySelector("#worldCardNotesEmpty"),
     cardFoot: document.querySelector("#worldCardFoot"),
     toast: document.querySelector("#worldToast"),
   };
@@ -2723,6 +2943,7 @@ window.TodayForestWorld = {
     activeZone: state.activeZone,
     placementMode: state.placementMode,
     selectedUserId: state.selectedUserId,
+    selectedStamp: state.selectedStamp,
     loggedIn: state.me.loggedIn,
     isGuest: state.me.guest,
     viewport: { w: state.vw, h: state.vh },
@@ -2733,4 +2954,5 @@ window.TodayForestWorld = {
   __worldHeight: WORLD_H,
   __slots: LOCAL_SLOTS,
   __zones: ZONES,
+  __heartStamps: HEART_STAMPS,
 };

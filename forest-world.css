@@ -1217,28 +1217,29 @@ body.forest-world-open { overflow: hidden; }
 .world-card-deco b { color: #4c6559; font-size: 11.5px; font-weight: 700; letter-spacing: -0.02em; }
 .world-card-deco-empty { color: #8fa197; font-size: 12px; font-weight: 600; }
 .world-card-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; }
+.world-card-actions[hidden] { display: none; }
 .world-card-actions button[hidden] { display: none; }
 .world-card-cheer {
   width: 100%;
   padding: 13px;
   border: 0;
   border-radius: 16px;
-  background: linear-gradient(180deg, #8fc9f2, #63a8e0);
-  color: #fff;
+  background: linear-gradient(180deg, #ffd977, #f3b53c);
+  color: #6b4400;
   font-family: inherit;
   font-size: 15px;
-  font-weight: 800;
+  font-weight: 900;
   letter-spacing: -0.02em;
   cursor: pointer;
-  box-shadow: 0 8px 18px rgba(80, 140, 200, 0.28);
+  box-shadow: 0 8px 18px rgba(214, 162, 60, 0.32);
   transition: transform 0.14s ease, filter 0.14s ease;
 }
 .world-card-cheer:hover { filter: brightness(1.04); }
 .world-card-cheer:active { transform: scale(0.98); }
 .world-card-cheer:disabled { opacity: 0.62; cursor: default; }
 .world-card-cheer.is-done {
-  background: linear-gradient(180deg, #d7ecf8, #c3e1f3);
-  color: #4b7ba0;
+  background: linear-gradient(180deg, #fff3cf, #ffe8ad);
+  color: #9a7520;
   box-shadow: none;
 }
 .world-card-move {
@@ -1261,6 +1262,201 @@ body.forest-world-open { overflow: hidden; }
   line-height: 1.5;
   text-align: center;
 }
+
+/* ---------- 💛 마음 남기기 (스탬프 · 짧은 한마디 · 받은 마음함) ---------- */
+.world-heart-compose {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(190, 160, 90, 0.32);
+}
+.world-heart-compose[hidden] { display: none; }
+.world-heart-title {
+  margin: 0 0 8px;
+  color: #7a5e22;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.world-heart-stamps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+.world-heart-stamp {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 7px 8px;
+  border-radius: 12px;
+  border: 1px solid rgba(190, 160, 90, 0.26);
+  background: #fffaf0;
+  color: #6a5a3a;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.25;
+  letter-spacing: -0.03em;
+  text-align: left;
+  word-break: keep-all;
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+.world-heart-stamp span { flex: 0 0 auto; font-size: 14px; line-height: 1; }
+.world-heart-stamp b { font-weight: 800; }
+.world-heart-stamp:hover { background: #fff4d8; }
+.world-heart-stamp:active { transform: scale(0.97); }
+.world-heart-stamp:focus-visible { outline: 2px solid #e3b85a; outline-offset: 1px; }
+.world-heart-stamp.is-selected {
+  background: linear-gradient(180deg, #fff2c6, #ffe5a0);
+  border-color: #edbe4f;
+  color: #7a5310;
+  box-shadow: 0 4px 10px rgba(214, 162, 60, 0.22);
+}
+.world-heart-stamp.is-selected::after {
+  content: "✓";
+  margin-left: auto;
+  color: #b9841a;
+  font-size: 10px;
+  font-weight: 900;
+}
+.world-heart-note-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 10px 2px 5px;
+  color: #6f8078;
+  font-size: 11px;
+  font-weight: 800;
+}
+.world-heart-note-label small { color: #a0aea6; font-size: 10px; font-weight: 700; }
+.world-heart-note-wrap { position: relative; }
+.world-heart-note {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 52px 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(120, 150, 130, 0.26);
+  background: #fbfdfb;
+  color: #33524a;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  outline: none;
+}
+.world-heart-note::placeholder { color: #a9b6af; font-weight: 600; }
+.world-heart-note:focus {
+  border-color: #e3b85a;
+  background: #fffdf6;
+  box-shadow: 0 0 0 3px rgba(240, 195, 90, 0.22);
+}
+.world-heart-note.is-near-limit { border-color: #e3b85a; }
+.world-heart-count {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #9aa8a0;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.world-heart-compose .world-card-cheer { margin-top: 10px; }
+.world-heart-notes {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(190, 160, 90, 0.32);
+}
+.world-heart-notes-title {
+  margin: 0 0 8px;
+  color: #7a5e22;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+.world-heart-notes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.world-heart-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(220, 190, 120, 0.24);
+  background: #fffaf0;
+}
+.world-heart-item-stamp {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #fff1c2;
+  font-size: 14px;
+  line-height: 1;
+}
+.world-heart-item-body { flex: 1 1 auto; min-width: 0; }
+.world-heart-item-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 5px;
+}
+.world-heart-item-top b {
+  color: #4c5f55;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.world-heart-item-stampname {
+  color: #a08442;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.world-heart-item-top time {
+  margin-left: auto;
+  color: #a3b0a8;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.world-heart-item-note {
+  margin: 3px 0 0;
+  color: #556b60;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.world-heart-notes-empty,
+.world-heart-notes-status {
+  margin: 0;
+  padding: 12px 8px;
+  border-radius: 12px;
+  background: #f6faf6;
+  color: #8a9c92;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  text-align: center;
+}
+.world-heart-notes-empty[hidden] { display: none; }
 
 /* ---------- 토스트 ---------- */
 .world-toast {
@@ -1286,31 +1482,42 @@ body.forest-world-open { overflow: hidden; }
 .world-toast.is-visible { opacity: 1; transform: translate(-50%, 0); }
 .world-toast.hidden { display: none; }
 
-/* ---------- 응원 물방울 · 배치 연출 ---------- */
+/* ---------- 💛 따뜻한 마음 빛(하트 · 잎사귀) · 배치 연출 ---------- */
 .world-cheer-fx { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 5; }
 .world-cheer-fx i {
   position: absolute;
   left: 0;
-  top: calc(var(--art) * -0.62);
-  width: calc(var(--art) * 0.03);
-  height: calc(var(--art) * 0.052);
-  border-radius: 50% 50% 50% 50% / 70% 70% 30% 30%;
-  background: linear-gradient(180deg, #d8f1ff, #6fb6ef);
-  box-shadow: 0 0 8px rgba(130, 195, 255, 0.85);
+  top: calc(var(--crown-y, calc(var(--art) * -0.6)) + var(--art) * 0.04);
+  width: calc(var(--art) * 0.056);
+  height: calc(var(--art) * 0.056);
   opacity: 0;
-  transform: translate(-50%, -50%);
-  animation: world-drop-fall 0.95s cubic-bezier(0.35, 0.1, 0.6, 1) var(--delay, 0s) forwards;
+  transform: translate(-50%, 0) rotate(var(--rot, 0deg));
+  animation: world-heart-rise 1.6s cubic-bezier(0.22, 0.7, 0.32, 1) var(--delay, 0s) forwards;
+  will-change: transform, opacity;
+}
+.world-cheer-fx i.is-leaf {
+  border-radius: 0 100% 0 100%;
+  background: linear-gradient(135deg, #f5fac2, #bde08a 58%, #7fc35f);
+  box-shadow: 0 0 10px rgba(176, 224, 128, 0.95), 0 0 20px rgba(214, 240, 160, 0.55);
+}
+.world-cheer-fx i.is-heart svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.world-cheer-fx i.is-heart svg path {
+  fill: #ffd25e;
+  stroke: #fff3c4;
+  stroke-width: 0.8;
+  filter: drop-shadow(0 0 6px rgba(255, 208, 104, 0.98));
 }
 .world-cheer-fx b {
   position: absolute;
   left: 0;
-  top: calc(var(--art) * -0.95);
+  top: calc(var(--crown-y, calc(var(--art) * -0.6)) - var(--art) * 0.14);
   transform: translate(-50%, 0);
-  font-size: calc(var(--art) * 0.07);
-  color: #fff;
-  text-shadow: 0 2px 10px rgba(40, 100, 170, 0.85);
+  font-size: calc(var(--art) * 0.072);
+  font-weight: 900;
+  color: #6f4200;
+  text-shadow: 0 1px 8px rgba(255, 246, 205, 0.98), 0 0 18px rgba(255, 214, 110, 0.9);
   white-space: nowrap;
-  animation: world-cheer-rise 1.4s ease-out forwards;
+  animation: world-cheer-rise 1.55s ease-out forwards;
 }
 .world-tree.is-cheered .world-tree-sway { animation: world-tree-cheer-bounce 0.8s ease; }
 .world-tree.is-just-placed .world-tree-sway { animation: world-tree-placed 1.3s cubic-bezier(0.2, 0.8, 0.3, 1.2); }
@@ -1363,16 +1570,22 @@ body.forest-world-open { overflow: hidden; }
 @keyframes world-animal-bob { from { transform: translateY(0) rotate(-1.6deg); } to { transform: translateY(-5px) rotate(1.6deg); } }
 @keyframes world-card-in { from { opacity: 0; transform: translateY(10px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 @keyframes world-sprout-bounce { from { transform: translateY(2px) scale(0.96); } to { transform: translateY(-4px) scale(1.04); } }
-@keyframes world-drop-fall {
-  0% { opacity: 0; transform: translate(calc(-50% + var(--dx) * 0.3), -50%) scale(0.7); }
-  15% { opacity: 1; }
-  85% { opacity: 0.9; }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(var(--art) * 0.62)) scale(1.05); }
+@keyframes world-heart-rise {
+  0% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx) * 0.12), 0) scale(0.45) rotate(var(--rot, 0deg));
+  }
+  16% { opacity: 1; }
+  62% { opacity: 0.95; }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(var(--art) * -0.44)) scale(var(--scale, 1)) rotate(calc(var(--rot, 0deg) + var(--spin, 40deg)));
+  }
 }
 @keyframes world-cheer-rise {
   0% { opacity: 0; transform: translate(-50%, 12px) scale(0.8); }
   25% { opacity: 1; }
-  100% { opacity: 0; transform: translate(-50%, -46px) scale(1.12); }
+  100% { opacity: 0; transform: translate(-50%, -52px) scale(1.08); }
 }
 @keyframes world-tree-cheer-bounce {
   0% { transform: rotate(0) scale(1); }
@@ -1465,6 +1678,9 @@ body.forest-world-open { overflow: hidden; }
   .world-card-name { font-size: 20px; }
   .world-card-portrait { width: 64px; height: 64px; }
   .world-card-stats b { font-size: 11px; }
+  .world-heart-stamp { min-height: 34px; padding: 6px 7px; font-size: 10.5px; gap: 4px; }
+  .world-heart-stamp span { font-size: 13px; }
+  .world-heart-title, .world-heart-notes-title { font-size: 11.5px; }
   .world-toast { top: auto; bottom: calc(128px + env(safe-area-inset-bottom)); }
   .world-tree-tag { font-size: 15px; padding: 5px 10px; }
   .world-tree-tag small { font-size: 12px; }
@@ -1493,7 +1709,7 @@ body.forest-world-open { overflow: hidden; }
     contain: layout style paint;
   }
   /* blur·drop-shadow 필터 제거 (수채화 그라데이션만으로 충분) */
-  .world-cloud i, .world-moon, .world-tree-aura, .world-tree-shadow, .world-tree-sprite, .world-tree-deco, .world-bird img, .world-animal-body img {
+  .world-cloud i, .world-moon, .world-tree-aura, .world-tree-shadow, .world-tree-sprite, .world-tree-deco, .world-bird img, .world-animal-body img, .world-cheer-fx i.is-heart svg path {
     filter: none;
   }
   .world-particle { text-shadow: none; }
