@@ -12,7 +12,7 @@
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v1-0";
+const WORLD_MODULE_VERSION = "forest-world-v2-0";
 const WORLD_W = 3200;
 const WORLD_H = 1700;
 
@@ -200,6 +200,23 @@ const state = {
   dragStartY: 0,
   dragStartPanX: 0,
   dragStartPanY: 0,
+  dragLastX: 0,
+  dragLastY: 0,
+  dragLastT: 0,
+  dragVX: 0,
+  dragVY: 0,
+  pinchActive: false,
+  pinchStartDist: 1,
+  pinchStartZoom: 1,
+  pinchWorldX: 0,
+  pinchWorldY: 0,
+  lastTapT: 0,
+  lastTapX: 0,
+  lastTapY: 0,
+  vw: 0,
+  vh: 0,
+  vpLeft: 0,
+  vpTop: 0,
   suppressClickUntil: 0,
   toastTimer: 0,
   hintTimer: 0,
@@ -209,6 +226,12 @@ const state = {
 };
 
 let els = {};
+
+/* 카메라 rAF 루프 · 관성 · 줌 트윈 · 멀티터치 포인터 (DOM 읽기 없이 메모리만 사용) */
+let cameraRaf = 0;
+let cameraTween = null;
+let cameraMomentum = null;
+let activePointers = new Map();
 
 /* ---------------- 작은 도우미 ---------------- */
 
@@ -372,6 +395,7 @@ function worldTemplate() {
           <div class="world-clouds" id="worldClouds" aria-hidden="true"></div>
           <div class="world-far" id="worldFar" aria-hidden="true"></div>
           <div class="world-mid" id="worldMid" aria-hidden="true"></div>
+          <div class="world-props" id="worldProps" aria-hidden="true"></div>
           <div class="world-animals-layer" id="worldAnimals"></div>
           <div class="world-entities" id="worldEntities"></div>
           <div class="world-critters" id="worldCritters" aria-hidden="true"></div>
@@ -441,6 +465,163 @@ function worldTemplate() {
       <div class="world-toast hidden" id="worldToast" role="status" aria-live="polite"></div>
     </div>
   </section>`;
+}
+
+/* ---------------- 구역별 숲 디테일 소품 ---------------- */
+/* 정적인 수채화 톤 SVG 소품들: 돌길 이정표·등불 / 개울 징검다리·갈대 / 언덕 꽃밭·벤치 / 달빛 버섯등·안개 */
+function buildPropsMarkup() {
+  const rnd = seeded(20261222);
+
+  const flowerKinds = ["pink", "cream", "yellow", "lilac"];
+  const flowerUses = [];
+  const addFlowerPatch = (cx, cy, rx, ry, count) => {
+    for (let i = 0; i < count; i += 1) {
+      const angle = rnd() * Math.PI * 2;
+      const radius = Math.sqrt(rnd());
+      const x = cx + Math.cos(angle) * rx * radius;
+      const y = cy + Math.sin(angle) * ry * radius;
+      const s = 0.68 + rnd() * 0.62;
+      const kind = flowerKinds[Math.floor(rnd() * flowerKinds.length)];
+      flowerUses.push(`<use href="#wf-flower-${kind}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${s.toFixed(2)})"/>`);
+    }
+  };
+  // 햇살 언덕 꽃밭 (앞쪽 풀밭 + 능선 뒤편)
+  addFlowerPatch(1660, 1210, 120, 38, 16);
+  addFlowerPatch(2260, 1280, 120, 40, 16);
+  addFlowerPatch(1940, 1450, 160, 46, 20);
+  addFlowerPatch(2300, 1450, 130, 42, 14);
+  addFlowerPatch(1700, 1460, 130, 40, 12);
+  addFlowerPatch(1715, 985, 130, 34, 12);
+  addFlowerPatch(2260, 1010, 115, 30, 10);
+  addFlowerPatch(2075, 975, 95, 26, 8);
+
+  const flowerDef = (id, colorVar) => `
+      <g id="wf-flower-${id}">
+        <path class="wf-flower-stem" d="M0 0 C -1.5 -9 1.5 -17 0 -26"/>
+        <g fill="var(${colorVar})" stroke="rgba(255,255,255,0.45)" stroke-width="1">
+          <circle cx="-5.2" cy="-29" r="4.8"/><circle cx="5.2" cy="-29" r="4.8"/><circle cx="0" cy="-35" r="5"/>
+          <circle cx="-3.8" cy="-23.5" r="4.2"/><circle cx="3.8" cy="-23.5" r="4.2"/>
+        </g>
+        <circle fill="var(--wf-flower-core)" cx="0" cy="-29" r="3.2"/>
+      </g>`;
+
+  // 개울 위 징검다리
+  const streamStones = [[1036, 1238, 26, 13], [1078, 1252, 28, 14], [1122, 1258, 30, 15], [1166, 1250, 28, 14], [1206, 1234, 25, 12]];
+  const streamStonesHtml = streamStones.map(([x, y, rx, ry]) =>
+    `<g class="wf-stream-stone" transform="translate(${x} ${y})"><ellipse class="wf-stone-ripple" cx="0" cy="3" rx="${rx + 8}" ry="${ry + 4}"/><ellipse class="wf-stone-body" cx="0" cy="0" rx="${rx}" ry="${ry}"/><ellipse class="wf-stone-highlight" cx="${(-rx * 0.22).toFixed(1)}" cy="${(-ry * 0.28).toFixed(1)}" rx="${(rx * 0.58).toFixed(1)}" ry="${(ry * 0.46).toFixed(1)}"/></g>`
+  ).join("");
+
+  // 개울 물결 반짝임
+  const streamGlints = [[1062, 1085], [1190, 1160], [1078, 1326], [1176, 1412], [1058, 1500], [1196, 1560], [1072, 1640], [1140, 925], [1222, 1005], [1136, 1092]];
+  const glintsHtml = streamGlints.map(([x, y], i) =>
+    `<ellipse class="wf-prop-sparkle" cx="${x}" cy="${y}" rx="${(10 + (i % 3) * 5).toFixed(0)}" ry="${(3 + (i % 2) * 1.6).toFixed(1)}" style="animation-delay:-${(i * 0.6).toFixed(1)}s"/>`
+  ).join("");
+
+  return `
+    <svg class="world-svg world-props-svg" viewBox="0 0 3200 1700" aria-hidden="true">
+      <defs>
+        <radialGradient id="wfLampGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="var(--wf-lamp-glow)" stop-opacity="0.95"/>
+          <stop offset="0.55" stop-color="var(--wf-lamp-glow)" stop-opacity="0.45"/>
+          <stop offset="1" stop-color="var(--wf-lamp-glow)" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="wfMushGlow" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="var(--wf-mush-glow)" stop-opacity="0.9"/>
+          <stop offset="0.6" stop-color="var(--wf-mush-glow)" stop-opacity="0.38"/>
+          <stop offset="1" stop-color="var(--wf-mush-glow)" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="wfMoonMist" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="var(--wf-mist)" stop-opacity="0.46"/>
+          <stop offset="0.55" stop-color="var(--wf-mist)" stop-opacity="0.18"/>
+          <stop offset="1" stop-color="var(--wf-mist)" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="wfMistBand" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--wf-mist)" stop-opacity="0"/>
+          <stop offset="0.5" stop-color="var(--wf-mist)" stop-opacity="0.3"/>
+          <stop offset="1" stop-color="var(--wf-mist)" stop-opacity="0"/>
+        </linearGradient>
+        ${flowerDef("pink", "--wf-flower-2")}
+        ${flowerDef("cream", "--wf-flower-1")}
+        ${flowerDef("yellow", "--wf-flower-3")}
+        ${flowerDef("lilac", "--wf-flower-4")}
+        <g id="wfLantern">
+          <circle class="wf-lamp-glow" cx="0" cy="-60" r="82" fill="url(#wfLampGlow)"/>
+          <ellipse class="wf-prop-shadow" cx="2" cy="2" rx="22" ry="7"/>
+          <rect class="wf-wood-dark" x="-5" y="-48" width="10" height="48" rx="4"/>
+          <rect x="-15" y="-80" width="30" height="30" rx="8" fill="var(--wf-lamp)" stroke="var(--wf-wood-dark)" stroke-width="2.5"/>
+          <circle cx="0" cy="-65" r="8" fill="#fffbe6" opacity="0.9"/>
+          <path class="wf-wood-dark" d="M-22 -80 L0 -97 L22 -80 Z"/>
+          <circle class="wf-wood-dark" cx="0" cy="-99" r="3.5"/>
+          <ellipse class="wf-prop-shadow" cx="0" cy="1" rx="17" ry="5"/>
+        </g>
+        <g id="wfMushroomLamp">
+          <circle class="wf-lamp-glow" cx="0" cy="-44" r="90" fill="url(#wfMushGlow)"/>
+          <ellipse class="wf-prop-shadow" cx="0" cy="2" rx="46" ry="10"/>
+          <path class="wf-mush-stem" d="M-6 0 C -5 -18 -7 -30 -4 -42 L 8 -42 C 10 -28 8 -14 10 0 Z"/>
+          <path class="wf-mush-cap" d="M-30 -42 C -30 -66 -14 -78 2 -78 C 18 -78 34 -66 34 -42 C 22 -48 10 -46 2 -42 C -8 -46 -20 -48 -30 -42 Z"/>
+          <circle class="wf-mush-dot" cx="-8" cy="-58" r="4.5"/><circle class="wf-mush-dot" cx="12" cy="-64" r="5"/><circle class="wf-mush-dot" cx="22" cy="-52" r="3.5"/>
+          <path class="wf-mush-stem" d="M-34 -4 C -33 -14 -34 -20 -32 -26 L -22 -26 C -20 -18 -21 -10 -20 -4 Z"/>
+          <path class="wf-mush-cap2" d="M-50 -26 C -50 -42 -40 -48 -30 -48 C -20 -48 -10 -42 -10 -26 C -18 -31 -24 -29 -30 -26 C -38 -29 -44 -30 -50 -26 Z"/>
+          <path class="wf-mush-stem" d="M26 -3 C 27 -11 26 -16 28 -21 L 35 -21 C 36 -15 35 -9 36 -3 Z"/>
+          <path class="wf-mush-cap2" d="M16 -21 C 16 -33 23 -38 31 -38 C 39 -38 46 -33 46 -21 C 40 -25 35 -23 31 -21 C 25 -23 21 -24 16 -21 Z"/>
+          <path class="wf-prop-grass" d="M-52 2 q -4 -12 -8 -18 M-48 2 q 2 -12 6 -16 M44 2 q 4 -12 8 -16 M40 2 q -2 -10 -6 -14"/>
+        </g>
+        <g id="wfBench">
+          <ellipse class="wf-prop-shadow" cx="0" cy="4" rx="80" ry="12"/>
+          <rect class="wf-wood-dark" x="-60" y="-22" width="9" height="26" rx="3"/>
+          <rect class="wf-wood-dark" x="51" y="-22" width="9" height="26" rx="3"/>
+          <rect class="wf-wood-dark" x="-64" y="-58" width="8" height="26" rx="3"/>
+          <rect class="wf-wood-dark" x="56" y="-58" width="8" height="26" rx="3"/>
+          <rect class="wf-bench" x="-72" y="-86" width="144" height="30" rx="8" stroke="var(--wf-wood-dark)" stroke-width="2.5"/>
+          <path class="wf-wood-mark" d="M-62 -76 H62 M-62 -66 H62"/>
+          <rect class="wf-bench" x="-74" y="-38" width="148" height="17" rx="6" stroke="var(--wf-wood-dark)" stroke-width="2.5"/>
+          <path class="wf-wood-mark" d="M-66 -30 H66"/>
+        </g>
+        <g id="wfReeds">
+          <path class="wf-reed-stem" d="M0 0 C -2 -26 -4 -48 -6 -70 M7 0 C 8 -24 10 -44 10 -64 M-8 0 C -10 -20 -14 -36 -18 -52 M15 0 C 18 -18 21 -34 24 -46"/>
+          <ellipse class="wf-reed-head" cx="-6" cy="-74" rx="4.2" ry="12" transform="rotate(-8 -6 -74)"/>
+          <ellipse class="wf-reed-head" cx="10" cy="-68" rx="4" ry="11" transform="rotate(4 10 -68)"/>
+          <path class="wf-reed-leaf" d="M0 0 C 14 -10 22 -16 30 -18 M-4 0 C -16 -8 -24 -12 -32 -14"/>
+        </g>
+      </defs>
+
+      <!-- 달빛 숲: 은은한 안개 그라데이션 -->
+      <ellipse class="wf-mist" cx="2860" cy="1130" rx="640" ry="250" fill="url(#wfMoonMist)"/>
+      <ellipse class="wf-mist" cx="2760" cy="1420" rx="500" ry="180" fill="url(#wfMoonMist)" opacity="0.75"/>
+      <rect class="wf-mist-band" x="2360" y="1010" width="840" height="190" fill="url(#wfMistBand)" opacity="0.55"/>
+
+      <!-- ===== 돌길 뜰: 나무 이정표 · 등불 ===== -->
+      <g class="wf-prop wf-signpost" transform="translate(540 1012)">
+        <ellipse class="wf-prop-shadow" cx="4" cy="2" rx="30" ry="9"/>
+        <path class="wf-prop-grass" d="M-22 2 q -5 -14 -10 -22 M-15 3 q 2 -14 5 -20 M20 2 q 5 -13 10 -19"/>
+        <rect class="wf-wood-dark" x="-7" y="-112" width="14" height="114" rx="6"/>
+        <circle class="wf-wood-light" cx="0" cy="-114" r="9"/>
+        <path class="wf-wood-light" d="M-74 -106 L-16 -106 Q-8 -106 -8 -98 L-8 -90 Q-8 -82 -16 -82 L-74 -82 L-90 -94 Z"/>
+        <path class="wf-wood-mark" d="M-72 -98 H-28 M-64 -90 H-38"/>
+        <path class="wf-wood-light" d="M16 -74 L70 -74 Q78 -74 78 -66 L78 -58 Q78 -50 70 -50 L16 -50 L0 -62 Z"/>
+        <path class="wf-wood-mark" d="M24 -66 H60 M32 -58 H54"/>
+      </g>
+      <use href="#wfLantern" transform="translate(668 1322) scale(0.92)"/>
+      <use href="#wfLantern" transform="translate(176 1382) scale(0.84)"/>
+
+      <!-- ===== 개울가: 징검다리 · 물결 반짝임 · 갈대 ===== -->
+      <g class="wf-stream-stones">${streamStonesHtml}</g>
+      <g class="wf-prop-sparkles">${glintsHtml}</g>
+      <use href="#wfReeds" transform="translate(1010 1190) scale(0.95)"/>
+      <use href="#wfReeds" transform="translate(1228 1440) scale(1.05)"/>
+      <use href="#wfReeds" transform="translate(1015 1420) scale(0.85)"/>
+
+      <!-- ===== 햇살 언덕: 꽃밭 · 나무 벤치 ===== -->
+      <g class="wf-flower-field">${flowerUses.join("")}</g>
+      <use href="#wfBench" transform="translate(1775 1300)"/>
+
+      <!-- ===== 달빛 숲: 버섯등 ===== -->
+      <use href="#wfMushroomLamp" transform="translate(2465 1220) scale(0.95)"/>
+      <use href="#wfMushroomLamp" transform="translate(2845 1215) scale(0.88)"/>
+      <use href="#wfMushroomLamp" transform="translate(2705 1435) scale(1.05)"/>
+      <use href="#wfMushroomLamp" transform="translate(3008 1310) scale(0.92)"/>
+      <use href="#wfMushroomLamp" transform="translate(3145 1410) scale(0.95)"/>
+    </svg>`;
 }
 
 function buildStaticScenery() {
@@ -593,6 +774,11 @@ function buildStaticScenery() {
     </svg>`;
   }
 
+  // 구역별 숲 디테일 소품 (이정표·등불·징검다리·꽃밭·벤치·버섯등·안개)
+  if (els.props) {
+    els.props.innerHTML = buildPropsMarkup();
+  }
+
   // 전경 풀잎 (살랑 흔들림)
   if (els.foreground) {
     const rnd = seeded(5541);
@@ -643,9 +829,12 @@ function buildStaticScenery() {
       <div class="world-fireflies">${firefliesHtml}</div>`;
 
     if (els.animals) {
-      els.animals.innerHTML = ANIMALS.map((a) =>
-        `<span class="world-animal-route world-animal-${a.key}" style="--from:${a.from};--to:${a.to};top:${a.y}%;--size:${a.size}px;--dur:${a.dur}s;--delay:${a.delay}s" aria-label="${escapeHtml(a.label)}"><span class="world-animal-body"><img src="${a.asset}" alt="" draggable="false" loading="lazy"></span></span>`
-      ).join("");
+      // 산책 경로는 left 대신 transform으로 움직여 레이아웃 리플로우를 없앱니다.
+      els.animals.innerHTML = ANIMALS.map((a) => {
+        const fromPx = ((parseFloat(a.from) / 100) * WORLD_W).toFixed(1);
+        const toPx = ((parseFloat(a.to) / 100) * WORLD_W).toFixed(1);
+        return `<span class="world-animal-route world-animal-${a.key}" style="--from-px:${fromPx}px;--to-px:${toPx}px;top:${a.y}%;--size:${a.size}px;--dur:${a.dur}s;--delay:${a.delay}s" aria-label="${escapeHtml(a.label)}"><span class="world-animal-body"><img src="${a.asset}" alt="" draggable="false" loading="lazy"></span></span>`;
+      }).join("");
     }
   }
 
@@ -799,16 +988,24 @@ function updateSubtitle() {
   if (els.sub) els.sub.textContent = text;
 }
 
-/* ---------------- 카메라(팬 · 줌) ---------------- */
+/* ---------------- 카메라(팬 · 줌) — rAF · 관성 · 핀치 ---------------- */
+
+/* DOM 읽기(getBoundingClientRect/clientWidth)는 열기·리사이즈 때만 한 번 캐시합니다. */
+function measureViewport() {
+  const rect = els.viewport?.getBoundingClientRect?.();
+  state.vw = Math.round(rect?.width || els.viewport?.clientWidth || window.innerWidth);
+  state.vh = Math.round(rect?.height || els.viewport?.clientHeight || window.innerHeight);
+  state.vpLeft = rect?.left || 0;
+  state.vpTop = rect?.top || 0;
+}
 
 function viewportSize() {
-  return {
-    vw: els.viewport?.clientWidth || window.innerWidth,
-    vh: els.viewport?.clientHeight || window.innerHeight,
-  };
+  if (!state.vw || !state.vh) measureViewport();
+  return { vw: state.vw, vh: state.vh };
 }
 
 function refreshZoomBounds() {
+  measureViewport();
   const { vw, vh } = viewportSize();
   state.minZoom = Math.max(vw / WORLD_W, vh / WORLD_H, 0.42);
   state.maxZoom = 1.28;
@@ -823,38 +1020,139 @@ function clampPan() {
   state.panY = sh <= vh ? (vh - sh) / 2 : clamp(state.panY, vh - sh, 0);
 }
 
-function applyCamera(animate = false) {
+function writeCamera() {
   if (!els.stage) return;
-  els.stage.style.transition = animate && !state.reducedMotion
-    ? "transform 0.55s cubic-bezier(0.22, 0.8, 0.24, 1)"
-    : "none";
   els.stage.style.transform = `translate3d(${state.panX.toFixed(2)}px, ${state.panY.toFixed(2)}px, 0) scale(${state.zoom.toFixed(4)})`;
+}
+
+function ensureCameraLoop() {
+  if (cameraRaf) return;
+  cameraRaf = window.requestAnimationFrame(cameraFrame);
+}
+
+function stopCameraMotion() {
+  cameraTween = null;
+  cameraMomentum = null;
+}
+
+/* 한 프레임에 transform 쓰기를 한 번만 합니다. 관성·트윈이 끝나면 스스로 멈춥니다. */
+function cameraFrame(now) {
+  cameraRaf = 0;
+  let keepGoing = false;
+
+  if (cameraTween) {
+    const tween = cameraTween;
+    const t = clamp((now - tween.start) / tween.dur, 0, 1);
+    const e = 1 - Math.pow(1 - t, 3);
+    state.panX = tween.fromX + (tween.toX - tween.fromX) * e;
+    state.panY = tween.fromY + (tween.toY - tween.fromY) * e;
+    state.zoom = tween.fromZ + (tween.toZ - tween.fromZ) * e;
+    if (t < 1) {
+      keepGoing = true;
+    } else {
+      state.panX = tween.toX;
+      state.panY = tween.toY;
+      state.zoom = tween.toZ;
+      cameraTween = null;
+    }
+  } else if (cameraMomentum) {
+    const momentum = cameraMomentum;
+    const dt = Math.min(40, Math.max(1, now - (momentum.last || now)));
+    momentum.last = now;
+    const decay = Math.exp(-dt / 250);
+    momentum.vx *= decay;
+    momentum.vy *= decay;
+    const { vw, vh } = viewportSize();
+    const sw = WORLD_W * state.zoom;
+    const sh = WORLD_H * state.zoom;
+    const nextX = state.panX + momentum.vx * dt;
+    const nextY = state.panY + momentum.vy * dt;
+    const clampedX = sw <= vw ? (vw - sw) / 2 : clamp(nextX, vw - sw, 0);
+    const clampedY = sh <= vh ? (vh - sh) / 2 : clamp(nextY, vh - sh, 0);
+    if (clampedX !== nextX) momentum.vx = 0;
+    if (clampedY !== nextY) momentum.vy = 0;
+    state.panX = clampedX;
+    state.panY = clampedY;
+    if (Math.hypot(momentum.vx, momentum.vy) > 0.018) {
+      keepGoing = true;
+    } else {
+      cameraMomentum = null;
+      syncActiveZoneFromView();
+    }
+  }
+
+  writeCamera();
+  if (keepGoing) ensureCameraLoop();
+}
+
+function applyCamera(animate = false) {
+  if (animate && !state.reducedMotion) {
+    moveCameraTo(state.panX, state.panY, state.zoom, { animate: true, duration: 360 });
+    return;
+  }
+  if (!animate) stopCameraMotion();
+  ensureCameraLoop();
+}
+
+/* 대상 팬·줌을 즉시 적용하거나(애니메이션 없이) rAF 트윈으로 부드럽게 이동합니다. */
+function moveCameraTo(panX, panY, zoom, { animate = true, duration = 460 } = {}) {
+  const { vw, vh } = viewportSize();
+  const toZ = clamp(zoom == null ? state.zoom : zoom, state.minZoom, state.maxZoom);
+  const sw = WORLD_W * toZ;
+  const sh = WORLD_H * toZ;
+  const toX = sw <= vw ? (vw - sw) / 2 : clamp(panX, vw - sw, 0);
+  const toY = sh <= vh ? (vh - sh) / 2 : clamp(panY, vh - sh, 0);
+  stopCameraMotion();
+  if (!animate || state.reducedMotion || duration <= 0) {
+    state.zoom = toZ;
+    state.panX = toX;
+    state.panY = toY;
+    ensureCameraLoop();
+    return;
+  }
+  cameraTween = {
+    fromX: state.panX,
+    fromY: state.panY,
+    fromZ: state.zoom,
+    toX,
+    toY,
+    toZ,
+    start: performance.now(),
+    dur: Math.max(120, duration),
+  };
+  ensureCameraLoop();
+}
+
+/* 화면 좌표(뷰포트 기준)를 중심으로 줌을 바꿉니다. */
+function zoomAroundLocal(px, py, nextZoom, duration = 0) {
+  const toZ = clamp(nextZoom, state.minZoom, state.maxZoom);
+  if (Math.abs(toZ - state.zoom) < 0.001) return;
+  const worldX = (px - state.panX) / state.zoom;
+  const worldY = (py - state.panY) / state.zoom;
+  moveCameraTo(px - worldX * toZ, py - worldY * toZ, toZ, { animate: duration > 0, duration });
+  updateActiveZone();
 }
 
 function focusOnPercent(xPct, yPct, { zoom = 0, animate = true, anchorY = 0.52, zoneKey = "" } = {}) {
   const { vw, vh } = viewportSize();
   const nextZoom = zoom ? clamp(zoom, state.minZoom, state.maxZoom) : state.zoom;
-  state.zoom = nextZoom;
-  state.panX = vw * 0.5 - (xPct / 100) * WORLD_W * nextZoom;
-  state.panY = vh * anchorY - (yPct / 100) * WORLD_H * nextZoom;
-  clampPan();
-  applyCamera(animate);
+  const toX = vw * 0.5 - (xPct / 100) * WORLD_W * nextZoom;
+  const toY = vh * anchorY - (yPct / 100) * WORLD_H * nextZoom;
+  moveCameraTo(toX, toY, nextZoom, { animate, duration: 480 });
   state.activeZone = zoneKey || nearestZoneKey(xPct);
   updateActiveZone();
 }
 
-function centerZoom(step) {
+function centerZoom(step, { animate = true } = {}) {
   const { vw, vh } = viewportSize();
   const oldZoom = state.zoom;
   const nextZoom = clamp(oldZoom + step, state.minZoom, state.maxZoom);
-  if (nextZoom === oldZoom) return;
+  if (Math.abs(nextZoom - oldZoom) < 0.001) return;
   const anchorX = vw / 2;
   const anchorY = vh / 2;
-  state.panX = anchorX - (anchorX - state.panX) * (nextZoom / oldZoom);
-  state.panY = anchorY - (anchorY - state.panY) * (nextZoom / oldZoom);
-  state.zoom = nextZoom;
-  clampPan();
-  applyCamera(false);
+  const worldX = (anchorX - state.panX) / oldZoom;
+  const worldY = (anchorY - state.panY) / oldZoom;
+  moveCameraTo(anchorX - worldX * nextZoom, anchorY - worldY * nextZoom, nextZoom, { animate, duration: 190 });
   updateActiveZone();
 }
 
@@ -1368,12 +1666,14 @@ async function openWorld(trigger = null) {
   state.pendingSlotId = "";
   state.placementMode = false;
   state.error = "";
+  stopCameraMotion();
+  resetPointerTracking();
   document.body.classList.add("forest-world-open");
   els.overlay?.classList.remove("hidden");
   buildStaticScenery();
   applyTimeSlot(resolveTimeSlot());
   refreshZoomBounds();
-  state.zoom = clamp(viewportSize().vh / 1180, 0.52, 0.92);
+  state.zoom = clamp(state.vh / 1180, 0.52, 0.92);
   clampPan();
   applyCamera(false);
   renderEntities();
@@ -1392,6 +1692,8 @@ function closeWorld() {
   state.open = false;
   state.placementMode = false;
   state.pendingSlotId = "";
+  stopCameraMotion();
+  resetPointerTracking();
   closeVisitCard();
   els.prompt?.classList.add("hidden");
   els.overlay?.classList.add("hidden");
@@ -1405,22 +1707,86 @@ function closeWorld() {
 
 /* ---------------- 이벤트 연결 ---------------- */
 
+function resetPointerTracking() {
+  activePointers.clear();
+  state.dragging = false;
+  state.dragMoved = false;
+  state.dragPointerId = null;
+  state.pinchActive = false;
+  els.viewport?.classList.remove("is-pressed", "is-dragging");
+}
+
 function bindPointerPan() {
   const viewport = els.viewport;
   if (!viewport) return;
+
+  const beginPinch = () => {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return;
+    const [a, b] = pts;
+    const midX = (a.x + b.x) / 2 - state.vpLeft;
+    const midY = (a.y + b.y) / 2 - state.vpTop;
+    state.pinchActive = true;
+    state.pinchStartDist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+    state.pinchStartZoom = state.zoom;
+    state.pinchWorldX = (midX - state.panX) / state.zoom;
+    state.pinchWorldY = (midY - state.panY) / state.zoom;
+    state.dragging = false;
+    state.dragMoved = true;
+    state.dragPointerId = null;
+    viewport.classList.remove("is-pressed");
+    viewport.classList.add("is-dragging");
+    activePointers.forEach((_, id) => {
+      try { viewport.setPointerCapture?.(id); } catch (e) { /* 무시 */ }
+    });
+  };
+
   viewport.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    state.dragging = true;
-    state.dragMoved = false;
-    state.dragPointerId = event.pointerId;
-    state.dragStartX = event.clientX;
-    state.dragStartY = event.clientY;
-    state.dragStartPanX = state.panX;
-    state.dragStartPanY = state.panY;
-    viewport.classList.add("is-pressed");
+    stopCameraMotion();
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (activePointers.size === 1) {
+      state.dragging = true;
+      state.dragMoved = false;
+      state.dragPointerId = event.pointerId;
+      state.dragStartX = event.clientX;
+      state.dragStartY = event.clientY;
+      state.dragStartPanX = state.panX;
+      state.dragStartPanY = state.panY;
+      state.dragLastX = event.clientX;
+      state.dragLastY = event.clientY;
+      state.dragLastT = performance.now();
+      state.dragVX = 0;
+      state.dragVY = 0;
+      viewport.classList.add("is-pressed");
+    } else if (activePointers.size === 2) {
+      beginPinch();
+    }
   });
+
   viewport.addEventListener("pointermove", (event) => {
+    const tracked = activePointers.get(event.pointerId);
+    if (!tracked) return;
+    tracked.x = event.clientX;
+    tracked.y = event.clientY;
+
+    if (state.pinchActive && activePointers.size >= 2) {
+      const pts = Array.from(activePointers.values());
+      const [a, b] = pts;
+      const midX = (a.x + b.x) / 2 - state.vpLeft;
+      const midY = (a.y + b.y) / 2 - state.vpTop;
+      const dist = Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+      const nextZoom = clamp(state.pinchStartZoom * (dist / state.pinchStartDist), state.minZoom, state.maxZoom);
+      state.zoom = nextZoom;
+      state.panX = midX - state.pinchWorldX * nextZoom;
+      state.panY = midY - state.pinchWorldY * nextZoom;
+      clampPan();
+      ensureCameraLoop();
+      return;
+    }
+
     if (!state.dragging || event.pointerId !== state.dragPointerId) return;
+    const now = performance.now();
     const dx = event.clientX - state.dragStartX;
     const dy = event.clientY - state.dragStartY;
     if (!state.dragMoved && Math.hypot(dx, dy) > 7) {
@@ -1429,36 +1795,115 @@ function bindPointerPan() {
       try { viewport.setPointerCapture(event.pointerId); } catch (e) { /* 무시 */ }
     }
     if (!state.dragMoved) return;
+    const dt = now - state.dragLastT;
+    if (dt > 0 && dt < 120) {
+      const instX = (event.clientX - state.dragLastX) / dt;
+      const instY = (event.clientY - state.dragLastY) / dt;
+      state.dragVX = state.dragVX * 0.4 + instX * 0.6;
+      state.dragVY = state.dragVY * 0.4 + instY * 0.6;
+      state.dragLastX = event.clientX;
+      state.dragLastY = event.clientY;
+      state.dragLastT = now;
+    }
     state.panX = state.dragStartPanX + dx;
     state.panY = state.dragStartPanY + dy;
     clampPan();
-    applyCamera(false);
+    ensureCameraLoop();
   });
-  const endDrag = (event) => {
-    if (!state.dragging || (event && event.pointerId !== state.dragPointerId)) return;
-    if (state.dragMoved) {
+
+  /* 빈 곳을 두 번 톡톡 → 탭한 지점 중심으로 줌인/줌아웃 (모바일 친화) */
+  const detectDoubleTap = (event) => {
+    if (state.pinchActive) return;
+    const target = event.target;
+    if (target && typeof target.closest === "function" && target.closest(".world-tree, .world-slot, button, a")) return;
+    const now = performance.now();
+    const dx = event.clientX - state.lastTapX;
+    const dy = event.clientY - state.lastTapY;
+    if (now - state.lastTapT < 330 && Math.hypot(dx, dy) < 38) {
+      state.lastTapT = 0;
+      state.suppressClickUntil = Date.now() + 320;
+      const lx = event.clientX - state.vpLeft;
+      const ly = event.clientY - state.vpTop;
+      const fitZoom = state.minZoom;
+      if (state.zoom > fitZoom * 1.22) {
+        zoomAroundLocal(lx, ly, fitZoom, 260);
+      } else {
+        zoomAroundLocal(lx, ly, Math.min(state.maxZoom, Math.max(state.zoom * 1.5, 0.82)), 260);
+      }
+      return;
+    }
+    state.lastTapT = now;
+    state.lastTapX = event.clientX;
+    state.lastTapY = event.clientY;
+  };
+
+  const endPointer = (event) => {
+    const id = event ? event.pointerId : null;
+    if (id != null) activePointers.delete(id);
+
+    if (state.pinchActive) {
+      state.suppressClickUntil = Date.now() + 320;
+      if (activePointers.size < 2) {
+        state.pinchActive = false;
+        viewport.classList.remove("is-dragging");
+        syncActiveZoneFromView();
+      }
+      try { if (event && id != null && viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id); } catch (e) { /* 무시 */ }
+      return;
+    }
+
+    if (!state.dragging || (event && event.pointerId !== state.dragPointerId)) {
+      try { if (event && id != null && viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id); } catch (e) { /* 무시 */ }
+      return;
+    }
+    const moved = state.dragMoved;
+    const now = performance.now();
+    if (moved) {
       state.suppressClickUntil = Date.now() + 260;
       syncActiveZoneFromView();
+      const idle = now - state.dragLastT;
+      const speed = Math.hypot(state.dragVX, state.dragVY);
+      /* 손가락을 뗀 순간의 속도로 자연스럽게 관성 이동 */
+      if (!state.reducedMotion && (!event || event.type === "pointerup") && idle < 90 && speed > 0.12) {
+        const cap = 2.6;
+        const scale = speed > cap ? cap / speed : 1;
+        cameraMomentum = { vx: state.dragVX * scale, vy: state.dragVY * scale, last: now };
+        cameraTween = null;
+        ensureCameraLoop();
+      }
+    } else if (event && event.type === "pointerup" && (event.pointerType === "touch" || event.pointerType === "pen")) {
+      detectDoubleTap(event);
     }
     state.dragging = false;
     state.dragMoved = false;
     state.dragPointerId = null;
     viewport.classList.remove("is-pressed", "is-dragging");
-    try { if (event && viewport.hasPointerCapture?.(event.pointerId)) viewport.releasePointerCapture(event.pointerId); } catch (e) { /* 무시 */ }
+    try { if (event && id != null && viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id); } catch (e) { /* 무시 */ }
   };
-  viewport.addEventListener("pointerup", endDrag);
-  viewport.addEventListener("pointercancel", endDrag);
+  viewport.addEventListener("pointerup", endPointer);
+  viewport.addEventListener("pointercancel", endPointer);
+  /* 포인터 캡처 밖에서 버튼을 놓친 경우에도 드래그가 끝나도록 */
+  window.addEventListener("pointerup", endPointer);
+  window.addEventListener("pointercancel", endPointer);
+
   viewport.addEventListener("click", (event) => {
     if (Date.now() < state.suppressClickUntil) {
       event.preventDefault();
       event.stopPropagation();
     }
   }, true);
+  viewport.addEventListener("dragstart", (event) => event.preventDefault());
   viewport.addEventListener("wheel", (event) => {
     if (!event.ctrlKey && !event.metaKey) return;
     event.preventDefault();
-    centerZoom(event.deltaY < 0 ? 0.08 : -0.08);
+    const lx = event.clientX - state.vpLeft;
+    const ly = event.clientY - state.vpTop;
+    zoomAroundLocal(lx, ly, state.zoom + (event.deltaY < 0 ? 0.08 : -0.08), 0);
   }, { passive: false });
+  /* iOS Safari 핀치로 페이지 전체가 확대되지 않도록 */
+  ["gesturestart", "gesturechange", "gestureend"].forEach((type) => {
+    viewport.addEventListener(type, (event) => event.preventDefault(), { passive: false });
+  });
 }
 
 function bindControls() {
@@ -1500,6 +1945,7 @@ function bindControls() {
   window.addEventListener("resize", () => {
     if (!state.open) return;
     const centerBefore = currentCenterXPct();
+    measureViewport();
     refreshZoomBounds();
     const { vw, vh } = viewportSize();
     state.panX = vw * 0.5 - (centerBefore / 100) * WORLD_W * state.zoom;
@@ -1555,6 +2001,7 @@ function init() {
     clouds: document.querySelector("#worldClouds"),
     far: document.querySelector("#worldFar"),
     mid: document.querySelector("#worldMid"),
+    props: document.querySelector("#worldProps"),
     entities: document.querySelector("#worldEntities"),
     animals: document.querySelector("#worldAnimals"),
     critters: document.querySelector("#worldCritters"),
@@ -1627,6 +2074,9 @@ window.TodayForestWorld = {
     selectedUserId: state.selectedUserId,
     loggedIn: state.me.loggedIn,
     isGuest: state.me.guest,
+    viewport: { w: state.vw, h: state.vh },
+    momentum: Boolean(cameraMomentum),
+    pinch: state.pinchActive,
   }),
   __slots: SLOTS,
   __zones: ZONES,

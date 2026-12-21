@@ -49,10 +49,12 @@ body.forest-world-open { overflow: hidden; }
   inset: 0;
   overflow: hidden;
   touch-action: none;
+  overscroll-behavior: contain;
   cursor: grab;
   outline: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 .world-viewport.is-dragging { cursor: grabbing; }
 .world-stage {
@@ -63,6 +65,9 @@ body.forest-world-open { overflow: hidden; }
   height: 1700px;
   transform-origin: 0 0;
   will-change: transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  contain: layout style paint;
   overflow: hidden;
   background: var(--sky-3);
   isolation: isolate;
@@ -80,6 +85,11 @@ body.forest-world-open { overflow: hidden; }
   --wf-blade: #3b6d4d; --wf-band: #2f5a40;
   --cloud-color: #ffffff; --sun-op: 1; --moon-op: 0; --stars-op: 0; --tint: rgba(255, 255, 255, 0);
   --sky-glow: rgba(255, 246, 205, 0.55);
+  --wf-wood-dark: #8a6548; --wf-wood-light: #dab98a; --wf-bench: #c79c6d;
+  --wf-stone-1: #f3ead8; --wf-stone-2: #d4c4a4;
+  --wf-lamp: #ffeaa8; --wf-lamp-glow: rgba(255, 228, 146, 0.55);
+  --wf-mush-cap: #c7b6ef; --wf-mush-cap2: #a8d4ee; --wf-mush-stem: #f4ecd9; --wf-mush-glow: rgba(176, 196, 255, 0.36);
+  --wf-mist: #ffffff; --wf-reed: #b08a5e; --wf-flower-4: #d8c5f0; --wf-flower-core: #ffdf8a;
 }
 .world-stage[data-time="morning"] {
   --sky-1: #b5d7f0; --sky-2: #dbedf7; --sky-3: #f8eedf; --sky-4: #e5f0d0;
@@ -92,6 +102,11 @@ body.forest-world-open { overflow: hidden; }
   --wf-blade: #427352; --wf-band: #356247;
   --cloud-color: #fffaf2; --sun-op: 0.85; --moon-op: 0; --stars-op: 0; --tint: rgba(255, 226, 190, 0.1);
   --sky-glow: rgba(255, 232, 190, 0.7);
+  --wf-wood-dark: #93694a; --wf-wood-light: #e3c090; --wf-bench: #cea272;
+  --wf-stone-1: #f6eee0; --wf-stone-2: #d9c9aa;
+  --wf-lamp: #ffedb4; --wf-lamp-glow: rgba(255, 214, 140, 0.58);
+  --wf-mush-cap: #cdbcee; --wf-mush-cap2: #b1d7ec; --wf-mush-stem: #f6efe0; --wf-mush-glow: rgba(190, 196, 255, 0.32);
+  --wf-mist: #fff4e4; --wf-reed: #b39066; --wf-flower-4: #dbc9ef; --wf-flower-core: #ffe3a0;
 }
 .world-stage[data-time="sunset"] {
   --sky-1: #efa47a; --sky-2: #f7c7a0; --sky-3: #f6d6c8; --sky-4: #edc9a6;
@@ -104,6 +119,11 @@ body.forest-world-open { overflow: hidden; }
   --wf-blade: #4c4f3a; --wf-band: #3e3a2c;
   --cloud-color: #ffe6d0; --sun-op: 0.9; --moon-op: 0.25; --stars-op: 0.25; --tint: rgba(255, 140, 80, 0.12);
   --sky-glow: rgba(255, 206, 140, 0.65);
+  --wf-wood-dark: #84573f; --wf-wood-light: #e6b987; --wf-bench: #c9925f;
+  --wf-stone-1: #f2dcc0; --wf-stone-2: #cfae8b;
+  --wf-lamp: #ffdb92; --wf-lamp-glow: rgba(255, 186, 104, 0.62);
+  --wf-mush-cap: #caa6d6; --wf-mush-cap2: #e2b5c4; --wf-mush-stem: #f1dcc6; --wf-mush-glow: rgba(255, 176, 156, 0.34);
+  --wf-mist: #ffe0c4; --wf-reed: #9c6c48; --wf-flower-4: #e3bdd4; --wf-flower-core: #ffc570;
 }
 .world-stage[data-time="night"] {
   --sky-1: #18214c; --sky-2: #2a3870; --sky-3: #41548b; --sky-4: #3d5c78;
@@ -116,6 +136,11 @@ body.forest-world-open { overflow: hidden; }
   --wf-blade: #12292c; --wf-band: #0c1e22;
   --cloud-color: #aab8e0; --sun-op: 0; --moon-op: 1; --stars-op: 1; --tint: rgba(16, 26, 74, 0.22);
   --sky-glow: rgba(150, 176, 255, 0.35);
+  --wf-wood-dark: #5f4f45; --wf-wood-light: #8f7a66; --wf-bench: #7a6858;
+  --wf-stone-1: #b6c2d4; --wf-stone-2: #7f8ea5;
+  --wf-lamp: #fff3c2; --wf-lamp-glow: rgba(255, 235, 170, 0.52);
+  --wf-mush-cap: #b9a7ff; --wf-mush-cap2: #8fc8f3; --wf-mush-stem: #cdd7e8; --wf-mush-glow: rgba(150, 172, 255, 0.46);
+  --wf-mist: #bccbff; --wf-reed: #6b7f8e; --wf-flower-4: #b7c1ff; --wf-flower-core: #ffe9a8;
 }
 
 /* ---------- 하늘 ---------- */
@@ -186,9 +211,35 @@ body.forest-world-open { overflow: hidden; }
 .world-cloud i:nth-child(3) { left: 130px; top: 22px; width: 150px; height: 60px; }
 .world-stage[data-time="night"] .world-cloud { opacity: calc(var(--op) * 0.45); }
 
-/* ---------- 원경 · 중경 · 전경 SVG ---------- */
+/* ---------- 원경 · 중경 · 구역 소품 · 전경 SVG ---------- */
 .world-far { position: absolute; inset: 0; z-index: 5; pointer-events: none; }
 .world-mid { position: absolute; inset: 0; z-index: 10; pointer-events: none; }
+.world-props { position: absolute; inset: 0; z-index: 12; pointer-events: none; }
+.world-props-svg { overflow: visible; }
+.wf-prop-shadow { fill: rgba(24, 54, 36, 0.18); }
+.wf-wood-dark { fill: var(--wf-wood-dark); }
+.wf-wood-light { fill: var(--wf-wood-light); stroke: var(--wf-wood-dark); stroke-width: 2.5; stroke-linejoin: round; }
+.wf-wood-mark { fill: none; stroke: var(--wf-wood-dark); stroke-width: 3; stroke-linecap: round; opacity: 0.5; }
+.wf-bench { fill: var(--wf-bench); }
+.wf-prop-grass, .wf-flower-stem, .wf-reed-stem, .wf-reed-leaf {
+  fill: none; stroke: var(--wf-tuft); stroke-linecap: round;
+}
+.wf-prop-grass { stroke-width: 3; opacity: 0.72; }
+.wf-flower-stem { stroke-width: 2.4; opacity: 0.8; }
+.wf-reed-stem { stroke-width: 3; }
+.wf-reed-leaf { stroke-width: 3.4; opacity: 0.82; }
+.wf-reed-head { fill: var(--wf-reed); }
+.wf-stone-body { fill: var(--wf-stone-1); stroke: var(--wf-stone-2); stroke-width: 2.5; }
+.wf-stone-highlight { fill: #ffffff; opacity: 0.5; }
+.wf-stone-ripple { fill: none; stroke: rgba(255, 255, 255, 0.62); stroke-width: 3; }
+.wf-mush-stem { fill: var(--wf-mush-stem); }
+.wf-mush-cap { fill: var(--wf-mush-cap); stroke: rgba(255, 255, 255, 0.5); stroke-width: 2; }
+.wf-mush-cap2 { fill: var(--wf-mush-cap2); stroke: rgba(255, 255, 255, 0.45); stroke-width: 1.6; }
+.wf-mush-dot { fill: #ffffff; opacity: 0.8; }
+.wf-lamp-glow { transform-box: fill-box; transform-origin: center; animation: world-lamp-pulse 4.4s ease-in-out infinite alternate; }
+.wf-prop-sparkle { fill: rgba(255, 255, 255, 0.9); animation: world-sparkle 3.1s ease-in-out infinite alternate; }
+.wf-mist { pointer-events: none; }
+@keyframes world-lamp-pulse { from { opacity: 0.55; transform: scale(0.92); } to { opacity: 1; transform: scale(1.08); } }
 .world-svg { display: block; width: 100%; height: 100%; }
 .wf-far-1 { fill: var(--far-1); }
 .wf-far-2 { fill: var(--far-2); }
@@ -551,11 +602,12 @@ body.forest-world-open { overflow: hidden; }
 
 .world-animal-route {
   position: absolute;
-  left: var(--from);
+  left: 0;
   width: 0;
   height: 0;
+  transform: translateX(var(--from-px));
   animation: world-animal-route var(--dur) linear var(--delay) infinite;
-  will-change: left;
+  will-change: transform;
 }
 .world-animal-body {
   position: absolute;
@@ -1147,9 +1199,9 @@ body.forest-world-open { overflow: hidden; }
 @keyframes world-firefly-float { from { transform: translate(-16px, 9px); } to { transform: translate(20px, -18px); } }
 @keyframes world-firefly-blink { from { opacity: 0.22; } to { opacity: 1; } }
 @keyframes world-animal-route {
-  0%, 1.5% { left: var(--from); }
-  46.5%, 51.5% { left: var(--to); }
-  96.5%, 100% { left: var(--from); }
+  0%, 1.5% { transform: translateX(var(--from-px)); }
+  46.5%, 51.5% { transform: translateX(var(--to-px)); }
+  96.5%, 100% { transform: translateX(var(--from-px)); }
 }
 @keyframes world-animal-facing {
   0%, 48.9% { transform: translateX(-50%) scaleX(1); }
@@ -1250,12 +1302,58 @@ body.forest-world-open { overflow: hidden; }
   to { opacity: 1; transform: translateY(0); }
 }
 @media (max-width: 560px) {
-  #worldZoomIn, #worldZoomOut, #worldTimeBadge { display: none; }
-  .world-my-tree-button { height: 36px; width: auto; padding: 0 10px; font-size: 12px; }
-  .world-close-button, .world-icon-button { width: 36px; height: 36px; }
-  .world-icon-button.world-close-button { width: 36px; }
-  .world-icon-button.world-my-tree-button { width: auto; min-width: 0; padding: 0 11px; }
-  .world-sub { max-width: 176px; }
+  #worldTimeBadge { display: none; }
+  .world-topbar { padding-left: 10px; padding-right: 8px; gap: 4px; }
+  .world-topbar h2 { font-size: 17px; }
+  .world-top-actions { gap: 4px; }
+  .world-my-tree-button { height: 34px; width: auto; padding: 0 9px; font-size: 11.5px; }
+  .world-close-button, .world-icon-button { width: 34px; height: 34px; }
+  .world-icon-button.world-close-button { width: 34px; }
+  .world-icon-button.world-my-tree-button { width: auto; min-width: 0; padding: 0 10px; }
+  #worldZoomIn, #worldZoomOut { width: 32px; height: 32px; font-size: 19px; }
+  .world-sub { max-width: 168px; }
+}
+
+/* ---------- 모바일 성능 모드: 합성 비용 절감 (60fps 패닝) ---------- */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  .world-viewport, .world-stage, .world-sky, .world-clouds, .world-far, .world-mid, .world-props, .world-entities, .world-critters, .world-foreground {
+    contain: layout style paint;
+  }
+  /* blur·drop-shadow 필터 제거 (수채화 그라데이션만으로 충분) */
+  .world-cloud i, .world-moon, .world-tree-aura, .world-tree-shadow, .world-tree-sprite, .world-tree-deco, .world-bird img, .world-animal-body img {
+    filter: none;
+  }
+  .world-particle { text-shadow: none; }
+  .world-icon-button, .world-time-badge, .world-my-tree-button, .world-hint, .world-zone-nav, .world-place-bar, .world-loading {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .world-hint { background: rgba(48, 72, 66, 0.78); }
+  .world-zone-nav { background: rgba(255, 255, 255, 0.94); }
+  .world-loading { background: rgba(244, 250, 246, 0.96); }
+  /* 동시에 돌는 CSS 키프레임 수 절감 */
+  .world-cloud:nth-child(n+4) { display: none; }
+  .world-stars i:nth-child(n+17) { display: none; }
+  .world-stars i { animation: none; box-shadow: none; opacity: 0.85; }
+  .world-sun { animation: none; }
+  .world-butterfly:nth-child(n+5) { display: none; }
+  .world-butterfly .wing { box-shadow: none; }
+  .world-firefly:nth-child(n+9) { display: none; }
+  .world-firefly i { box-shadow: none; }
+  .wf-blade-cluster:nth-child(n+11) { display: none; }
+  .wf-stream-sparkle:nth-child(n+5) { display: none; }
+  .wf-stream-shine { animation: none; opacity: 0.7; }
+  .wf-stream-sparkle, .wf-prop-sparkle, .wf-lamp-glow { animation: none; }
+  .world-tree-aura { animation: none; opacity: 0.5; }
+  .world-tree:not(.is-me):not(.is-selected) .world-tree-particles { display: none; }
+  .world-tree .world-particle:nth-child(n+4) { display: none; }
+  /* 그림자 중첩 완화 */
+  .world-tree-tag { box-shadow: 0 3px 8px rgba(40, 68, 52, 0.16); }
+  .world-slot-label { box-shadow: 0 3px 8px rgba(40, 68, 52, 0.14); }
+  .world-zone-nav { box-shadow: 0 6px 16px rgba(40, 68, 52, 0.16); }
+  .world-card, .world-prompt { box-shadow: 0 10px 28px rgba(30, 58, 42, 0.24); }
+  .world-slot-ring { box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.14), inset 0 0 12px rgba(255, 240, 180, 0.55); }
+  .world-topbar { pointer-events: none; }
 }
 
 /* ---------- 움직임 최소화 존중 ---------- */
@@ -1268,7 +1366,7 @@ body.forest-world-open { overflow: hidden; }
   .world-particle { opacity: 0.65; }
   .world-bird, .world-butterfly { display: none; }
   .world-firefly i { opacity: 0.9; }
-  .world-animal-route { left: var(--from) !important; }
+  .world-animal-route { transform: translateX(var(--from-px)) !important; animation: none !important; }
   .world-animal-body { animation: none !important; transform: translateX(-50%) scaleX(1); }
   .world-animal-unicorn .world-animal-body { transform: translateX(-50%) scaleX(-1); }
   .world-animal-body img { animation: none !important; }
