@@ -1,20 +1,25 @@
 /* =========================================================
- * 오늘의숲 · 🌍 모두의 숲 (공유 생태계 월드) — forest-world.js
+ * 오늘의숲 · 🌌 모두의 숲 (무한 확장 생태계 월드) — forest-world.js
  *
- *  · 정원 나무·장식·동물 에셋을 그대로 써서 레이어를 분리한 2.5D 파스텔 월드를 그립니다.
- *  · 하늘(아침·낮·노을·밤) → 구름 → 원경 산 → 중경 언덕·개울 → 나무/장식(Y좌표 정렬 + 밑동 그림자)
- *    → 새·나비·반딧불·동물 → 전경 풀잎 순서로 겹칩니다.
+ *  · 1개 섹터(3200×1700) = 4구역 × 3자리(12자리). 섹터는 가로로 무한히 이어집니다.
+ *    (sector_idx 0, 1, 2, ... · slot_id = s{sector}_{zone}_{n})
+ *  · 배경(하늘/구름/원경/중경/돌길·개울·언덕·달빛/소품/전경)은 섹터 타일이 이음새 없이 반복됩니다.
+ *  · 뷰포트 가상화: 현재 화면에 보이는 섹터(±1 여유)만 풀(pool) 타일에 배정해 그 섹터의
+ *    나무·빈 자리만 DOM에 렌더링합니다. 멀리 벗어난 섹터의 타일은 park(display:none)되어
+ *    나무가 1,000그루를 넘어도 DOM과 애니메이션이 가볍습니다.
  *  · 공개 메타(정원 이름·나무 단계·총 마음 일수·기분 성향 특성·대표 장식 3개)만 서버에서 읽고,
  *    개인 마음 기록 본문은 절대 다루지 않습니다.
  *  · 쓰기는 Supabase SECURITY DEFINER RPC 두 개로만:
- *      upsert_my_world_tree(p_slot_id)  ·  cheer_world_tree(p_tree_user_id)
+ *      upsert_my_world_tree(p_slot_id | null)  ·  cheer_world_tree(p_tree_user_id)
  *  · 모듈은 app.html 에서 지연 로드되며, 월드를 열기 전까지는 어떤 요청도 보내지 않습니다.
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v2-0";
-const WORLD_W = 3200;
+const WORLD_MODULE_VERSION = "forest-world-v3-0";
+const SECTOR_W = 3200;
 const WORLD_H = 1700;
+const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
+const MAX_SECTORS = 1000;   // 무한 확장 안전 상한 (섹터 0 ~ 999)
 
 /* 앱(app.js)의 stageRules 와 같은 이름 */
 const STAGE_LABELS = {
@@ -90,6 +95,7 @@ const TIME_META = {
   night: { icon: "🌙", label: "밤" },
 };
 
+/* 섹터 안 4개 구역 (x는 섹터 안 상대 %) */
 const ZONES = [
   { key: "stone", label: "돌길 뜰", icon: "🪨", x: 15, y: 74 },
   { key: "stream", label: "개울가", icon: "💧", x: 38, y: 74 },
@@ -97,23 +103,23 @@ const ZONES = [
   { key: "moon", label: "달빛 숲", icon: "🌙", x: 86, y: 74 },
 ];
 
-/* 서버 garden_world_slot_for() 와 같은 12자리 (4구역 × 3) */
-const SLOTS = [
-  { id: "stone_1", zone: "stone", x: 8, y: 71 },
-  { id: "stone_2", zone: "stone", x: 15, y: 80 },
-  { id: "stone_3", zone: "stone", x: 22, y: 68 },
-  { id: "stream_1", zone: "stream", x: 29, y: 69 },
-  { id: "stream_2", zone: "stream", x: 43, y: 80 },
-  { id: "stream_3", zone: "stream", x: 36, y: 65 },
-  { id: "hill_1", zone: "hill", x: 55, y: 65 },
-  { id: "hill_2", zone: "hill", x: 63, y: 77 },
-  { id: "hill_3", zone: "hill", x: 70, y: 67 },
-  { id: "moon_1", zone: "moon", x: 80, y: 67 },
-  { id: "moon_2", zone: "moon", x: 87, y: 79 },
-  { id: "moon_3", zone: "moon", x: 95, y: 68 },
+/* 섹터 안 12자리 (4구역 × 3) — 서버 garden_world_parse_slot() 과 같은 좌표 */
+const LOCAL_SLOTS = [
+  { key: "stone_1", zone: "stone", idx: 0, x: 8, y: 71 },
+  { key: "stone_2", zone: "stone", idx: 1, x: 15, y: 80 },
+  { key: "stone_3", zone: "stone", idx: 2, x: 22, y: 68 },
+  { key: "stream_1", zone: "stream", idx: 3, x: 29, y: 69 },
+  { key: "stream_2", zone: "stream", idx: 4, x: 43, y: 80 },
+  { key: "stream_3", zone: "stream", idx: 5, x: 36, y: 65 },
+  { key: "hill_1", zone: "hill", idx: 6, x: 55, y: 65 },
+  { key: "hill_2", zone: "hill", idx: 7, x: 63, y: 77 },
+  { key: "hill_3", zone: "hill", idx: 8, x: 70, y: 67 },
+  { key: "moon_1", zone: "moon", idx: 9, x: 80, y: 67 },
+  { key: "moon_2", zone: "moon", idx: 10, x: 87, y: 79 },
+  { key: "moon_3", zone: "moon", idx: 11, x: 95, y: 68 },
 ];
 
-const SLOT_BY_ID = new Map(SLOTS.map((slot) => [slot.id, slot]));
+const LOCAL_SLOT_BY_KEY = new Map(LOCAL_SLOTS.map((slot) => [slot.key, slot]));
 
 const BUTTERFLY_SPOTS = [
   { x: 13, y: 83, hue: 330, dur: 7.5 },
@@ -174,12 +180,25 @@ const ANIMALS = [
 
 const state = {
   initialized: false,
-  built: false,
+  backdropBuilt: false,
   open: false,
   loaded: false,
   loading: false,
   error: "",
   trees: [],
+  treeMap: new Map(),
+  treesBySector: new Map(),
+  summary: { totalTrees: 0, totalSectors: 0 },
+  loadedSectors: new Set(),
+  loadingSectors: new Set(),
+  worldSectors: MIN_SECTORS,
+  renderedChips: 0,
+  tiles: [],
+  mountedRange: { min: -1, max: -1 },
+  visibleRange: { min: -1, max: -1 },
+  primarySector: -1,
+  activeSector: 0,
+  chipScrolledSector: -1,
   me: { userId: "", guest: true, loggedIn: false, name: "나의 나무" },
   zoom: 0.7,
   minZoom: 0.5,
@@ -193,9 +212,11 @@ const state = {
   pendingSlotId: "",
   cheerBusy: false,
   placeBusy: false,
+  randomBusy: false,
   dragging: false,
   dragMoved: false,
   dragPointerId: null,
+  dragPointerType: "mouse",
   dragStartX: 0,
   dragStartY: 0,
   dragStartPanX: 0,
@@ -232,6 +253,7 @@ let cameraRaf = 0;
 let cameraTween = null;
 let cameraMomentum = null;
 let activePointers = new Map();
+let randomToken = 0;
 
 /* ---------------- 작은 도우미 ---------------- */
 
@@ -249,13 +271,19 @@ function escapeHtml(value) {
   }[ch]));
 }
 
-/* 받침에 따라 조사(이/가, 을/를)를 자연스럽게 붙입니다. */
+/* 받침에 따라 조사(이/가, 을/를)를 자연스럽게 붙입니다. (숫자 끝자리는 한국어 읽기를 따름) */
+const DIGIT_BATCHIM = { 0: true, 1: true, 2: false, 3: true, 4: false, 5: false, 6: true, 7: true, 8: true, 9: false };
 function josaFor(name, kind) {
   const text = String(name || "").trim();
   const last = text.charCodeAt(text.length - 1);
-  const isHangul = last >= 0xac00 && last <= 0xd7a3;
-  if (!isHangul) return kind === "subject" ? "이(가)" : "을(를)";
-  const hasBatchim = (last - 0xac00) % 28 !== 0;
+  let hasBatchim;
+  if (last >= 0x30 && last <= 0x39) {
+    hasBatchim = Boolean(DIGIT_BATCHIM[last - 0x30]);
+  } else if (last >= 0xac00 && last <= 0xd7a3) {
+    hasBatchim = (last - 0xac00) % 28 !== 0;
+  } else {
+    return kind === "subject" ? "이(가)" : "을(를)";
+  }
   if (kind === "subject") return hasBatchim ? "이" : "가";
   return hasBatchim ? "을" : "를";
 }
@@ -363,12 +391,63 @@ async function getClient() {
   return state.apiPromise;
 }
 
+/* ---------------- 슬롯 파싱 · 좌표 ---------------- */
+
+function parseSlotId(raw) {
+  const text = String(raw || "").trim();
+  if (!text) return null;
+  let sector = 0;
+  let zone = "";
+  let num = "";
+  let m = text.match(/^s(\d{1,7})_(stone|stream|hill|moon)_([123])$/);
+  if (m) {
+    sector = Number(m[1]);
+    zone = m[2];
+    num = m[3];
+  } else {
+    /* legacy 호환: stone_2 → 0번 섹터 */
+    m = text.match(/^(stone|stream|hill|moon)_([123])$/);
+    if (!m) return null;
+    zone = m[1];
+    num = m[2];
+  }
+  const localKey = `${zone}_${num}`;
+  const local = LOCAL_SLOT_BY_KEY.get(localKey);
+  if (!local || !Number.isFinite(sector) || sector < 0 || sector >= MAX_SECTORS) return null;
+  return {
+    sector,
+    local,
+    localKey,
+    slotId: `s${sector}_${localKey}`,
+    x: local.x,
+    y: local.y,
+    zone: local.zone,
+    localIdx: local.idx,
+  };
+}
+
+function slotIdFor(sector, localKey) {
+  return `s${sector}_${localKey}`;
+}
+
+function worldWidth() {
+  return state.worldSectors * SECTOR_W;
+}
+
+function absTreeX(tree) {
+  return (tree.sector_idx + tree.x_pct / 100) * SECTOR_W;
+}
+
+function absTreeY(tree) {
+  return (tree.y_pct / 100) * WORLD_H;
+}
+
 /* ---------------- 월드 DOM 구성 ---------------- */
 
 function worldTemplate() {
   return `
   <section class="world-overlay hidden" id="forestWorldOverlay" role="dialog" aria-modal="true" aria-labelledby="forestWorldTitle">
-    <div class="world-shell">
+    <div class="world-shell" id="worldShell" data-time="day">
       <header class="world-topbar">
         <div class="world-title-wrap">
           <p class="world-eyebrow">TOGETHER FOREST</p>
@@ -377,31 +456,35 @@ function worldTemplate() {
         </div>
         <div class="world-top-actions">
           <span class="world-time-badge" id="worldTimeBadge" aria-live="polite">☀️ 낮</span>
-          <button type="button" class="world-icon-button world-my-tree-button" id="worldMyTreeButton" aria-label="내 나무 찾기"><span aria-hidden="true">🌱</span><b>내 나무</b></button>
+          <button type="button" class="world-icon-button world-my-tree-button" id="worldMyTreeButton" aria-label="내 나무로 이동"><span aria-hidden="true">🌱</span><b>내 나무로</b></button>
           <button type="button" class="world-icon-button" id="worldZoomOut" aria-label="숲 멀리 보기">−</button>
           <button type="button" class="world-icon-button" id="worldZoomIn" aria-label="숲 가까이 보기">＋</button>
           <button type="button" class="world-icon-button world-close-button" id="worldClose" aria-label="모두의 숲 닫기">×</button>
         </div>
       </header>
 
+      <div class="world-explorer-bar" id="worldExplorerBar">
+        <span class="world-total-badge" id="worldTotalBadge" aria-live="polite">🌳 0그루의 숲</span>
+        <button type="button" class="world-sector-step" id="worldSectorPrev" aria-label="이전 숲으로">‹</button>
+        <div class="world-sector-strip" id="worldSectorStrip" role="group" aria-label="숲 섹터 선택"></div>
+        <button type="button" class="world-sector-step" id="worldSectorNext" aria-label="다음 숲으로">›</button>
+        <button type="button" class="world-random-button" id="worldRandomButton" aria-label="랜덤 나무 구경"><span aria-hidden="true">🎲</span><b><span class="world-random-long">랜덤 나무 구경</span><span class="world-random-short">랜덤</span></b></button>
+      </div>
+
       <div class="world-viewport" id="worldViewport" tabindex="0" aria-label="모두의 숲 캔버스. 끌어서 둘러보고, 나무를 눌러 관찰할 수 있어요.">
-        <div class="world-stage" id="worldStage" data-time="day">
-          <div class="world-sky" aria-hidden="true">
+        <div class="world-backdrop" aria-hidden="true">
+          <div class="world-sky">
             <span class="world-sky-glow"></span>
             <span class="world-sun"></span>
             <span class="world-moon"></span>
             <span class="world-stars" id="worldStars"></span>
           </div>
-          <div class="world-clouds" id="worldClouds" aria-hidden="true"></div>
-          <div class="world-far" id="worldFar" aria-hidden="true"></div>
-          <div class="world-mid" id="worldMid" aria-hidden="true"></div>
-          <div class="world-props" id="worldProps" aria-hidden="true"></div>
-          <div class="world-animals-layer" id="worldAnimals"></div>
-          <div class="world-entities" id="worldEntities"></div>
-          <div class="world-critters" id="worldCritters" aria-hidden="true"></div>
-          <div class="world-foreground" id="worldForeground" aria-hidden="true"></div>
-          <div class="world-tint" aria-hidden="true"></div>
+          <div class="world-clouds" id="worldClouds"></div>
         </div>
+        <div class="world-stage" id="worldStage" data-time="day" style="width:${MIN_SECTORS * SECTOR_W}px">
+          <div class="world-sectors" id="worldSectors"></div>
+        </div>
+        <div class="world-tint" aria-hidden="true"></div>
       </div>
 
       <div class="world-loading" id="worldLoading">
@@ -415,7 +498,7 @@ function worldTemplate() {
         <button type="button" class="world-retry-button" id="worldRetryButton">다시 불러오기</button>
       </div>
 
-      <div class="world-hint" id="worldHint">끌어서 둘러보고, 나무를 눌러 인사해 보세요</div>
+      <div class="world-hint" id="worldHint">끌어서 둘러보고, 나무를 눌러 인사해 보세요 · 옆으로 끌면 다음 숲</div>
 
       <div class="world-place-bar hidden" id="worldPlaceBar" role="status">
         <span aria-hidden="true">🌱</span>
@@ -467,9 +550,160 @@ function worldTemplate() {
   </section>`;
 }
 
-/* ---------------- 구역별 숲 디테일 소품 ---------------- */
-/* 정적인 수채화 톤 SVG 소품들: 돌길 이정표·등불 / 개울 징검다리·갈대 / 언덕 꽃밭·벤치 / 달빛 버섯등·안개 */
-function buildPropsMarkup() {
+/* ---------------- 배경: 하늘 · 구름 · 별 (화면 고정) ---------------- */
+
+function buildBackdrop() {
+  if (state.backdropBuilt) return;
+
+  if (els.stars) {
+    const rnd = seeded(20261221);
+    let html = "";
+    for (let i = 0; i < 46; i += 1) {
+      const x = (rnd() * 100).toFixed(2);
+      const y = (rnd() * 44).toFixed(2);
+      const size = (1.6 + rnd() * 2.8).toFixed(2);
+      const delay = (rnd() * 5).toFixed(2);
+      html += `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px;animation-delay:-${delay}s"></i>`;
+    }
+    els.stars.innerHTML = html;
+  }
+
+  if (els.clouds) {
+    const defs = [
+      { top: 9, scale: 1.15, dur: 150, delay: -20, op: 0.9 },
+      { top: 17, scale: 0.8, dur: 190, delay: -80, op: 0.78 },
+      { top: 25, scale: 1.35, dur: 230, delay: -130, op: 0.72 },
+      { top: 33, scale: 0.68, dur: 175, delay: -50, op: 0.62 },
+      { top: 6, scale: 0.92, dur: 210, delay: -160, op: 0.8 },
+    ];
+    els.clouds.innerHTML = defs.map((d) =>
+      `<span class="world-cloud" style="top:${d.top}%;--scale:${d.scale};--dur:${d.dur}s;--delay:${d.delay}s;--op:${d.op}"><i></i><i></i><i></i></span>`
+    ).join("");
+  }
+
+  state.backdropBuilt = true;
+}
+
+/* ---------------- 섹터 타일 배경 마크업 (이음새 없는 주기 타일) ---------------- */
+
+function buildFarMarkup() {
+  return `
+    <svg class="world-svg world-far-svg" viewBox="0 0 3200 1700" preserveAspectRatio="none" aria-hidden="true">
+      <path class="wf-far-1" d="M0 720 C 160 660 320 566 490 664 C 650 568 830 520 1010 640 C 1180 540 1370 480 1570 600 C 1740 510 1920 500 2110 618 C 2280 528 2470 496 2660 604 C 2860 590 3040 780 3200 720 L3200 1120 L0 1120 Z"/>
+      <path class="wf-far-2" d="M0 820 C 180 760 360 710 560 750 C 780 680 1000 650 1220 730 C 1440 660 1680 650 1900 720 C 2120 655 2360 660 2580 735 C 2700 690 3020 880 3200 820 L3200 1180 L0 1180 Z"/>
+      <path class="wf-far-3" d="M0 910 C 200 860 420 830 660 866 C 940 806 1220 806 1500 862 C 1820 800 2120 810 2420 858 C 2720 800 3000 960 3200 910 L3200 1220 L0 1220 Z"/>
+    </svg>`;
+}
+
+function buildMidMarkup(sfx) {
+  const rnd = seeded(8821);
+  let tufts = "";
+  for (let i = 0; i < 70; i += 1) {
+    const x = (20 + rnd() * 3160).toFixed(0);
+    const y = (880 + rnd() * 760).toFixed(0);
+    const s = (0.7 + rnd() * 0.9).toFixed(2);
+    tufts += `<path d="M${x} ${y} q -9 -16 -14 -24 M${x} ${y} q 0 -22 2 -32 M${x} ${y} q 10 -15 16 -22" stroke="var(--wf-tuft)" stroke-width="${(3 * s).toFixed(1)}" stroke-linecap="round" fill="none" opacity="${(0.28 + rnd() * 0.3).toFixed(2)}"/>`;
+  }
+  let flowerDots = "";
+  const flowerColors = ["var(--wf-flower-1)", "var(--wf-flower-2)", "var(--wf-flower-3)"];
+  for (let i = 0; i < 46; i += 1) {
+    const zonePick = rnd();
+    let x;
+    if (zonePick < 0.34) x = 120 + rnd() * 640;        // 돌길 뜰
+    else if (zonePick < 0.66) x = 1680 + rnd() * 600;   // 햇살 언덕
+    else x = 2480 + rnd() * 640;                        // 달빛 숲
+    const y = 930 + rnd() * 480;
+    const r = 3.2 + rnd() * 4.2;
+    flowerDots += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="${flowerColors[i % 3]}" opacity="0.85"/>`;
+  }
+  let sparkles = "";
+  [[1088, 948], [1150, 1064], [1168, 1152], [1096, 1276], [1158, 1352], [1124, 1476], [1112, 1580], [1058, 888], [1206, 1220]].forEach((p, i) => {
+    sparkles += `<ellipse class="wf-stream-sparkle" cx="${p[0]}" cy="${p[1]}" rx="${(14 + (i % 3) * 6)}" ry="${(4 + (i % 2) * 2)}" style="animation-delay:-${(i * 0.7).toFixed(1)}s"/>`;
+  });
+  let stones = "";
+  const stonePts = [[392, 894], [356, 966], [428, 1040], [346, 1124], [408, 1208], [300, 1298], [356, 1392], [230, 1476], [290, 1568], [150, 1650]];
+  stonePts.forEach((p, i) => {
+    stones += `<ellipse cx="${p[0]}" cy="${p[1]}" rx="${(46 - (i % 3) * 8)}" ry="${(18 - (i % 2) * 4)}" fill="var(--wf-stepping)" opacity="0.82"/>`;
+  });
+  return `
+    <svg class="world-svg world-mid-svg" viewBox="0 0 3200 1700" preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id="wfGroundGrad${sfx}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--wf-ground-1)"/>
+          <stop offset="0.55" stop-color="var(--wf-ground-2)"/>
+          <stop offset="1" stop-color="var(--wf-ground-3)"/>
+        </linearGradient>
+        <linearGradient id="wfStreamGrad${sfx}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="var(--wf-stream-1)"/>
+          <stop offset="1" stop-color="var(--wf-stream-2)"/>
+        </linearGradient>
+        <linearGradient id="wfPathGrad${sfx}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--wf-path-1)"/>
+          <stop offset="1" stop-color="var(--wf-path-2)"/>
+        </linearGradient>
+        <radialGradient id="wfSunPool${sfx}" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="var(--wf-sunpool)" stop-opacity="0.85"/>
+          <stop offset="1" stop-color="var(--wf-sunpool)" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="wfMoonPool${sfx}" cx="50%" cy="50%" r="50%">
+          <stop offset="0" stop-color="var(--wf-moonpool)" stop-opacity="0.8"/>
+          <stop offset="1" stop-color="var(--wf-moonpool)" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="wfFrontShade${sfx}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--wf-shade)" stop-opacity="0"/>
+          <stop offset="1" stop-color="var(--wf-shade)" stop-opacity="0.34"/>
+        </linearGradient>
+      </defs>
+
+      <!-- 중경 앞쪽 언덕 능선 (섹터 경계 y·접선이 이어지는 주기 곡선) -->
+      <path class="wf-hill-soft" d="M0 880 C 340 836 700 890 1070 862 C 1460 832 1820 884 2240 854 C 2600 834 2860 924 3200 880 L3200 1700 L0 1700 Z"/>
+      <path fill="url(#wfGroundGrad${sfx})" d="M0 950 C 380 902 720 950 1080 930 C 1460 908 1820 946 2240 922 C 2620 900 2820 998 3200 950 L3200 1700 L0 1700 Z"/>
+
+      <!-- 뒤쪽 덤불 실루엣 (양끝 반쪽 덤불이 섹터 경계에서 하나로 이어짐) -->
+      <g class="wf-bushes" opacity="0.72">
+        <ellipse cx="0" cy="900" rx="150" ry="50"/><ellipse cx="430" cy="884" rx="130" ry="44"/>
+        <ellipse cx="760" cy="912" rx="190" ry="50"/><ellipse cx="1440" cy="900" rx="210" ry="54"/>
+        <ellipse cx="1930" cy="884" rx="170" ry="48"/><ellipse cx="2300" cy="906" rx="150" ry="44"/>
+        <ellipse cx="2680" cy="890" rx="190" ry="52"/><ellipse cx="3200" cy="900" rx="150" ry="50"/>
+      </g>
+
+      <!-- 햇살 언덕 빛무리 -->
+      <ellipse cx="2000" cy="1060" rx="520" ry="190" fill="url(#wfSunPool${sfx})"/>
+      <!-- 달빛 숲 빛무리 -->
+      <ellipse cx="2840" cy="1030" rx="360" ry="200" fill="url(#wfMoonPool${sfx})"/>
+
+      <!-- 달빛 숲 뒤편 나무 그늘 (둥근 수채화 실루엣) -->
+      <g class="wf-moon-grove">
+        <ellipse cx="2660" cy="846" rx="88" ry="70"/><rect x="2650" y="846" width="18" height="70" rx="8"/>
+        <ellipse cx="2850" cy="812" rx="110" ry="84"/><rect x="2838" y="820" width="22" height="86" rx="9"/>
+        <ellipse cx="3040" cy="838" rx="96" ry="76"/><rect x="3028" y="838" width="20" height="78" rx="8"/>
+        <ellipse cx="3120" cy="870" rx="64" ry="56"/><rect x="3110" y="862" width="16" height="66" rx="7"/>
+      </g>
+
+      <!-- 개울가: 물길 + 반짝임 -->
+      <path d="M1008 836 C 1120 940 1250 1022 1150 1162 C 1062 1290 1220 1420 1120 1700" fill="none" stroke="var(--wf-bank)" stroke-width="164" stroke-linecap="round" opacity="0.5"/>
+      <path d="M1008 836 C 1120 940 1250 1022 1150 1162 C 1062 1290 1220 1420 1120 1700" fill="none" stroke="url(#wfStreamGrad${sfx})" stroke-width="112" stroke-linecap="round"/>
+      <path class="wf-stream-shine" d="M1008 836 C 1120 940 1250 1022 1150 1162 C 1062 1290 1220 1420 1120 1700" fill="none" stroke="rgba(255,255,255,0.62)" stroke-width="10" stroke-linecap="round" stroke-dasharray="36 120"/>
+      <g class="wf-sparkles">${sparkles}</g>
+
+      <!-- 돌길 뜰: 구불구불한 흙길과 디딤돌 -->
+      <path d="M420 856 C 248 966 566 1086 358 1236 C 198 1358 362 1506 118 1700" fill="none" stroke="var(--wf-bank)" stroke-width="168" stroke-linecap="round" opacity="0.42"/>
+      <path d="M420 856 C 248 966 566 1086 358 1236 C 198 1358 362 1506 118 1700" fill="none" stroke="url(#wfPathGrad${sfx})" stroke-width="128" stroke-linecap="round"/>
+      <g class="wf-stepping-stones">${stones}</g>
+
+      <!-- 햇살 언덕 둥근 능선 -->
+      <path class="wf-hill-crown" d="M1610 1030 C 1760 906 2190 900 2360 1008 C 2230 1090 1730 1098 1610 1030 Z"/>
+
+      <!-- 풀 숨결과 들꽃 -->
+      <g class="wf-tufts">${tufts}</g>
+      <g class="wf-flowers">${flowerDots}</g>
+
+      <!-- 앞쪽 그늘 -->
+      <rect x="0" y="1420" width="3200" height="280" fill="url(#wfFrontShade${sfx})"/>
+    </svg>`;
+}
+
+function buildPropsMarkup(sfx) {
   const rnd = seeded(20261222);
 
   const flowerKinds = ["pink", "cream", "yellow", "lilac"];
@@ -482,7 +716,7 @@ function buildPropsMarkup() {
       const y = cy + Math.sin(angle) * ry * radius;
       const s = 0.68 + rnd() * 0.62;
       const kind = flowerKinds[Math.floor(rnd() * flowerKinds.length)];
-      flowerUses.push(`<use href="#wf-flower-${kind}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${s.toFixed(2)})"/>`);
+      flowerUses.push(`<use href="#wf-flower-${kind}${sfx}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) scale(${s.toFixed(2)})"/>`);
     }
   };
   // 햇살 언덕 꽃밭 (앞쪽 풀밭 + 능선 뒤편)
@@ -496,7 +730,7 @@ function buildPropsMarkup() {
   addFlowerPatch(2075, 975, 95, 26, 8);
 
   const flowerDef = (id, colorVar) => `
-      <g id="wf-flower-${id}">
+      <g id="wf-flower-${id}${sfx}">
         <path class="wf-flower-stem" d="M0 0 C -1.5 -9 1.5 -17 0 -26"/>
         <g fill="var(${colorVar})" stroke="rgba(255,255,255,0.45)" stroke-width="1">
           <circle cx="-5.2" cy="-29" r="4.8"/><circle cx="5.2" cy="-29" r="4.8"/><circle cx="0" cy="-35" r="5"/>
@@ -520,32 +754,27 @@ function buildPropsMarkup() {
   return `
     <svg class="world-svg world-props-svg" viewBox="0 0 3200 1700" aria-hidden="true">
       <defs>
-        <radialGradient id="wfLampGlow" cx="50%" cy="50%" r="50%">
+        <radialGradient id="wfLampGlow${sfx}" cx="50%" cy="50%" r="50%">
           <stop offset="0" stop-color="var(--wf-lamp-glow)" stop-opacity="0.95"/>
           <stop offset="0.55" stop-color="var(--wf-lamp-glow)" stop-opacity="0.45"/>
           <stop offset="1" stop-color="var(--wf-lamp-glow)" stop-opacity="0"/>
         </radialGradient>
-        <radialGradient id="wfMushGlow" cx="50%" cy="50%" r="50%">
+        <radialGradient id="wfMushGlow${sfx}" cx="50%" cy="50%" r="50%">
           <stop offset="0" stop-color="var(--wf-mush-glow)" stop-opacity="0.9"/>
           <stop offset="0.6" stop-color="var(--wf-mush-glow)" stop-opacity="0.38"/>
           <stop offset="1" stop-color="var(--wf-mush-glow)" stop-opacity="0"/>
         </radialGradient>
-        <radialGradient id="wfMoonMist" cx="50%" cy="50%" r="50%">
+        <radialGradient id="wfMoonMist${sfx}" cx="50%" cy="50%" r="50%">
           <stop offset="0" stop-color="var(--wf-mist)" stop-opacity="0.46"/>
           <stop offset="0.55" stop-color="var(--wf-mist)" stop-opacity="0.18"/>
           <stop offset="1" stop-color="var(--wf-mist)" stop-opacity="0"/>
         </radialGradient>
-        <linearGradient id="wfMistBand" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="var(--wf-mist)" stop-opacity="0"/>
-          <stop offset="0.5" stop-color="var(--wf-mist)" stop-opacity="0.3"/>
-          <stop offset="1" stop-color="var(--wf-mist)" stop-opacity="0"/>
-        </linearGradient>
         ${flowerDef("pink", "--wf-flower-2")}
         ${flowerDef("cream", "--wf-flower-1")}
         ${flowerDef("yellow", "--wf-flower-3")}
         ${flowerDef("lilac", "--wf-flower-4")}
-        <g id="wfLantern">
-          <circle class="wf-lamp-glow" cx="0" cy="-60" r="82" fill="url(#wfLampGlow)"/>
+        <g id="wfLantern${sfx}">
+          <circle class="wf-lamp-glow" cx="0" cy="-60" r="82" fill="url(#wfLampGlow${sfx})"/>
           <ellipse class="wf-prop-shadow" cx="2" cy="2" rx="22" ry="7"/>
           <rect class="wf-wood-dark" x="-5" y="-48" width="10" height="48" rx="4"/>
           <rect x="-15" y="-80" width="30" height="30" rx="8" fill="var(--wf-lamp)" stroke="var(--wf-wood-dark)" stroke-width="2.5"/>
@@ -554,8 +783,8 @@ function buildPropsMarkup() {
           <circle class="wf-wood-dark" cx="0" cy="-99" r="3.5"/>
           <ellipse class="wf-prop-shadow" cx="0" cy="1" rx="17" ry="5"/>
         </g>
-        <g id="wfMushroomLamp">
-          <circle class="wf-lamp-glow" cx="0" cy="-44" r="90" fill="url(#wfMushGlow)"/>
+        <g id="wfMushroomLamp${sfx}">
+          <circle class="wf-lamp-glow" cx="0" cy="-44" r="90" fill="url(#wfMushGlow${sfx})"/>
           <ellipse class="wf-prop-shadow" cx="0" cy="2" rx="46" ry="10"/>
           <path class="wf-mush-stem" d="M-6 0 C -5 -18 -7 -30 -4 -42 L 8 -42 C 10 -28 8 -14 10 0 Z"/>
           <path class="wf-mush-cap" d="M-30 -42 C -30 -66 -14 -78 2 -78 C 18 -78 34 -66 34 -42 C 22 -48 10 -46 2 -42 C -8 -46 -20 -48 -30 -42 Z"/>
@@ -566,7 +795,7 @@ function buildPropsMarkup() {
           <path class="wf-mush-cap2" d="M16 -21 C 16 -33 23 -38 31 -38 C 39 -38 46 -33 46 -21 C 40 -25 35 -23 31 -21 C 25 -23 21 -24 16 -21 Z"/>
           <path class="wf-prop-grass" d="M-52 2 q -4 -12 -8 -18 M-48 2 q 2 -12 6 -16 M44 2 q 4 -12 8 -16 M40 2 q -2 -10 -6 -14"/>
         </g>
-        <g id="wfBench">
+        <g id="wfBench${sfx}">
           <ellipse class="wf-prop-shadow" cx="0" cy="4" rx="80" ry="12"/>
           <rect class="wf-wood-dark" x="-60" y="-22" width="9" height="26" rx="3"/>
           <rect class="wf-wood-dark" x="51" y="-22" width="9" height="26" rx="3"/>
@@ -577,7 +806,7 @@ function buildPropsMarkup() {
           <rect class="wf-bench" x="-74" y="-38" width="148" height="17" rx="6" stroke="var(--wf-wood-dark)" stroke-width="2.5"/>
           <path class="wf-wood-mark" d="M-66 -30 H66"/>
         </g>
-        <g id="wfReeds">
+        <g id="wfReeds${sfx}">
           <path class="wf-reed-stem" d="M0 0 C -2 -26 -4 -48 -6 -70 M7 0 C 8 -24 10 -44 10 -64 M-8 0 C -10 -20 -14 -36 -18 -52 M15 0 C 18 -18 21 -34 24 -46"/>
           <ellipse class="wf-reed-head" cx="-6" cy="-74" rx="4.2" ry="12" transform="rotate(-8 -6 -74)"/>
           <ellipse class="wf-reed-head" cx="10" cy="-68" rx="4" ry="11" transform="rotate(4 10 -68)"/>
@@ -585,10 +814,10 @@ function buildPropsMarkup() {
         </g>
       </defs>
 
-      <!-- 달빛 숲: 은은한 안개 그라데이션 -->
-      <ellipse class="wf-mist" cx="2860" cy="1130" rx="640" ry="250" fill="url(#wfMoonMist)"/>
-      <ellipse class="wf-mist" cx="2760" cy="1420" rx="500" ry="180" fill="url(#wfMoonMist)" opacity="0.75"/>
-      <rect class="wf-mist-band" x="2360" y="1010" width="840" height="190" fill="url(#wfMistBand)" opacity="0.55"/>
+      <!-- 달빛 숲: 은은한 안개 (타일 경계 안에서 0으로 사라지는 타원) -->
+      <ellipse class="wf-mist" cx="2820" cy="1130" rx="380" ry="240" fill="url(#wfMoonMist${sfx})"/>
+      <ellipse class="wf-mist" cx="2760" cy="1420" rx="400" ry="170" fill="url(#wfMoonMist${sfx})" opacity="0.75"/>
+      <ellipse class="wf-mist" cx="2780" cy="1105" rx="420" ry="95" fill="url(#wfMoonMist${sfx})" opacity="0.55"/>
 
       <!-- ===== 돌길 뜰: 나무 이정표 · 등불 ===== -->
       <g class="wf-prop wf-signpost" transform="translate(540 1012)">
@@ -601,244 +830,221 @@ function buildPropsMarkup() {
         <path class="wf-wood-light" d="M16 -74 L70 -74 Q78 -74 78 -66 L78 -58 Q78 -50 70 -50 L16 -50 L0 -62 Z"/>
         <path class="wf-wood-mark" d="M24 -66 H60 M32 -58 H54"/>
       </g>
-      <use href="#wfLantern" transform="translate(668 1322) scale(0.92)"/>
-      <use href="#wfLantern" transform="translate(176 1382) scale(0.84)"/>
+      <use href="#wfLantern${sfx}" transform="translate(668 1322) scale(0.92)"/>
+      <use href="#wfLantern${sfx}" transform="translate(176 1382) scale(0.84)"/>
 
       <!-- ===== 개울가: 징검다리 · 물결 반짝임 · 갈대 ===== -->
       <g class="wf-stream-stones">${streamStonesHtml}</g>
       <g class="wf-prop-sparkles">${glintsHtml}</g>
-      <use href="#wfReeds" transform="translate(1010 1190) scale(0.95)"/>
-      <use href="#wfReeds" transform="translate(1228 1440) scale(1.05)"/>
-      <use href="#wfReeds" transform="translate(1015 1420) scale(0.85)"/>
+      <use href="#wfReeds${sfx}" transform="translate(1010 1190) scale(0.95)"/>
+      <use href="#wfReeds${sfx}" transform="translate(1228 1440) scale(1.05)"/>
+      <use href="#wfReeds${sfx}" transform="translate(1015 1420) scale(0.85)"/>
 
       <!-- ===== 햇살 언덕: 꽃밭 · 나무 벤치 ===== -->
       <g class="wf-flower-field">${flowerUses.join("")}</g>
-      <use href="#wfBench" transform="translate(1775 1300)"/>
+      <use href="#wfBench${sfx}" transform="translate(1775 1300)"/>
 
       <!-- ===== 달빛 숲: 버섯등 ===== -->
-      <use href="#wfMushroomLamp" transform="translate(2465 1220) scale(0.95)"/>
-      <use href="#wfMushroomLamp" transform="translate(2845 1215) scale(0.88)"/>
-      <use href="#wfMushroomLamp" transform="translate(2705 1435) scale(1.05)"/>
-      <use href="#wfMushroomLamp" transform="translate(3008 1310) scale(0.92)"/>
-      <use href="#wfMushroomLamp" transform="translate(3145 1410) scale(0.95)"/>
+      <use href="#wfMushroomLamp${sfx}" transform="translate(2465 1220) scale(0.95)"/>
+      <use href="#wfMushroomLamp${sfx}" transform="translate(2845 1215) scale(0.88)"/>
+      <use href="#wfMushroomLamp${sfx}" transform="translate(2705 1435) scale(1.05)"/>
+      <use href="#wfMushroomLamp${sfx}" transform="translate(3008 1310) scale(0.92)"/>
+      <use href="#wfMushroomLamp${sfx}" transform="translate(3090 1408) scale(0.95)"/>
     </svg>`;
 }
 
-function buildStaticScenery() {
-  if (state.built) return;
-
-  const stars = els.stars;
-  if (stars) {
-    const rnd = seeded(20261221);
-    let html = "";
-    for (let i = 0; i < 46; i += 1) {
-      const x = (rnd() * 100).toFixed(2);
-      const y = (rnd() * 44).toFixed(2);
-      const size = (1.6 + rnd() * 2.8).toFixed(2);
-      const delay = (rnd() * 5).toFixed(2);
-      html += `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px;animation-delay:-${delay}s"></i>`;
+function buildForegroundMarkup() {
+  const rnd = seeded(5541);
+  let clusters = "";
+  const clusterCount = 26;
+  for (let i = 0; i < clusterCount; i += 1) {
+    const baseX = 120 + (i / clusterCount) * 2960 + rnd() * 40;
+    const blades = 5 + Math.floor(rnd() * 4);
+    let paths = "";
+    for (let b = 0; b < blades; b += 1) {
+      const dx = (b - blades / 2) * (16 + rnd() * 8);
+      const h = 96 + rnd() * 120;
+      const sway = 22 + rnd() * 34;
+      const x0 = baseX + dx;
+      paths += `<path d="M${x0.toFixed(0)} 300 C ${(x0 - 8).toFixed(0)} ${(300 - h * 0.45).toFixed(0)}, ${(x0 + sway * 0.3).toFixed(0)} ${(300 - h * 0.8).toFixed(0)}, ${(x0 + sway).toFixed(0)} ${(300 - h).toFixed(0)}" />`;
     }
-    stars.innerHTML = html;
+    clusters += `<g class="wf-blade-cluster" style="animation-delay:-${(rnd() * 4).toFixed(2)}s;animation-duration:${(4.2 + rnd() * 2.6).toFixed(2)}s">${paths}</g>`;
   }
-
-  const clouds = els.clouds;
-  if (clouds) {
-    const defs = [
-      { top: 9, scale: 1.15, dur: 150, delay: -20, op: 0.9 },
-      { top: 17, scale: 0.8, dur: 190, delay: -80, op: 0.78 },
-      { top: 25, scale: 1.35, dur: 230, delay: -130, op: 0.72 },
-      { top: 33, scale: 0.68, dur: 175, delay: -50, op: 0.62 },
-      { top: 6, scale: 0.92, dur: 210, delay: -160, op: 0.8 },
-    ];
-    clouds.innerHTML = defs.map((d) =>
-      `<span class="world-cloud" style="top:${d.top}%;--scale:${d.scale};--dur:${d.dur}s;--delay:${d.delay}s;--op:${d.op}"><i></i><i></i><i></i></span>`
-    ).join("");
-  }
-
-  // 원경 산 — 파스텔 수채화 능선
-  if (els.far) {
-    els.far.innerHTML = `
-    <svg class="world-svg world-far-svg" viewBox="0 0 3200 1700" preserveAspectRatio="none" aria-hidden="true">
-      <path class="wf-far-1" d="M0 760 C 170 660 300 598 470 664 C 620 570 820 520 1010 640 C 1180 540 1370 480 1570 600 C 1740 510 1920 500 2110 618 C 2280 528 2470 496 2660 604 C 2860 512 3040 540 3200 640 L3200 1060 L0 1060 Z"/>
-      <path class="wf-far-2" d="M0 840 C 200 760 380 690 560 748 C 760 660 960 640 1160 742 C 1380 650 1600 632 1820 728 C 2060 640 2300 652 2520 740 C 2740 652 2960 672 3200 752 L3200 1120 L0 1120 Z"/>
-      <path class="wf-far-3" d="M0 918 C 220 860 440 822 700 866 C 980 806 1240 806 1500 862 C 1820 800 2120 810 2420 858 C 2700 804 2960 820 3200 868 L3200 1220 L0 1220 Z"/>
-    </svg>`;
-  }
-
-  // 중경 — 언덕 · 돌길 · 개울 · 햇살 언덕 · 달빛 숲
-  if (els.mid) {
-    const rnd = seeded(8821);
-    let tufts = "";
-    for (let i = 0; i < 70; i += 1) {
-      const x = (rnd() * 3200).toFixed(0);
-      const y = (880 + rnd() * 760).toFixed(0);
-      const s = (0.7 + rnd() * 0.9).toFixed(2);
-      tufts += `<path d="M${x} ${y} q -9 -16 -14 -24 M${x} ${y} q 0 -22 2 -32 M${x} ${y} q 10 -15 16 -22" stroke="var(--wf-tuft)" stroke-width="${(3 * s).toFixed(1)}" stroke-linecap="round" fill="none" opacity="${(0.28 + rnd() * 0.3).toFixed(2)}"/>`;
-    }
-    let flowerDots = "";
-    const flowerColors = ["var(--wf-flower-1)", "var(--wf-flower-2)", "var(--wf-flower-3)"];
-    for (let i = 0; i < 46; i += 1) {
-      const zonePick = rnd();
-      let x;
-      if (zonePick < 0.34) x = 120 + rnd() * 640;        // 돌길 뜰
-      else if (zonePick < 0.66) x = 1680 + rnd() * 600;   // 햇살 언덕
-      else x = 2480 + rnd() * 640;                        // 달빛 숲
-      const y = 930 + rnd() * 480;
-      const r = 3.2 + rnd() * 4.2;
-      flowerDots += `<circle cx="${x.toFixed(0)}" cy="${y.toFixed(0)}" r="${r.toFixed(1)}" fill="${flowerColors[i % 3]}" opacity="0.85"/>`;
-    }
-    let sparkles = "";
-    [[1088, 948], [1150, 1064], [1168, 1152], [1096, 1276], [1158, 1352], [1124, 1476], [1112, 1580], [1058, 888], [1206, 1220]].forEach((p, i) => {
-      sparkles += `<ellipse class="wf-stream-sparkle" cx="${p[0]}" cy="${p[1]}" rx="${(14 + (i % 3) * 6)}" ry="${(4 + (i % 2) * 2)}" style="animation-delay:-${(i * 0.7).toFixed(1)}s"/>`;
-    });
-    let stones = "";
-    const stonePts = [[392, 894], [356, 966], [428, 1040], [346, 1124], [408, 1208], [300, 1298], [356, 1392], [230, 1476], [290, 1568], [150, 1650]];
-    stonePts.forEach((p, i) => {
-      stones += `<ellipse cx="${p[0]}" cy="${p[1]}" rx="${(46 - (i % 3) * 8)}" ry="${(18 - (i % 2) * 4)}" fill="var(--wf-stepping)" opacity="0.82"/>`;
-    });
-    els.mid.innerHTML = `
-    <svg class="world-svg world-mid-svg" viewBox="0 0 3200 1700" preserveAspectRatio="none" aria-hidden="true">
-      <defs>
-        <linearGradient id="wfGroundGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="var(--wf-ground-1)"/>
-          <stop offset="0.55" stop-color="var(--wf-ground-2)"/>
-          <stop offset="1" stop-color="var(--wf-ground-3)"/>
-        </linearGradient>
-        <linearGradient id="wfStreamGrad" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="var(--wf-stream-1)"/>
-          <stop offset="1" stop-color="var(--wf-stream-2)"/>
-        </linearGradient>
-        <linearGradient id="wfPathGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="var(--wf-path-1)"/>
-          <stop offset="1" stop-color="var(--wf-path-2)"/>
-        </linearGradient>
-        <radialGradient id="wfSunPool" cx="50%" cy="50%" r="50%">
-          <stop offset="0" stop-color="var(--wf-sunpool)" stop-opacity="0.85"/>
-          <stop offset="1" stop-color="var(--wf-sunpool)" stop-opacity="0"/>
-        </radialGradient>
-        <radialGradient id="wfMoonPool" cx="50%" cy="50%" r="50%">
-          <stop offset="0" stop-color="var(--wf-moonpool)" stop-opacity="0.8"/>
-          <stop offset="1" stop-color="var(--wf-moonpool)" stop-opacity="0"/>
-        </radialGradient>
-        <linearGradient id="wfFrontShade" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="var(--wf-shade)" stop-opacity="0"/>
-          <stop offset="1" stop-color="var(--wf-shade)" stop-opacity="0.34"/>
-        </linearGradient>
-      </defs>
-
-      <!-- 중경 앞쪽 언덕 능선 -->
-      <path class="wf-hill-soft" d="M0 892 C 360 836 700 890 1070 862 C 1460 832 1820 884 2240 854 C 2620 826 2960 878 3200 850 L3200 1700 L0 1700 Z"/>
-      <path fill="url(#wfGroundGrad)" d="M0 950 C 380 902 720 950 1080 930 C 1460 908 1820 946 2240 922 C 2620 900 2960 942 3200 916 L3200 1700 L0 1700 Z"/>
-
-      <!-- 뒤쪽 덤불 실루엣 -->
-      <g class="wf-bushes" opacity="0.72">
-        <ellipse cx="160" cy="900" rx="170" ry="52"/><ellipse cx="430" cy="884" rx="130" ry="44"/>
-        <ellipse cx="760" cy="912" rx="190" ry="50"/><ellipse cx="1440" cy="900" rx="210" ry="54"/>
-        <ellipse cx="1930" cy="884" rx="170" ry="48"/><ellipse cx="2300" cy="906" rx="150" ry="44"/>
-        <ellipse cx="2680" cy="890" rx="190" ry="52"/><ellipse cx="3010" cy="904" rx="170" ry="50"/>
-      </g>
-
-      <!-- 햇살 언덕 빛무리 -->
-      <ellipse cx="2000" cy="1060" rx="520" ry="190" fill="url(#wfSunPool)"/>
-      <!-- 달빛 숲 빛무리 -->
-      <ellipse cx="2840" cy="1030" rx="520" ry="200" fill="url(#wfMoonPool)"/>
-
-      <!-- 달빛 숲 뒤편 나무 그늘 (둥근 수채화 실루엣) -->
-      <g class="wf-moon-grove">
-        <ellipse cx="2660" cy="846" rx="88" ry="70"/><rect x="2650" y="846" width="18" height="70" rx="8"/>
-        <ellipse cx="2850" cy="812" rx="110" ry="84"/><rect x="2838" y="820" width="22" height="86" rx="9"/>
-        <ellipse cx="3050" cy="838" rx="96" ry="76"/><rect x="3038" y="838" width="20" height="78" rx="8"/>
-        <ellipse cx="3170" cy="870" rx="70" ry="58"/><rect x="3160" y="862" width="16" height="66" rx="7"/>
-      </g>
-
-      <!-- 개울가: 물길 + 반짝임 -->
-      <path d="M1008 836 C 1120 940 1250 1022 1150 1162 C 1062 1290 1220 1420 1120 1700" fill="none" stroke="var(--wf-bank)" stroke-width="164" stroke-linecap="round" opacity="0.5"/>
-      <path d="M1008 836 C 1120 940 1250 1022 1150 1162 C 1062 1290 1220 1420 1120 1700" fill="none" stroke="url(#wfStreamGrad)" stroke-width="112" stroke-linecap="round"/>
-      <path class="wf-stream-shine" d="M1008 836 C 1120 940 1250 1022 1150 1162 C 1062 1290 1220 1420 1120 1700" fill="none" stroke="rgba(255,255,255,0.62)" stroke-width="10" stroke-linecap="round" stroke-dasharray="36 120"/>
-      <g class="wf-sparkles">${sparkles}</g>
-
-      <!-- 돌길 뜰: 구불구불한 흙길과 디딤돌 -->
-      <path d="M420 856 C 248 966 566 1086 358 1236 C 198 1358 362 1506 118 1700" fill="none" stroke="var(--wf-bank)" stroke-width="168" stroke-linecap="round" opacity="0.42"/>
-      <path d="M420 856 C 248 966 566 1086 358 1236 C 198 1358 362 1506 118 1700" fill="none" stroke="url(#wfPathGrad)" stroke-width="128" stroke-linecap="round"/>
-      <g class="wf-stepping-stones">${stones}</g>
-
-      <!-- 햇살 언덕 둥근 능선 -->
-      <path class="wf-hill-crown" d="M1610 1030 C 1760 906 2190 900 2360 1008 C 2230 1090 1730 1098 1610 1030 Z"/>
-
-      <!-- 풀 숨결과 들꽃 -->
-      <g class="wf-tufts">${tufts}</g>
-      <g class="wf-flowers">${flowerDots}</g>
-
-      <!-- 앞쪽 그늘 -->
-      <rect x="0" y="1420" width="3200" height="280" fill="url(#wfFrontShade)"/>
-    </svg>`;
-  }
-
-  // 구역별 숲 디테일 소품 (이정표·등불·징검다리·꽃밭·벤치·버섯등·안개)
-  if (els.props) {
-    els.props.innerHTML = buildPropsMarkup();
-  }
-
-  // 전경 풀잎 (살랑 흔들림)
-  if (els.foreground) {
-    const rnd = seeded(5541);
-    let clusters = "";
-    const clusterCount = 26;
-    for (let i = 0; i < clusterCount; i += 1) {
-      const baseX = (i / clusterCount) * 3300 - 40 + rnd() * 70;
-      const blades = 5 + Math.floor(rnd() * 4);
-      let paths = "";
-      for (let b = 0; b < blades; b += 1) {
-        const dx = (b - blades / 2) * (16 + rnd() * 8);
-        const h = 96 + rnd() * 120;
-        const sway = 22 + rnd() * 34;
-        const x0 = baseX + dx;
-        paths += `<path d="M${x0.toFixed(0)} 300 C ${(x0 - 8).toFixed(0)} ${(300 - h * 0.45).toFixed(0)}, ${(x0 + sway * 0.3).toFixed(0)} ${(300 - h * 0.8).toFixed(0)}, ${(x0 + sway).toFixed(0)} ${(300 - h).toFixed(0)}" />`;
-      }
-      clusters += `<g class="wf-blade-cluster" style="animation-delay:-${(rnd() * 4).toFixed(2)}s;animation-duration:${(4.2 + rnd() * 2.6).toFixed(2)}s">${paths}</g>`;
-    }
-    els.foreground.innerHTML = `
+  return `
     <svg class="world-svg world-foreground-svg" viewBox="0 0 3200 300" preserveAspectRatio="none" aria-hidden="true">
       <g class="wf-blades">${clusters}</g>
-      <path class="wf-foreground-band" d="M0 300 L0 246 C 180 220 320 262 520 236 C 760 206 960 258 1220 232 C 1480 206 1700 258 1960 230 C 2240 202 2460 252 2720 228 C 2920 210 3080 238 3200 224 L3200 300 Z"/>
+      <path class="wf-foreground-band" d="M0 300 L0 236 C 180 214 320 262 520 240 C 760 214 960 258 1220 234 C 1480 212 1700 258 1960 230 C 2240 206 2460 252 2720 228 C 2860 218 3020 258 3200 236 L3200 300 Z"/>
     </svg>`;
-  }
+}
 
-  // 생태계 친구들: 새 · 나비 · 반딧불 · 동물
-  if (els.critters) {
-    const birds = [
-      { top: 13, size: 74, dur: 42, delay: -6, flip: false, op: 0.85 },
-      { top: 22, size: 56, dur: 56, delay: -30, flip: false, op: 0.68 },
-      { top: 31, size: 62, dur: 49, delay: -18, flip: true, op: 0.75 },
-    ];
-    const birdsHtml = birds.map((b) =>
-      `<span class="world-bird ${b.flip ? "is-flip" : ""}" style="top:${b.top}%;--size:${b.size}px;--dur:${b.dur}s;--delay:${b.delay}s;--op:${b.op}"><img src="assets/visitors/forest-bird-idle.svg" alt="" draggable="false" loading="lazy"></span>`
-    ).join("");
+function crittersMarkup() {
+  const birds = [
+    { top: 13, size: 74, dur: 42, delay: -6, flip: false, op: 0.85 },
+    { top: 22, size: 56, dur: 56, delay: -30, flip: false, op: 0.68 },
+    { top: 31, size: 62, dur: 49, delay: -18, flip: true, op: 0.75 },
+  ];
+  const birdsHtml = birds.map((b) =>
+    `<span class="world-bird ${b.flip ? "is-flip" : ""}" style="top:${b.top}%;--size:${b.size}px;--dur:${b.dur}s;--delay:${b.delay}s;--op:${b.op}"><img src="assets/visitors/forest-bird-idle.svg" alt="" draggable="false" loading="lazy"></span>`
+  ).join("");
 
-    const butterfliesHtml = BUTTERFLY_SPOTS.map((b, i) =>
-      `<span class="world-butterfly" style="left:${b.x}%;top:${b.y}%;--hue:${b.hue};--dur:${b.dur}s;--delay:-${(i * 0.9).toFixed(1)}s"><i class="wing wing-left"></i><i class="wing wing-right"></i></span>`
-    ).join("");
+  const butterfliesHtml = BUTTERFLY_SPOTS.map((b, i) =>
+    `<span class="world-butterfly" style="left:${b.x}%;top:${b.y}%;--hue:${b.hue};--dur:${b.dur}s;--delay:-${(i * 0.9).toFixed(1)}s"><i class="wing wing-left"></i><i class="wing wing-right"></i></span>`
+  ).join("");
 
-    const firefliesHtml = FIREFLY_SPOTS.map((f, i) =>
-      `<span class="world-firefly" style="left:${f.x}%;top:${f.y}%;--dur:${(3.4 + (i % 5) * 0.6).toFixed(1)}s;--delay:-${(f.d * 0.7).toFixed(1)}s"><i></i></span>`
-    ).join("");
+  const firefliesHtml = FIREFLY_SPOTS.map((f, i) =>
+    `<span class="world-firefly" style="left:${f.x}%;top:${f.y}%;--dur:${(3.4 + (i % 5) * 0.6).toFixed(1)}s;--delay:-${(f.d * 0.7).toFixed(1)}s"><i></i></span>`
+  ).join("");
 
-    els.critters.innerHTML = `
+  return `
       <div class="world-birds">${birdsHtml}</div>
       <div class="world-butterflies">${butterfliesHtml}</div>
       <div class="world-fireflies">${firefliesHtml}</div>`;
+}
 
-    if (els.animals) {
-      // 산책 경로는 left 대신 transform으로 움직여 레이아웃 리플로우를 없앱니다.
-      els.animals.innerHTML = ANIMALS.map((a) => {
-        const fromPx = ((parseFloat(a.from) / 100) * WORLD_W).toFixed(1);
-        const toPx = ((parseFloat(a.to) / 100) * WORLD_W).toFixed(1);
-        return `<span class="world-animal-route world-animal-${a.key}" style="--from-px:${fromPx}px;--to-px:${toPx}px;top:${a.y}%;--size:${a.size}px;--dur:${a.dur}s;--delay:${a.delay}s" aria-label="${escapeHtml(a.label)}"><span class="world-animal-body"><img src="${a.asset}" alt="" draggable="false" loading="lazy"></span></span>`;
-      }).join("");
-    }
+function animalsMarkup() {
+  // 산책 경로는 left 대신 transform으로 움직여 레이아웃 리플로우를 없앱니다.
+  return ANIMALS.map((a) => {
+    const fromPx = ((parseFloat(a.from) / 100) * SECTOR_W).toFixed(1);
+    const toPx = ((parseFloat(a.to) / 100) * SECTOR_W).toFixed(1);
+    return `<span class="world-animal-route world-animal-${a.key}" style="--from-px:${fromPx}px;--to-px:${toPx}px;top:${a.y}%;--size:${a.size}px;--dur:${a.dur}s;--delay:${a.delay}s" aria-label="${escapeHtml(a.label)}"><span class="world-animal-body"><img src="${a.asset}" alt="" draggable="false" loading="lazy"></span></span>`;
+  }).join("");
+}
+
+/* ---------------- 섹터 타일 풀(가상화) ---------------- */
+
+function tileInnerHtml(tileIndex) {
+  const sfx = `-t${tileIndex}`;
+  return `
+    <div class="world-far world-sector-far" aria-hidden="true">${buildFarMarkup()}</div>
+    <div class="world-mid world-sector-mid" aria-hidden="true">${buildMidMarkup(sfx)}</div>
+    <div class="world-props world-sector-props" aria-hidden="true">${buildPropsMarkup(sfx)}</div>
+    <div class="world-sector-animals" aria-hidden="true">${animalsMarkup()}</div>
+    <div class="world-entities world-sector-entities"></div>
+    <div class="world-sector-critters" aria-hidden="true">${crittersMarkup()}</div>
+    <div class="world-foreground world-sector-foreground" aria-hidden="true">${buildForegroundMarkup()}</div>`;
+}
+
+function ensureTilePool() {
+  if (!els.sectors) return;
+  const { vw, vh } = viewportSize();
+  const { vh: measuredH } = { vh };
+  const minZoom = Math.max(0.42, Math.min(1, Math.max(vw / (MIN_SECTORS * SECTOR_W), measuredH / WORLD_H)));
+  const visibleSpan = Math.ceil((vw / Math.max(0.42, minZoom)) / SECTOR_W) + 1;
+  const needed = clamp(visibleSpan + 3, 4, 7);
+  while (state.tiles.length < needed) {
+    const index = state.tiles.length;
+    const tile = document.createElement("div");
+    tile.className = "world-sector is-parked";
+    tile.dataset.tile = String(index);
+    tile.dataset.sector = "";
+    tile.innerHTML = tileInnerHtml(index);
+    tile.entitiesEl = tile.querySelector(".world-sector-entities");
+    els.sectors.appendChild(tile);
+    state.tiles.push(tile);
+  }
+}
+
+function visibleSectorRange() {
+  const zoom = state.zoom || 0.7;
+  const vw = state.vw || window.innerWidth || 390;
+  const left = (-state.panX) / zoom;
+  const right = (vw - state.panX) / zoom;
+  const min = Math.max(0, Math.floor(left / SECTOR_W));
+  const max = Math.min(state.worldSectors - 1, Math.max(0, Math.floor((right - 0.5) / SECTOR_W)));
+  return { min, max };
+}
+
+function currentSector() {
+  const { vw } = viewportSize();
+  const worldX = (vw / 2 - state.panX) / state.zoom;
+  return clamp(Math.floor(worldX / SECTOR_W), 0, state.worldSectors - 1);
+}
+
+function currentLocalXPct() {
+  const { vw } = viewportSize();
+  const worldX = clamp((vw / 2 - state.panX) / state.zoom, 0, Math.max(1, worldWidth() - 1));
+  const local = worldX % SECTOR_W;
+  return (local / SECTOR_W) * 100;
+}
+
+function assignTile(tile, sector) {
+  tile.dataset.sector = String(sector);
+  tile.style.transform = `translate3d(${sector * SECTOR_W}px, 0, 0)`;
+  if (tile.entitiesEl) renderSectorEntities(sector, tile.entitiesEl);
+}
+
+function parkTile(tile) {
+  tile.dataset.sector = "";
+  tile.classList.add("is-parked");
+  tile.classList.remove("is-live", "is-primary");
+  if (tile.entitiesEl) tile.entitiesEl.replaceChildren();
+}
+
+function syncSectorTiles() {
+  if (!els.sectors || !state.tiles.length || !state.loaded) return;
+  const vis = visibleSectorRange();
+  const mountMin = Math.max(0, vis.min - 1);
+  const mountMax = Math.min(state.worldSectors - 1, vis.max + 1);
+  const { vw } = viewportSize();
+  const centerX = (vw / 2 - state.panX) / state.zoom;
+  const primary = clamp(Math.floor(centerX / SECTOR_W), 0, state.worldSectors - 1);
+
+  if (
+    state.mountedRange.min === mountMin && state.mountedRange.max === mountMax
+    && state.visibleRange.min === vis.min && state.visibleRange.max === vis.max
+    && state.primarySector === primary
+  ) return;
+
+  const needed = new Set();
+  for (let k = mountMin; k <= mountMax; k += 1) needed.add(k);
+
+  const keep = new Map();
+  const free = [];
+  state.tiles.forEach((tile) => {
+    const k = Number(tile.dataset.sector);
+    if (tile.dataset.sector !== "" && Number.isInteger(k) && needed.has(k) && !keep.has(k)) keep.set(k, tile);
+    else free.push(tile);
+  });
+
+  for (let k = mountMin; k <= mountMax; k += 1) {
+    if (keep.has(k)) continue;
+    const tile = free.shift();
+    if (tile) keep.set(k, tile);
   }
 
-  state.built = true;
+  const keptTiles = new Map();
+  keep.forEach((tile, k) => {
+    keptTiles.set(tile, k);
+    if (tile.dataset.sector !== String(k)) {
+      assignTile(tile, k);
+    } else if (tile.entitiesEl && !tile.entitiesEl.childElementCount && sectorTrees(k).length) {
+      // 데이터가 늦게 도착했을 때 이미 배정된 타일의 나무를 채웁니다.
+      renderSectorEntities(k, tile.entitiesEl);
+    }
+  });
+
+  state.tiles.forEach((tile) => {
+    if (keptTiles.has(tile)) {
+      const k = keptTiles.get(tile);
+      const live = k >= vis.min && k <= vis.max;
+      tile.classList.remove("is-parked");
+      tile.classList.toggle("is-live", live);
+      tile.classList.toggle("is-primary", k === primary);
+    } else {
+      parkTile(tile);
+    }
+  });
+
+  state.mountedRange = { min: mountMin, max: mountMax };
+  state.visibleRange = { min: vis.min, max: vis.max };
+  state.primarySector = primary;
+
+  ensureSectorsLoaded(mountMin, mountMax);
+  updateActiveSectorChip(primary, false);
+}
+
+function sectorTrees(sector) {
+  return state.treesBySector.get(sector) || [];
 }
 
 /* ---------------- 나무 · 빈 자리 렌더링 ---------------- */
@@ -888,6 +1094,7 @@ function buildTreeElement(tree) {
   el.className = `world-tree ${trait.cls}${isMe ? " is-me" : ""}${state.selectedUserId === tree.user_id ? " is-selected" : ""}`;
   el.dataset.userId = tree.user_id;
   el.dataset.slotId = tree.slot_id;
+  el.dataset.sector = String(tree.sector_idx);
   el.dataset.trait = trait.key;
   el.style.left = `${tree.x_pct}%`;
   el.style.top = `${tree.y_pct}%`;
@@ -895,7 +1102,7 @@ function buildTreeElement(tree) {
   el.style.setProperty("--art", `${art}px`);
   el.style.setProperty("--sway-dur", `${swayDur}s`);
   el.style.setProperty("--sway-delay", `${swayDelay}s`);
-  el.setAttribute("aria-label", `${tree.garden_name} — ${trait.label}, 마음 ${tree.record_days}일째${isMe ? ", 내 나무" : ""}. 눌러서 관찰하기`);
+  el.setAttribute("aria-label", `${tree.sector_idx + 1}번 숲 · ${tree.garden_name} — ${trait.label}, 마음 ${tree.record_days}일째${isMe ? ", 내 나무" : ""}. 눌러서 관찰하기`);
   el.innerHTML = `
     <span class="world-tree-anchor">
     <span class="world-tree-aura" aria-hidden="true"></span>
@@ -912,17 +1119,18 @@ function buildTreeElement(tree) {
   return el;
 }
 
-function buildSlotElement(slot) {
+function buildSlotElement(slot, sector) {
   const el = document.createElement("button");
   el.type = "button";
   el.className = "world-slot";
-  el.dataset.slotId = slot.id;
+  el.dataset.slotId = slotIdFor(sector, slot.key);
   el.dataset.zone = slot.zone;
+  el.dataset.sector = String(sector);
   el.style.left = `${slot.x}%`;
   el.style.top = `${slot.y}%`;
   el.style.zIndex = String(Math.round(slot.y * 10));
   const zone = ZONES.find((z) => z.key === slot.zone);
-  el.setAttribute("aria-label", `${zone?.label || "숲"}의 빈 자리 — 눌러서 내 나무 심기`);
+  el.setAttribute("aria-label", `${sector + 1}번 숲 ${zone?.label || "숲"}의 빈 자리 — 눌러서 내 나무 심기`);
   el.innerHTML = `
     <span class="world-slot-anchor">
     <span class="world-slot-ring" aria-hidden="true"></span>
@@ -932,26 +1140,47 @@ function buildSlotElement(slot) {
   return el;
 }
 
-function renderEntities() {
-  if (!els.entities) return;
-  const occupied = new Map();
-  state.trees.forEach((tree) => {
-    const slot = SLOT_BY_ID.get(tree.slot_id);
-    if (slot) occupied.set(slot.id, tree.user_id);
-  });
+function renderSectorEntities(sector, container) {
+  if (!container) return;
+  const trees = sectorTrees(sector);
+  const occupied = new Set(trees.map((tree) => tree.local_key));
   const items = [];
-  state.trees.forEach((tree) => items.push({ y: Number(tree.y_pct), kind: "tree", tree }));
-  SLOTS.forEach((slot) => {
-    if (!occupied.has(slot.id)) items.push({ y: slot.y, kind: "slot", slot });
+  trees.forEach((tree) => items.push({ y: Number(tree.y_pct), kind: "tree", tree }));
+  LOCAL_SLOTS.forEach((slot) => {
+    if (!occupied.has(slot.key)) items.push({ y: slot.y, kind: "slot", slot });
   });
   items.sort((a, b) => a.y - b.y);
   const frag = document.createDocumentFragment();
   items.forEach((item) => {
-    frag.appendChild(item.kind === "tree" ? buildTreeElement(item.tree) : buildSlotElement(item.slot));
+    frag.appendChild(item.kind === "tree" ? buildTreeElement(item.tree) : buildSlotElement(item.slot, sector));
   });
-  els.entities.replaceChildren(frag);
+  container.replaceChildren(frag);
+}
+
+function renderMountedEntities() {
+  state.tiles.forEach((tile) => {
+    const k = Number(tile.dataset.sector);
+    if (tile.dataset.sector !== "" && Number.isInteger(k) && tile.entitiesEl) {
+      renderSectorEntities(k, tile.entitiesEl);
+    }
+  });
+}
+
+/* 특정 섹터 범위(a..b)에 배정된 타일만 다시 그립니다. (불필요한 전체 재렌더 방지) */
+function renderTileSectors(a, b) {
+  state.tiles.forEach((tile) => {
+    const k = Number(tile.dataset.sector);
+    if (tile.dataset.sector !== "" && Number.isInteger(k) && k >= a && k <= b && tile.entitiesEl) {
+      renderSectorEntities(k, tile.entitiesEl);
+    }
+  });
+}
+
+function onTreesUpdated() {
+  renderMountedEntities();
   syncPlacementClasses();
   updateSubtitle();
+  refreshCardCounts();
 }
 
 function syncPlacementClasses() {
@@ -971,12 +1200,12 @@ function updateMyTreeButton() {
   if (!els.myTreeButton) return;
   const mine = myTreeRow();
   const label = els.myTreeButton.querySelector("b");
-  if (label) label.textContent = mine ? "내 나무" : "내 자리";
+  if (label) label.textContent = mine ? "내 나무로" : "내 자리";
   els.myTreeButton.classList.toggle("is-placing", state.placementMode);
 }
 
 function updateSubtitle() {
-  const count = state.trees.length;
+  const count = state.summary.totalTrees || state.trees.length;
   let text;
   if (!state.me.loggedIn) {
     text = `맛보기로 구경 중이에요 · 지금 ${count}그루의 나무가 자라고 있어요`;
@@ -986,6 +1215,82 @@ function updateSubtitle() {
     text = `빈 자리를 눌러 첫 나무가 되어 보세요 · 지금 ${count}그루`;
   }
   if (els.sub) els.sub.textContent = text;
+}
+
+function updateTotalBadge() {
+  if (!els.totalBadge) return;
+  const count = state.summary.totalTrees || state.trees.length;
+  els.totalBadge.textContent = `🌳 ${count}그루의 숲`;
+}
+
+function applySummary(summary) {
+  const totalTrees = Math.max(0, Math.round(Number(summary?.total_trees ?? summary?.totalTrees) || 0));
+  const totalSectors = Math.max(0, Math.round(Number(summary?.total_sectors ?? summary?.totalSectors) || 0));
+  state.summary = { totalTrees, totalSectors };
+  const target = Math.min(MAX_SECTORS, Math.max(MIN_SECTORS, totalSectors + 1, state.worldSectors));
+  if (target !== state.worldSectors) {
+    state.worldSectors = target;
+    applyWorldWidth();
+    renderSectorChips();
+  }
+  updateTotalBadge();
+  updateSubtitle();
+}
+
+function applyWorldWidth() {
+  if (els.stage) els.stage.style.width = `${worldWidth()}px`;
+}
+
+/* ---------------- 섹터(마을) 선택 UI ---------------- */
+
+function renderSectorChips() {
+  if (!els.sectorStrip) return;
+  while (state.renderedChips < state.worldSectors) {
+    const k = state.renderedChips;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "world-sector-chip";
+    btn.dataset.sector = String(k);
+    btn.textContent = `${k + 1}번 숲`;
+    btn.setAttribute("aria-label", `${k + 1}번 숲으로 이동`);
+    btn.setAttribute("aria-pressed", "false");
+    els.sectorStrip.appendChild(btn);
+    state.renderedChips += 1;
+  }
+  updateActiveSectorChip(state.activeSector);
+}
+
+function updateActiveSectorChip(sector, allowScroll = true) {
+  const target = clamp(sector, 0, state.worldSectors - 1);
+  state.activeSector = target;
+  if (!els.sectorStrip) return;
+  els.sectorStrip.querySelectorAll(".world-sector-chip").forEach((chip) => {
+    const active = Number(chip.dataset.sector) === target;
+    chip.classList.toggle("is-active", active);
+    chip.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  if (!allowScroll) return;
+  if (state.chipScrolledSector !== target) {
+    state.chipScrolledSector = target;
+    const chip = els.sectorStrip.querySelector(`.world-sector-chip[data-sector="${target}"]`);
+    if (chip) {
+      const left = chip.offsetLeft;
+      const right = left + chip.offsetWidth;
+      const sl = els.sectorStrip.scrollLeft;
+      const sw = els.sectorStrip.clientWidth;
+      if (left < sl + 4) els.sectorStrip.scrollLeft = Math.max(0, left - 10);
+      else if (right > sl + sw - 4) els.sectorStrip.scrollLeft = right - sw + 10;
+    }
+  }
+}
+
+function ensureWorldSectorsFor(sector) {
+  const target = Math.min(MAX_SECTORS, Math.max(MIN_SECTORS, sector + 2));
+  if (target > state.worldSectors) {
+    state.worldSectors = target;
+    applyWorldWidth();
+    renderSectorChips();
+  }
 }
 
 /* ---------------- 카메라(팬 · 줌) — rAF · 관성 · 핀치 ---------------- */
@@ -1007,14 +1312,14 @@ function viewportSize() {
 function refreshZoomBounds() {
   measureViewport();
   const { vw, vh } = viewportSize();
-  state.minZoom = Math.max(vw / WORLD_W, vh / WORLD_H, 0.42);
+  state.minZoom = Math.max(vw / worldWidth(), vh / WORLD_H, 0.42);
   state.maxZoom = 1.28;
   state.zoom = clamp(state.zoom, state.minZoom, state.maxZoom);
 }
 
 function clampPan() {
   const { vw, vh } = viewportSize();
-  const sw = WORLD_W * state.zoom;
+  const sw = worldWidth() * state.zoom;
   const sh = WORLD_H * state.zoom;
   state.panX = sw <= vw ? (vw - sw) / 2 : clamp(state.panX, vw - sw, 0);
   state.panY = sh <= vh ? (vh - sh) / 2 : clamp(state.panY, vh - sh, 0);
@@ -1023,6 +1328,19 @@ function clampPan() {
 function writeCamera() {
   if (!els.stage) return;
   els.stage.style.transform = `translate3d(${state.panX.toFixed(2)}px, ${state.panY.toFixed(2)}px, 0) scale(${state.zoom.toFixed(4)})`;
+}
+
+/* 오른쪽 끝(개척지)에 닿으면 섹터를 하나 더 열어 무한 확장합니다. */
+function ensureWorldSpan() {
+  if (!state.open || !state.vw || !state.zoom) return;
+  if (state.worldSectors >= MAX_SECTORS) return;
+  const rightWorld = (state.vw - state.panX) / state.zoom;
+  const visibleMax = Math.floor((rightWorld - 1) / SECTOR_W);
+  if (visibleMax >= state.worldSectors - 1) {
+    state.worldSectors += 1;
+    applyWorldWidth();
+    renderSectorChips();
+  }
 }
 
 function ensureCameraLoop() {
@@ -1054,6 +1372,7 @@ function cameraFrame(now) {
       state.panY = tween.toY;
       state.zoom = tween.toZ;
       cameraTween = null;
+      syncActiveZoneFromView();
     }
   } else if (cameraMomentum) {
     const momentum = cameraMomentum;
@@ -1063,7 +1382,7 @@ function cameraFrame(now) {
     momentum.vx *= decay;
     momentum.vy *= decay;
     const { vw, vh } = viewportSize();
-    const sw = WORLD_W * state.zoom;
+    const sw = worldWidth() * state.zoom;
     const sh = WORLD_H * state.zoom;
     const nextX = state.panX + momentum.vx * dt;
     const nextY = state.panY + momentum.vy * dt;
@@ -1082,6 +1401,25 @@ function cameraFrame(now) {
   }
 
   writeCamera();
+  ensureWorldSpan();
+  // 가상화 범위를 프레임마다 객체 할당 없이 숫자로만 비교하고, 바뀔 때만 타일을 동기화합니다.
+  const zoom = state.zoom;
+  if (state.loaded && zoom > 0 && state.vw > 0) {
+    const left = (-state.panX) / zoom;
+    const right = (state.vw - state.panX) / zoom;
+    const visMin = Math.max(0, Math.floor(left / SECTOR_W));
+    const visMax = Math.min(state.worldSectors - 1, Math.max(0, Math.floor((right - 0.5) / SECTOR_W)));
+    const mountMin = Math.max(0, visMin - 1);
+    const mountMax = Math.min(state.worldSectors - 1, visMax + 1);
+    const primary = clamp(Math.floor(((state.vw / 2 - state.panX) / zoom) / SECTOR_W), 0, state.worldSectors - 1);
+    if (
+      mountMin !== state.mountedRange.min || mountMax !== state.mountedRange.max
+      || visMin !== state.visibleRange.min || visMax !== state.visibleRange.max
+      || primary !== state.primarySector
+    ) {
+      syncSectorTiles();
+    }
+  }
   if (keepGoing) ensureCameraLoop();
 }
 
@@ -1098,7 +1436,7 @@ function applyCamera(animate = false) {
 function moveCameraTo(panX, panY, zoom, { animate = true, duration = 460 } = {}) {
   const { vw, vh } = viewportSize();
   const toZ = clamp(zoom == null ? state.zoom : zoom, state.minZoom, state.maxZoom);
-  const sw = WORLD_W * toZ;
+  const sw = worldWidth() * toZ;
   const sh = WORLD_H * toZ;
   const toX = sw <= vw ? (vw - sw) / 2 : clamp(panX, vw - sw, 0);
   const toY = sh <= vh ? (vh - sh) / 2 : clamp(panY, vh - sh, 0);
@@ -1133,14 +1471,32 @@ function zoomAroundLocal(px, py, nextZoom, duration = 0) {
   updateActiveZone();
 }
 
-function focusOnPercent(xPct, yPct, { zoom = 0, animate = true, anchorY = 0.52, zoneKey = "" } = {}) {
+/* 월드 픽셀 좌표를 화면 중앙(또는 anchorY)으로 가져옵니다. 먼 섹터(2칸 이상)로는
+   중간 섹터를 훑지 않도록 즉시 이동해 가상화 로딩을 목적지 주변만으로 좁힙니다. */
+function focusOnWorldPx(px, py, { zoom = 0, animate = true, anchorY = 0.52, zoneKey = "", sector = null, duration = 480 } = {}) {
   const { vw, vh } = viewportSize();
   const nextZoom = zoom ? clamp(zoom, state.minZoom, state.maxZoom) : state.zoom;
-  const toX = vw * 0.5 - (xPct / 100) * WORLD_W * nextZoom;
-  const toY = vh * anchorY - (yPct / 100) * WORLD_H * nextZoom;
-  moveCameraTo(toX, toY, nextZoom, { animate, duration: 480 });
-  state.activeZone = zoneKey || nearestZoneKey(xPct);
-  updateActiveZone();
+  const toX = vw * 0.5 - px * nextZoom;
+  const toY = vh * anchorY - py * nextZoom;
+  const targetSector = sector == null ? clamp(Math.floor(px / SECTOR_W), 0, state.worldSectors - 1) : sector;
+  const distantJump = Math.abs(targetSector - currentSector()) > 1;
+  moveCameraTo(toX, toY, nextZoom, { animate: animate && !distantJump, duration });
+  const localXPct = ((clamp(px, 0, worldWidth() - 1) % SECTOR_W) / SECTOR_W) * 100;
+  state.activeZone = zoneKey || nearestZoneKey(localXPct);
+  state.chipScrolledSector = -1;
+  updateActiveZone(state.activeZone, targetSector);
+}
+
+function focusOnTree(tree, { zoom = 0, animate = true, anchorY = 0.52 } = {}) {
+  if (!tree) return;
+  ensureWorldSectorsFor(tree.sector_idx);
+  focusOnWorldPx(absTreeX(tree), absTreeY(tree), {
+    zoom,
+    animate,
+    anchorY,
+    zoneKey: nearestZoneKey(tree.x_pct),
+    sector: tree.sector_idx,
+  });
 }
 
 function centerZoom(step, { animate = true } = {}) {
@@ -1156,12 +1512,6 @@ function centerZoom(step, { animate = true } = {}) {
   updateActiveZone();
 }
 
-function currentCenterXPct() {
-  const { vw } = viewportSize();
-  const worldX = (vw / 2 - state.panX) / state.zoom;
-  return (worldX / WORLD_W) * 100;
-}
-
 function nearestZoneKey(xPct) {
   let best = ZONES[0];
   let bestDist = Infinity;
@@ -1172,29 +1522,55 @@ function nearestZoneKey(xPct) {
   return best.key;
 }
 
-function activeZoneKey() {
-  return state.activeZone || nearestZoneKey(currentCenterXPct());
-}
-
-function updateActiveZone() {
-  const key = activeZoneKey();
+function updateActiveZone(zoneOverride = "", sectorOverride = null) {
+  const key = zoneOverride || nearestZoneKey(currentLocalXPct());
   els.zoneButtons?.forEach((btn) => {
     const active = btn.dataset.worldZone === key;
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
+  const sector = sectorOverride == null ? currentSector() : sectorOverride;
+  updateActiveSectorChip(sector);
 }
 
-/* 사용자가 직접 끌고 난 뒤에만 보이는 중심 기준으로 구역 표시를 다시 고릅니다. */
+/* 사용자가 직접 끌고 난 뒤 보이는 중심 기준으로 구역·섹터 표시를 다시 고릅니다. */
 function syncActiveZoneFromView() {
-  state.activeZone = nearestZoneKey(currentCenterXPct());
-  updateActiveZone();
+  state.activeZone = nearestZoneKey(currentLocalXPct());
+  updateActiveZone(state.activeZone, currentSector());
 }
 
 function focusZone(zoneKey, animate = true) {
   const zone = ZONES.find((z) => z.key === zoneKey);
   if (!zone) return;
-  focusOnPercent(zone.x, zone.y, { animate, anchorY: 0.5, zoneKey });
+  const sector = currentSector();
+  const px = (sector + zone.x / 100) * SECTOR_W;
+  const py = (zone.y / 100) * WORLD_H;
+  focusOnWorldPx(px, py, { animate, anchorY: 0.5, zoneKey: zone.key, sector });
+}
+
+function focusSector(sectorIndex, animate = true) {
+  const sector = clamp(Math.round(sectorIndex), 0, MAX_SECTORS - 1);
+  ensureWorldSectorsFor(sector);
+  const px = (sector + 0.5) * SECTOR_W;
+  const py = 0.74 * WORLD_H;
+  focusOnWorldPx(px, py, { animate, anchorY: 0.55, zoneKey: nearestZoneKey(50), sector });
+}
+
+function stepSector(delta) {
+  const cur = currentSector();
+  let target = cur + delta;
+  if (target < 0) target = 0;
+  if (target >= state.worldSectors) {
+    if (delta > 0 && state.worldSectors < MAX_SECTORS) {
+      ensureWorldSectorsFor(state.worldSectors);
+      target = Math.min(target, state.worldSectors - 1);
+    } else {
+      target = state.worldSectors - 1;
+    }
+  }
+  if (target === cur && delta !== 0) return;
+  closeVisitCard();
+  focusSector(target, true);
 }
 
 /* ---------------- 시간대 · 테마 ---------------- */
@@ -1202,6 +1578,7 @@ function focusZone(zoneKey, animate = true) {
 function applyTimeSlot(slot) {
   const key = TIME_META[slot] ? slot : "day";
   state.time = key;
+  if (els.shell) els.shell.dataset.time = key;
   if (els.stage) els.stage.dataset.time = key;
   if (els.overlay) els.overlay.dataset.time = key;
   if (els.timeBadge) els.timeBadge.textContent = `${TIME_META[key].icon} ${TIME_META[key].label}`;
@@ -1210,39 +1587,142 @@ function applyTimeSlot(slot) {
 /* ---------------- 데이터 ---------------- */
 
 function normalizeTree(row) {
+  if (!row || !row.user_id) return null;
+  const parsed = parseSlotId(row.slot_id);
+  if (!parsed) return null;
+  const rawX = Number(row.x_pct);
+  const rawY = Number(row.y_pct);
   return {
-    user_id: String(row.user_id || ""),
+    user_id: String(row.user_id),
     garden_name: String(row.garden_name || "이름 없는 숲").slice(0, 40),
     tree_stage: clamp(Math.round(Number(row.tree_stage) || 1), 1, 14),
     record_days: Math.max(0, Math.round(Number(row.record_days) || 0)),
     trait_key: TRAITS[row.trait_key] ? row.trait_key : "sparkling_fruit",
-    trait_label: String(row.trait_label || TRAITS.sparkling_fruit.icon + " " + TRAITS.sparkling_fruit.label).slice(0, 40),
+    trait_label: String(row.trait_label || (TRAITS.sparkling_fruit.icon + " " + TRAITS.sparkling_fruit.label)).slice(0, 40),
     decorations: Array.isArray(row.decorations) ? row.decorations.filter((k) => DECORATIONS[k]).slice(0, 3) : [],
-    slot_id: SLOT_BY_ID.has(row.slot_id) ? row.slot_id : "",
-    x_pct: clamp(Number(row.x_pct) || 50, 0, 100),
-    y_pct: clamp(Number(row.y_pct) || 70, 30, 100),
+    slot_id: parsed.slotId,
+    sector_idx: parsed.sector,
+    local_slot_idx: parsed.localIdx,
+    local_key: parsed.localKey,
+    zone: parsed.zone,
+    x_pct: Number.isFinite(rawX) ? clamp(rawX, 0, 100) : parsed.x,
+    y_pct: Number.isFinite(rawY) ? clamp(rawY, 30, 100) : parsed.y,
     cheer_count: Math.max(0, Math.round(Number(row.cheer_count) || 0)),
     updated_at: row.updated_at || "",
   };
 }
 
+function rebuildTreeIndex() {
+  state.trees = Array.from(state.treeMap.values());
+  const by = new Map();
+  state.trees.forEach((tree) => {
+    if (!by.has(tree.sector_idx)) by.set(tree.sector_idx, []);
+    by.get(tree.sector_idx).push(tree);
+  });
+  by.forEach((list) => list.sort((a, b) => a.y_pct - b.y_pct));
+  state.treesBySector = by;
+}
+
+function mergeTrees(rows) {
+  (rows || []).forEach((raw) => {
+    const tree = normalizeTree(raw);
+    if (tree) state.treeMap.set(tree.user_id, tree);
+  });
+  rebuildTreeIndex();
+}
+
 function myTreeRow() {
   if (!state.me.loggedIn) return null;
-  return state.trees.find((tree) => tree.user_id === state.me.userId) || null;
+  return state.treeMap.get(state.me.userId) || null;
 }
 
 function treeRow(userId) {
-  return state.trees.find((tree) => tree.user_id === userId) || null;
+  return state.treeMap.get(userId) || null;
 }
 
-async function fetchTrees() {
+function isMissingFunctionError(error) {
+  const code = String(error?.code || "");
+  const message = String(error?.message || "");
+  return code === "PGRST202" || code === "42883"
+    || message.includes("Could not find the function") || message.includes("does not exist");
+}
+
+async function callSummary() {
+  const client = await getClient();
+  const { data, error } = await client.rpc("get_world_summary");
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return row || { total_trees: 0, total_sectors: 0 };
+}
+
+async function fetchTreesRange(from, to) {
+  const client = await getClient();
+  const { data, error } = await client.rpc("get_world_trees", { p_sector_from: from, p_sector_to: to });
+  if (error) throw error;
+  return Array.isArray(data) ? data : (data ? [data] : []);
+}
+
+async function callGetTree(userId) {
+  const client = await getClient();
+  const { data, error } = await client.rpc("get_world_tree", { p_user_id: userId });
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows[0] ? normalizeTree(rows[0]) : null;
+}
+
+async function callRandomTree(avoidUserId) {
+  const client = await getClient();
+  const { data, error } = await client.rpc("get_world_random_tree", { p_avoid_user_id: avoidUserId || null });
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows[0] ? normalizeTree(rows[0]) : null;
+}
+
+async function fetchLegacyAllTrees() {
   const client = await getClient();
   const { data, error } = await client
     .from("garden_world_trees")
     .select("user_id,garden_name,tree_stage,record_days,trait_key,trait_label,decorations,slot_id,x_pct,y_pct,cheer_count,updated_at")
     .order("slot_id", { ascending: true });
   if (error) throw error;
-  return (Array.isArray(data) ? data : []).map(normalizeTree).filter((tree) => tree.user_id && tree.slot_id);
+  return Array.isArray(data) ? data : [];
+}
+
+function ensureSectorsLoaded(from, to) {
+  const lo = Math.max(0, Math.min(from, to));
+  const hi = Math.min(state.worldSectors - 1, Math.max(from, to));
+  if (lo > hi) return;
+  const ranges = [];
+  let runStart = -1;
+  let prev = -1;
+  for (let k = lo; k <= hi; k += 1) {
+    if (state.loadedSectors.has(k) || state.loadingSectors.has(k)) {
+      if (runStart >= 0) { ranges.push([runStart, prev]); runStart = -1; }
+      continue;
+    }
+    if (runStart < 0) runStart = k;
+    prev = k;
+  }
+  if (runStart >= 0) ranges.push([runStart, prev]);
+
+  ranges.forEach(([a, b]) => {
+    for (let k = a; k <= b; k += 1) state.loadingSectors.add(k);
+    fetchTreesRange(a, b)
+      .then((rows) => {
+        mergeTrees(rows);
+        for (let k = a; k <= b; k += 1) {
+          state.loadingSectors.delete(k);
+          state.loadedSectors.add(k);
+        }
+        renderTileSectors(a, b);
+        syncPlacementClasses();
+        updateSubtitle();
+        refreshCardCounts();
+      })
+      .catch(() => {
+        for (let k = a; k <= b; k += 1) state.loadingSectors.delete(k);
+      });
+  });
 }
 
 function showLoading() {
@@ -1263,24 +1743,79 @@ function showError(message) {
 async function loadWorld({ focus = "auto" } = {}) {
   if (state.loading) return;
   state.loading = true;
+  state.loaded = false;
   state.error = "";
   showLoading();
   try {
-    const trees = await fetchTrees();
-    state.trees = trees;
+    state.me = readMe();
+    state.treeMap.clear();
+    state.loadedSectors.clear();
+    state.loadingSectors.clear();
+    state.mountedRange = { min: -1, max: -1 };
+    state.visibleRange = { min: -1, max: -1 };
+    state.primarySector = -1;
+    rebuildTreeIndex();
+
+    let focusSectorIdx = focus === "keep" ? currentSector() : 0;
+    let legacy = false;
+    let summary = null;
+
+    try {
+      summary = await callSummary();
+    } catch (error) {
+      if (!isMissingFunctionError(error)) throw error;
+      legacy = true;
+    }
+
+    if (legacy) {
+      const rows = await fetchLegacyAllTrees();
+      mergeTrees(rows);
+      const maxSector = state.trees.reduce((m, t) => Math.max(m, t.sector_idx), 0);
+      summary = { total_trees: state.trees.length, total_sectors: state.trees.length ? maxSector + 1 : 0 };
+      applySummary(summary);
+      for (let k = 0; k < state.worldSectors; k += 1) state.loadedSectors.add(k);
+    } else {
+      if (state.me.loggedIn) {
+        try {
+          const mine = await callGetTree(state.me.userId);
+          if (mine) {
+            state.treeMap.set(mine.user_id, mine);
+            rebuildTreeIndex();
+            focusSectorIdx = mine.sector_idx;
+          }
+        } catch (e) { /* 내 나무를 못 찾아도 숲 구경은 이어집니다. */ }
+      }
+      applySummary(summary);
+      ensureWorldSectorsFor(focusSectorIdx);
+      const from = Math.max(0, focusSectorIdx - 1);
+      const to = Math.min(state.worldSectors - 1, focusSectorIdx + 1);
+      const rows = await fetchTreesRange(from, to);
+      mergeTrees(rows);
+      for (let k = from; k <= to; k += 1) state.loadedSectors.add(k);
+    }
+
     state.loaded = true;
     hideLoading();
-    renderEntities();
+    renderMountedEntities();
+    updateTotalBadge();
+    updateSubtitle();
+
     if (focus === "auto") {
       const mine = myTreeRow();
-      if (mine) focusOnPercent(mine.x_pct, mine.y_pct, { zoom: state.zoom, animate: false, anchorY: 0.55 });
-      else focusZone("stone", false);
+      if (mine) {
+        focusOnTree(mine, { animate: false, anchorY: 0.55 });
+      } else {
+        focusOnWorldPx(0.15 * SECTOR_W, 0.74 * WORLD_H, { animate: false, anchorY: 0.5, zoneKey: "stone", sector: 0 });
+      }
+    } else {
+      syncActiveZoneFromView();
     }
-    window.dispatchEvent(new CustomEvent("todayforest:world-loaded", { detail: { count: trees.length } }));
+    ensureCameraLoop();
+    window.dispatchEvent(new CustomEvent("todayforest:world-loaded", { detail: { count: state.summary.totalTrees } }));
     void syncMyTreeMeta();
   } catch (error) {
     console.warn("TodayForest world load failed:", error);
-    showError(error?.message ? "잠시 뒤 다시 시도해 주세요." : "잠시 뒤 다시 시도해 주세요.");
+    showError("잠시 뒤 다시 시도해 주세요.");
   } finally {
     state.loading = false;
   }
@@ -1299,17 +1834,18 @@ async function syncMyTreeMeta() {
   const stageChanged = Number.isFinite(snapStage) && snapStage !== mine.tree_stage;
   if (!nameChanged && !daysChanged && !stageChanged) return;
   try {
-    const row = await callUpsert(mine.slot_id);
+    const row = await callUpsert(null); // 자리를 유지한 채 공개 메타만 새로고침
     if (row) {
-      state.trees = state.trees.map((t) => (t.user_id === row.user_id ? normalizeTree(row) : t));
-      renderEntities();
+      state.treeMap.set(row.user_id, row);
+      rebuildTreeIndex();
+      onTreesUpdated();
     }
   } catch (e) { /* 동기화 실패는 다음에 다시 시도합니다. */ }
 }
 
 async function callUpsert(slotId) {
   const client = await getClient();
-  const { data, error } = await client.rpc("upsert_my_world_tree", { p_slot_id: slotId });
+  const { data, error } = await client.rpc("upsert_my_world_tree", { p_slot_id: slotId == null ? null : slotId });
   if (error) throw error;
   const rows = Array.isArray(data) ? data : (data ? [data] : []);
   return rows[0] ? normalizeTree(rows[0]) : null;
@@ -1323,12 +1859,20 @@ async function callCheer(treeUserId) {
   return rows[0] || null;
 }
 
+async function refreshSummary() {
+  try {
+    const summary = await callSummary();
+    applySummary(summary);
+    updateSubtitle();
+  } catch (e) { /* 요약 갱신 실패는 치명적이지 않습니다. */ }
+}
+
 /* ---------------- 관찰 카드 ---------------- */
 
 function closeVisitCard() {
   state.selectedUserId = "";
   els.card?.classList.add("hidden");
-  els.entities?.querySelectorAll(".world-tree.is-selected").forEach((el) => el.classList.remove("is-selected"));
+  els.stage?.querySelectorAll(".world-tree.is-selected").forEach((el) => el.classList.remove("is-selected"));
 }
 
 function decorChipMarkup(key) {
@@ -1346,8 +1890,7 @@ function openVisitCard(userId) {
   state.selectedUserId = tree.user_id;
   state.pendingSlotId = "";
   els.prompt?.classList.add("hidden");
-
-  els.entities?.querySelectorAll(".world-tree").forEach((el) => {
+  els.stage?.querySelectorAll(".world-tree").forEach((el) => {
     el.classList.toggle("is-selected", el.dataset.userId === tree.user_id);
   });
 
@@ -1382,23 +1925,20 @@ function openVisitCard(userId) {
   els.card.scrollTop = 0;
 
   // 카드가 화면 밖 나무를 가리지 않도록 선택한 나무를 왼편으로 부드럽게 맞춰 줍니다.
-  const { vw } = viewportSize();
+  const { vw, vh } = viewportSize();
   const isNarrow = vw <= 720;
+  const px = absTreeX(tree);
+  const py = absTreeY(tree);
   if (!isNarrow) {
-    const targetPanX = vw * 0.36 - (tree.x_pct / 100) * WORLD_W * state.zoom;
-    const targetPanY = viewportSize().vh * 0.56 - (tree.y_pct / 100) * WORLD_H * state.zoom;
-    state.panX = targetPanX;
-    state.panY = targetPanY;
-    clampPan();
-    applyCamera(true);
+    const targetPanX = vw * 0.36 - px * state.zoom;
+    const targetPanY = vh * 0.56 - py * state.zoom;
+    moveCameraTo(targetPanX, targetPanY, state.zoom, { animate: !state.reducedMotion, duration: 360 });
   } else {
-    const targetPanY = viewportSize().vh * 0.3 - (tree.y_pct / 100) * WORLD_H * state.zoom;
-    state.panY = targetPanY;
-    clampPan();
-    applyCamera(true);
+    const targetPanY = vh * 0.3 - py * state.zoom;
+    moveCameraTo(state.panX, targetPanY, state.zoom, { animate: !state.reducedMotion, duration: 360 });
   }
   state.activeZone = nearestZoneKey(tree.x_pct);
-  updateActiveZone();
+  updateActiveZone(state.activeZone, tree.sector_idx);
 }
 
 function refreshCardCounts() {
@@ -1438,7 +1978,7 @@ function playCheerEffect(treeEl) {
 }
 
 function updateTreeCheerDom(tree) {
-  const el = els.entities?.querySelector(`.world-tree[data-user-id="${tree.user_id}"]`);
+  const el = els.stage?.querySelector(`.world-tree[data-user-id="${tree.user_id}"]`);
   if (!el) return;
   el.classList.add("is-cheered");
   let badge = el.querySelector("[data-tree-cheer]");
@@ -1473,7 +2013,7 @@ async function handleCheer() {
     if (result) {
       tree.cheer_count = Math.max(0, Number(result.cheer_count) || tree.cheer_count);
       const added = Boolean(result.added);
-      const treeEl = els.entities?.querySelector(`.world-tree[data-user-id="${tree.user_id}"]`);
+      const treeEl = els.stage?.querySelector(`.world-tree[data-user-id="${tree.user_id}"]`);
       updateTreeCheerDom(tree);
       refreshCardCounts();
       els.cardCheers.textContent = `${tree.cheer_count}방울`;
@@ -1513,17 +2053,12 @@ function enterPlacementMode() {
     toast("맛보기로 구경 중이에요. 로그인하면 이 숲의 빈 자리에 내 나무를 심을 수 있어요 🌱");
     return;
   }
-  const emptyCount = SLOTS.filter((slot) => !state.trees.some((t) => t.slot_id === slot.id)).length;
-  if (emptyCount === 0) {
-    toast("지금은 빈 자리가 없어요. 친구들이 자리를 비우면 다시 심을 수 있어요.");
-    return;
-  }
   state.placementMode = true;
   state.pendingSlotId = "";
   els.prompt?.classList.add("hidden");
   closeVisitCard();
   syncPlacementClasses();
-  toast("숲의 빛나는 빈 자리를 눌러 주세요 🌱");
+  toast("숲의 빛나는 빈 자리를 눌러 주세요 🌱 옆 숲으로 넘어가 새 자리에 심어도 좋아요");
 }
 
 function exitPlacementMode() {
@@ -1534,33 +2069,34 @@ function exitPlacementMode() {
 }
 
 function askAboutSlot(slotId) {
-  const slot = SLOT_BY_ID.get(slotId);
-  if (!slot) return;
+  const parsed = parseSlotId(slotId);
+  if (!parsed) return;
+  const canonical = parsed.slotId;
   if (!state.me.loggedIn) {
     toast("맛보기로 구경 중이에요. 로그인하면 이 자리에 내 나무를 심을 수 있어요 🌱");
     return;
   }
   if (state.placementMode) {
-    void placeMyTree(slotId);
+    void placeMyTree(canonical);
     return;
   }
-  const occupied = state.trees.some((t) => t.slot_id === slotId);
+  const occupied = state.trees.some((t) => t.slot_id === canonical);
   if (occupied) return;
   const mine = myTreeRow();
-  const zone = ZONES.find((z) => z.key === slot.zone);
-  state.pendingSlotId = slotId;
+  const zone = ZONES.find((z) => z.key === parsed.zone);
+  state.pendingSlotId = canonical;
+  const placeLabel = `${parsed.sector + 1}번 숲 ${zone?.label || "숲"}`;
   els.promptText.textContent = mine
-    ? `${zone?.label || "숲"}의 이 빈 자리로 “${mine.garden_name}”${josaFor(mine.garden_name, "object")} 옮겨 심을까요?`
-    : `${zone?.label || "숲"}의 이 빈 자리에 “${state.me.name}”${josaFor(state.me.name, "object")} 심을까요?`;
+    ? `${placeLabel}의 이 빈 자리로 “${mine.garden_name}”${josaFor(mine.garden_name, "object")} 옮겨 심을까요?`
+    : `${placeLabel}의 이 빈 자리에 “${state.me.name}”${josaFor(state.me.name, "object")} 심을까요?`;
   els.promptOk.textContent = mine ? "여기로 옮기기" : "여기에 심기";
   els.prompt.classList.remove("hidden");
   syncPlacementClasses();
   const { vw, vh } = viewportSize();
-  state.panX = vw * 0.5 - (slot.x / 100) * WORLD_W * state.zoom;
-  state.panY = vh * 0.45 - (slot.y / 100) * WORLD_H * state.zoom;
-  clampPan();
-  applyCamera(true);
-  updateActiveZone();
+  const px = (parsed.sector + parsed.x / 100) * SECTOR_W;
+  const py = (parsed.y / 100) * WORLD_H;
+  moveCameraTo(vw * 0.5 - px * state.zoom, vh * 0.45 - py * state.zoom, state.zoom, { animate: true, duration: 360 });
+  updateActiveZone(nearestZoneKey(parsed.x), parsed.sector);
 }
 
 function cancelSlotPrompt() {
@@ -1575,9 +2111,10 @@ async function placeMyTree(slotId) {
     toast("로그인하면 내 나무를 심을 수 있어요 🌱");
     return;
   }
-  const slot = SLOT_BY_ID.get(slotId);
-  if (!slot) return;
-  if (state.trees.some((t) => t.slot_id === slotId && t.user_id !== state.me.userId)) {
+  const parsed = parseSlotId(slotId);
+  if (!parsed) return;
+  const canonical = parsed.slotId;
+  if (state.trees.some((t) => t.slot_id === canonical && t.user_id !== state.me.userId)) {
     toast("방금 다른 친구가 이 자리에 나무를 심었어요. 다른 빈 자리를 골라 주세요.");
     void loadWorld({ focus: "keep" });
     return;
@@ -1585,25 +2122,29 @@ async function placeMyTree(slotId) {
   state.placeBusy = true;
   if (els.promptOk) els.promptOk.disabled = true;
   try {
-    const row = await callUpsert(slotId);
+    const row = await callUpsert(canonical);
     if (row) {
-      const exists = state.trees.some((t) => t.user_id === row.user_id);
-      state.trees = exists
-        ? state.trees.map((t) => (t.user_id === row.user_id ? row : t))
-        : [...state.trees, row];
+      state.treeMap.set(row.user_id, row);
+      rebuildTreeIndex();
+      ensureWorldSectorsFor(row.sector_idx);
+      ensureSectorsLoaded(row.sector_idx, row.sector_idx);
+      state.loadedSectors.add(row.sector_idx);
       state.placementMode = false;
       state.pendingSlotId = "";
       els.prompt?.classList.add("hidden");
-      renderEntities();
-      syncPlacementClasses();
-      focusOnPercent(row.x_pct, row.y_pct, { animate: true, anchorY: 0.55 });
-      const treeEl = els.entities?.querySelector(`.world-tree[data-user-id="${row.user_id}"]`);
-      if (treeEl) {
-        treeEl.classList.add("is-just-placed");
-        window.setTimeout(() => treeEl.classList.remove("is-just-placed"), 1500);
-      }
-      toast(`“${row.garden_name}”${josaFor(row.garden_name, "subject")} ${ZONES.find((z) => z.key === slot.zone)?.label || "숲"}에 뿌리를 내렸어요 🌱`);
-      window.dispatchEvent(new CustomEvent("todayforest:world-tree-placed", { detail: { slotId, userId: row.user_id } }));
+      onTreesUpdated();
+      focusOnTree(row, { animate: true, anchorY: 0.55 });
+      window.setTimeout(() => {
+        const treeEl = els.stage?.querySelector(`.world-tree[data-user-id="${row.user_id}"]`);
+        if (treeEl) {
+          treeEl.classList.add("is-just-placed");
+          window.setTimeout(() => treeEl.classList.remove("is-just-placed"), 1500);
+        }
+      }, 120);
+      const zone = ZONES.find((z) => z.key === parsed.zone);
+      toast(`“${row.garden_name}”${josaFor(row.garden_name, "subject")} ${row.sector_idx + 1}번 숲 ${zone?.label || "숲"}에 뿌리를 내렸어요 🌱`);
+      window.dispatchEvent(new CustomEvent("todayforest:world-tree-placed", { detail: { slotId: canonical, userId: row.user_id } }));
+      void refreshSummary();
     }
   } catch (error) {
     const msg = String(error?.message || "");
@@ -1634,8 +2175,49 @@ function goToMyTree() {
     return;
   }
   closeVisitCard();
-  focusOnPercent(mine.x_pct, mine.y_pct, { animate: true, anchorY: 0.55 });
-  window.setTimeout(() => openVisitCard(mine.user_id), 380);
+  focusOnTree(mine, { animate: true, anchorY: 0.55 });
+  window.setTimeout(() => {
+    if (state.open && myTreeRow()) openVisitCard(mine.user_id);
+  }, 420);
+}
+
+async function handleRandomTree() {
+  if (state.randomBusy) return;
+  state.randomBusy = true;
+  const token = ++randomToken;
+  if (els.randomButton) els.randomButton.disabled = true;
+  try {
+    const avoid = state.selectedUserId || (state.me.loggedIn ? state.me.userId : "");
+    let tree = null;
+    try {
+      tree = await callRandomTree(avoid);
+    } catch (e) {
+      tree = null;
+    }
+    if (token !== randomToken) return;
+    if (!tree) {
+      const pool = state.trees.filter((t) => t.user_id !== avoid && t.user_id !== state.me.userId);
+      if (pool.length) tree = pool[Math.floor(Math.random() * pool.length)];
+    }
+    if (!tree) {
+      toast("아직 구경할 나무가 없어요. 첫 나무가 되어 보세요 🌱");
+      return;
+    }
+    state.treeMap.set(tree.user_id, tree);
+    rebuildTreeIndex();
+    ensureWorldSectorsFor(tree.sector_idx);
+    ensureSectorsLoaded(Math.max(0, tree.sector_idx - 1), tree.sector_idx + 1);
+    closeVisitCard();
+    focusOnTree(tree, { animate: true, anchorY: 0.55 });
+    window.setTimeout(() => {
+      if (!state.open || token !== randomToken) return;
+      if (treeRow(tree.user_id)) openVisitCard(tree.user_id);
+    }, 440);
+    toast(`🎲 ${tree.sector_idx + 1}번 숲의 “${tree.garden_name}”${josaFor(tree.garden_name, "object")} 만나러 왔어요`);
+  } finally {
+    state.randomBusy = false;
+    if (els.randomButton) els.randomButton.disabled = false;
+  }
 }
 
 /* ---------------- 열기 · 닫기 ---------------- */
@@ -1651,8 +2233,8 @@ function onKeyDown(event) {
   }
   if (els.card?.classList.contains("hidden") && !els.prompt?.classList.contains("hidden")) return;
   if (event.target && /INPUT|TEXTAREA/.test(event.target.tagName || "")) return;
-  if (event.key === "ArrowLeft") { state.panX += 180; clampPan(); applyCamera(false); syncActiveZoneFromView(); event.preventDefault(); }
-  if (event.key === "ArrowRight") { state.panX -= 180; clampPan(); applyCamera(false); syncActiveZoneFromView(); event.preventDefault(); }
+  if (event.key === "ArrowLeft") { state.panX += 180; ensureWorldSpan(); clampPan(); applyCamera(false); syncActiveZoneFromView(); event.preventDefault(); }
+  if (event.key === "ArrowRight") { state.panX -= 180; ensureWorldSpan(); clampPan(); applyCamera(false); syncActiveZoneFromView(); event.preventDefault(); }
   if (event.key === "=" || event.key === "+") { centerZoom(0.08); event.preventDefault(); }
   if (event.key === "-") { centerZoom(-0.08); event.preventDefault(); }
 }
@@ -1666,19 +2248,34 @@ async function openWorld(trigger = null) {
   state.pendingSlotId = "";
   state.placementMode = false;
   state.error = "";
+  state.chipScrolledSector = -1;
+  state.loaded = false;
+  state.mountedRange = { min: -1, max: -1 };
+  state.visibleRange = { min: -1, max: -1 };
+  state.primarySector = -1;
+  randomToken += 1;
   stopCameraMotion();
   resetPointerTracking();
   document.body.classList.add("forest-world-open");
   els.overlay?.classList.remove("hidden");
-  buildStaticScenery();
+  buildBackdrop();
   applyTimeSlot(resolveTimeSlot());
+  ensureTilePool();
   refreshZoomBounds();
+  state.worldSectors = Math.max(MIN_SECTORS, state.worldSectors);
+  applyWorldWidth();
+  renderSectorChips();
   state.zoom = clamp(state.vh / 1180, 0.52, 0.92);
+  refreshZoomBounds();
+  state.panX = 0;
+  state.panY = 0;
   clampPan();
   applyCamera(false);
-  renderEntities();
+  state.tiles.forEach(parkTile);
   syncPlacementClasses();
   els.card?.classList.add("hidden");
+  updateTotalBadge();
+  updateSubtitle();
   els.hint?.classList.remove("is-hidden");
   window.clearTimeout(state.hintTimer);
   state.hintTimer = window.setTimeout(() => els.hint?.classList.add("is-hidden"), 5200);
@@ -1692,6 +2289,7 @@ function closeWorld() {
   state.open = false;
   state.placementMode = false;
   state.pendingSlotId = "";
+  randomToken += 1;
   stopCameraMotion();
   resetPointerTracking();
   closeVisitCard();
@@ -1736,7 +2334,9 @@ function bindPointerPan() {
     state.dragPointerId = null;
     viewport.classList.remove("is-pressed");
     viewport.classList.add("is-dragging");
-    activePointers.forEach((_, id) => {
+    /* 터치 포인터는 브라우저가 자동으로 캡처하므로 별도 setPointerCapture를 부르지 않습니다. */
+    activePointers.forEach((pt, id) => {
+      if (pt.type === "touch") return;
       try { viewport.setPointerCapture?.(id); } catch (e) { /* 무시 */ }
     });
   };
@@ -1744,11 +2344,12 @@ function bindPointerPan() {
   viewport.addEventListener("pointerdown", (event) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     stopCameraMotion();
-    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY, type: event.pointerType || "mouse" });
     if (activePointers.size === 1) {
       state.dragging = true;
       state.dragMoved = false;
       state.dragPointerId = event.pointerId;
+      state.dragPointerType = event.pointerType || "mouse";
       state.dragStartX = event.clientX;
       state.dragStartY = event.clientY;
       state.dragStartPanX = state.panX;
@@ -1780,6 +2381,7 @@ function bindPointerPan() {
       state.zoom = nextZoom;
       state.panX = midX - state.pinchWorldX * nextZoom;
       state.panY = midY - state.pinchWorldY * nextZoom;
+      ensureWorldSpan();
       clampPan();
       ensureCameraLoop();
       return;
@@ -1792,7 +2394,10 @@ function bindPointerPan() {
     if (!state.dragMoved && Math.hypot(dx, dy) > 7) {
       state.dragMoved = true;
       viewport.classList.add("is-dragging");
-      try { viewport.setPointerCapture(event.pointerId); } catch (e) { /* 무시 */ }
+      /* 터치는 암묵적 포인터 캡처가 이미 적용됩니다 (캡처 API 호출은 프레임 끊김을 유발해 생략). */
+      if (event.pointerType !== "touch") {
+        try { viewport.setPointerCapture(event.pointerId); } catch (e) { /* 무시 */ }
+      }
     }
     if (!state.dragMoved) return;
     const dt = now - state.dragLastT;
@@ -1807,6 +2412,7 @@ function bindPointerPan() {
     }
     state.panX = state.dragStartPanX + dx;
     state.panY = state.dragStartPanY + dy;
+    ensureWorldSpan();
     clampPan();
     ensureCameraLoop();
   });
@@ -1848,12 +2454,16 @@ function bindPointerPan() {
         viewport.classList.remove("is-dragging");
         syncActiveZoneFromView();
       }
-      try { if (event && id != null && viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id); } catch (e) { /* 무시 */ }
+      if (state.dragPointerType !== "touch") {
+        try { if (event && id != null && viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id); } catch (e) { /* 무시 */ }
+      }
       return;
     }
 
     if (!state.dragging || (event && event.pointerId !== state.dragPointerId)) {
-      try { if (event && id != null && viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id); } catch (e) { /* 무시 */ }
+      if (state.dragPointerType !== "touch") {
+        try { if (event && id != null && viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id); } catch (e) { /* 무시 */ }
+      }
       return;
     }
     const moved = state.dragMoved;
@@ -1878,7 +2488,9 @@ function bindPointerPan() {
     state.dragMoved = false;
     state.dragPointerId = null;
     viewport.classList.remove("is-pressed", "is-dragging");
-    try { if (event && id != null && viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id); } catch (e) { /* 무시 */ }
+    if (state.dragPointerType !== "touch") {
+      try { if (event && id != null && viewport.hasPointerCapture?.(id)) viewport.releasePointerCapture(id); } catch (e) { /* 무시 */ }
+    }
   };
   viewport.addEventListener("pointerup", endPointer);
   viewport.addEventListener("pointercancel", endPointer);
@@ -1912,6 +2524,17 @@ function bindControls() {
   els.zoomIn?.addEventListener("click", () => centerZoom(0.1));
   els.zoomOut?.addEventListener("click", () => centerZoom(-0.1));
   els.myTreeButton?.addEventListener("click", goToMyTree);
+  els.randomButton?.addEventListener("click", () => void handleRandomTree());
+  els.sectorPrev?.addEventListener("click", () => stepSector(-1));
+  els.sectorNext?.addEventListener("click", () => stepSector(1));
+  els.sectorStrip?.addEventListener("click", (event) => {
+    const chip = event.target.closest?.(".world-sector-chip");
+    if (!chip) return;
+    const k = Number(chip.dataset.sector);
+    if (!Number.isInteger(k)) return;
+    closeVisitCard();
+    focusSector(k, true);
+  });
   els.cardClose?.addEventListener("click", closeVisitCard);
   els.cardCheer?.addEventListener("click", () => void handleCheer());
   els.cardMove?.addEventListener("click", enterPlacementMode);
@@ -1927,8 +2550,8 @@ function bindControls() {
     });
   });
 
-  // 나무 · 빈 자리 클릭 (위임)
-  els.entities?.addEventListener("click", (event) => {
+  // 나무 · 빈 자리 클릭 (위임 — 마운트된 타일 전체가 대상)
+  els.stage?.addEventListener("click", (event) => {
     if (Date.now() < state.suppressClickUntil) return;
     const slotEl = event.target.closest(".world-slot");
     if (slotEl) {
@@ -1944,15 +2567,18 @@ function bindControls() {
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("resize", () => {
     if (!state.open) return;
-    const centerBefore = currentCenterXPct();
+    const centerSector = currentSector();
+    const centerLocal = currentLocalXPct();
     measureViewport();
+    ensureTilePool();
     refreshZoomBounds();
     const { vw, vh } = viewportSize();
-    state.panX = vw * 0.5 - (centerBefore / 100) * WORLD_W * state.zoom;
-    state.panY = vh * 0.5 - (0.5) * WORLD_H * state.zoom;
+    const centerWorldX = (centerSector + centerLocal / 100) * SECTOR_W;
+    state.panX = vw * 0.5 - centerWorldX * state.zoom;
+    state.panY = vh * 0.5 - 0.5 * WORLD_H * state.zoom;
     clampPan();
     applyCamera(false);
-    updateActiveZone();
+    syncActiveZoneFromView();
   });
   window.addEventListener("todayforest:garden-time-changed", (event) => {
     const slot = event?.detail?.slot;
@@ -1995,17 +2621,12 @@ function init() {
 
   els = {
     overlay: document.querySelector("#forestWorldOverlay"),
+    shell: document.querySelector("#worldShell"),
     viewport: document.querySelector("#worldViewport"),
     stage: document.querySelector("#worldStage"),
+    sectors: document.querySelector("#worldSectors"),
     stars: document.querySelector("#worldStars"),
     clouds: document.querySelector("#worldClouds"),
-    far: document.querySelector("#worldFar"),
-    mid: document.querySelector("#worldMid"),
-    props: document.querySelector("#worldProps"),
-    entities: document.querySelector("#worldEntities"),
-    animals: document.querySelector("#worldAnimals"),
-    critters: document.querySelector("#worldCritters"),
-    foreground: document.querySelector("#worldForeground"),
     loading: document.querySelector("#worldLoading"),
     error: document.querySelector("#worldError"),
     errorDesc: document.querySelector("#worldErrorDesc"),
@@ -2013,6 +2634,12 @@ function init() {
     hint: document.querySelector("#worldHint"),
     sub: document.querySelector("#worldSub"),
     timeBadge: document.querySelector("#worldTimeBadge"),
+    totalBadge: document.querySelector("#worldTotalBadge"),
+    explorerBar: document.querySelector("#worldExplorerBar"),
+    sectorStrip: document.querySelector("#worldSectorStrip"),
+    sectorPrev: document.querySelector("#worldSectorPrev"),
+    sectorNext: document.querySelector("#worldSectorNext"),
+    randomButton: document.querySelector("#worldRandomButton"),
     myTreeButton: document.querySelector("#worldMyTreeButton"),
     zoomIn: document.querySelector("#worldZoomIn"),
     zoomOut: document.querySelector("#worldZoomOut"),
@@ -2060,16 +2687,40 @@ window.TodayForestWorld = {
   close: closeWorld,
   refresh: () => (state.open ? loadWorld({ focus: "keep" }) : Promise.resolve()),
   focusZone: (key) => focusZone(key, true),
+  focusSector: (index) => focusSector(index, true),
+  stepSector: (delta) => stepSector(delta),
+  random: () => handleRandomTree(),
   setTimeSlot: (slot) => applyTimeSlot(slot),
   states: () => ({
     open: state.open,
     loaded: state.loaded,
     loading: state.loading,
-    trees: state.trees.length,
+    trees: state.treeMap.size,
+    totalTrees: state.summary.totalTrees,
+    totalSectors: state.summary.totalSectors,
+    worldSectors: state.worldSectors,
+    loadedSectors: Array.from(state.loadedSectors).sort((a, b) => a - b),
+    mountedSectors: state.tiles
+      .filter((tile) => !tile.classList.contains("is-parked"))
+      .map((tile) => Number(tile.dataset.sector))
+      .sort((a, b) => a - b),
+    liveSectors: state.tiles
+      .filter((tile) => tile.classList.contains("is-live"))
+      .map((tile) => Number(tile.dataset.sector))
+      .sort((a, b) => a - b),
+    mountedRange: { ...state.mountedRange },
+    visibleRange: { ...state.visibleRange },
+    activeSector: state.activeSector,
+    primarySector: state.primarySector,
+    poolSize: state.tiles.length,
+    domTrees: document.querySelectorAll("#worldSectors .world-tree").length,
+    domSlots: document.querySelectorAll("#worldSectors .world-slot").length,
     zoom: state.zoom,
+    minZoom: state.minZoom,
     panX: state.panX,
     panY: state.panY,
     time: state.time,
+    activeZone: state.activeZone,
     placementMode: state.placementMode,
     selectedUserId: state.selectedUserId,
     loggedIn: state.me.loggedIn,
@@ -2078,6 +2729,8 @@ window.TodayForestWorld = {
     momentum: Boolean(cameraMomentum),
     pinch: state.pinchActive,
   }),
-  __slots: SLOTS,
+  __sectorWidth: SECTOR_W,
+  __worldHeight: WORLD_H,
+  __slots: LOCAL_SLOTS,
   __zones: ZONES,
 };
