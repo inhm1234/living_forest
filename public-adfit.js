@@ -34,7 +34,8 @@
   let syncQueued = false;
 
   const gardenIsActive = () => !gardenApp.classList.contains("hidden");
-  const gardenAdIsEligible = () => gardenIsActive() && !suppressForQa;
+  // 로그인 전 맛보기 체험 모드에서는 광고를 호출하지 않습니다.
+  const gardenAdIsEligible = () => gardenIsActive() && !suppressForQa && !document.body.classList.contains("is-guest-preview");
 
   const ensureUnit = () => {
     if (adUnitElement) return adUnitElement;

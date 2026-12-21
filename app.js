@@ -1252,6 +1252,15 @@ const els = {
   authErrorText: $("#authErrorText"),
   authRetryButton: $("#authRetryButton"),
   signInKakao: $("#signInKakao"),
+  guestPreviewButton: $("#guestPreviewButton"),
+  guestPreviewBanner: $("#guestPreviewBanner"),
+  guestPreviewKakao: $("#guestPreviewKakao"),
+  guestPreviewExit: $("#guestPreviewExit"),
+  guestRecordSheet: $("#guestRecordSheet"),
+  guestRecordClose: $("#guestRecordClose"),
+  guestRecordLine: $("#guestRecordLine"),
+  guestRecordNote: $("#guestRecordNote"),
+  guestRecordSave: $("#guestRecordSave"),
   signOutButton: $("#signOutButton"),
   accountButton: $("#accountButton"),
   accountName: $("#accountName"),
@@ -12261,6 +12270,201 @@ function openPublicHomeFromSharedMemory() {
   window.scrollTo({ top: 0, behavior: "auto" });
 }
 
+// =========================================================
+// 숲 맛보기 체험 (로그인·DB 없이 메모리에서만 진행)
+// ?welcomePreview=1 검수 모드와 실제 카카오 로그인 흐름은 그대로 둡니다.
+// =========================================================
+let guestPreviewActive = false;
+let guestPreviewRecorded = false;
+let guestPreviewMood = "";
+let guestPreviewHandlersBound = false;
+
+function guestPreviewRequestedFromUrl() {
+  return new URL(window.location.href).searchParams.get("guestPreview") === "1";
+}
+
+function deactivateGuestPreviewSurface() {
+  guestPreviewActive = false;
+  guestPreviewRecorded = false;
+  guestPreviewMood = "";
+  els.guestRecordSheet?.classList.add("hidden");
+  els.guestPreviewBanner?.classList.add("hidden");
+  els.gardenApp?.classList.remove("guest-preview-garden", "is-guest-bloom");
+  els.treeWrap?.classList.remove("is-guest-bloom");
+  document.body.classList.remove("is-guest-preview");
+}
+
+function stopGuestPreview({ showAuth = true } = {}) {
+  if (!guestPreviewActive) return;
+  deactivateGuestPreviewSurface();
+  els.sheetOverlay?.classList.add("hidden");
+  if (els.guestRecordSave) els.guestRecordSave.disabled = false;
+  if (els.guestRecordLine) els.guestRecordLine.value = "";
+  if (els.guestRecordNote) els.guestRecordNote.textContent = "";
+  $$(".guest-mood-choice").forEach((button) => {
+    button.classList.remove("selected");
+    button.setAttribute("aria-pressed", "false");
+  });
+  state = cloneDefault();
+  if (showAuth && !currentUser) {
+    publicEntryView = "auth";
+    renderAuthUI();
+    window.scrollTo({ top: 0, behavior: "auto" });
+  }
+}
+
+function openGuestRecordSheet() {
+  if (!guestPreviewActive || !els.guestRecordSheet) return;
+  els.sheetOverlay?.classList.remove("hidden");
+  els.guestRecordSheet.classList.remove("hidden");
+  if (els.guestRecordSave) els.guestRecordSave.disabled = guestPreviewRecorded;
+  if (els.guestRecordNote) {
+    els.guestRecordNote.textContent = guestPreviewRecorded
+      ? "이미 맛보기 기록을 남겼어요. 기록을 저장하려면 카카오로 시작해 주세요."
+      : "";
+  }
+  if (!guestPreviewRecorded) window.setTimeout(() => els.guestRecordLine?.focus(), 80);
+}
+
+function closeGuestRecordSheet() {
+  els.guestRecordSheet?.classList.add("hidden");
+  els.sheetOverlay?.classList.add("hidden");
+}
+
+function startGuestPreview({ openSheet = true } = {}) {
+  if (currentUser || !els.gardenApp) return;
+  guestPreviewActive = true;
+  guestPreviewRecorded = false;
+  guestPreviewMood = "";
+  publicEntryView = "auth";
+  state = cloneDefault();
+  state.profileName = "숲지기";
+  state.treeName = "맛보기 나무";
+  state.growth = 0;
+  state.records = [];
+  selectedMoods = [];
+  els.publicHome?.classList.add("hidden");
+  els.sharedMemoryEntry?.classList.add("hidden");
+  els.welcomePreview?.classList.add("hidden");
+  els.authScreen?.classList.add("hidden");
+  els.gardenApp.classList.remove("hidden", "is-guest-bloom");
+  els.gardenApp.classList.add("guest-preview-garden");
+  els.treeWrap?.classList.remove("is-guest-bloom");
+  els.guestPreviewBanner?.classList.remove("hidden");
+  if (els.guestRecordSheet) els.guestRecordSheet.classList.add("hidden");
+  if (els.guestRecordSave) els.guestRecordSave.disabled = false;
+  if (els.guestRecordLine) els.guestRecordLine.value = "";
+  if (els.guestRecordNote) els.guestRecordNote.textContent = "";
+  $$(".guest-mood-choice").forEach((button) => {
+    button.classList.remove("selected");
+    button.setAttribute("aria-pressed", "false");
+  });
+  document.body.classList.add("is-guest-preview");
+  document.body.classList.remove("is-auth-entry", "is-public-home", "is-shared-memory-entry");
+  if (els.accountName) els.accountName.textContent = "맛보기 나무의 정원";
+  els.accountButton?.setAttribute("aria-label", "맛보기 나무의 정원");
+  renderAll();
+  window.requestAnimationFrame(() => syncGardenWorldScale());
+  if (openSheet) {
+    window.setTimeout(() => {
+      if (guestPreviewActive && !guestPreviewRecorded) openGuestRecordSheet();
+    }, 650);
+  }
+}
+
+function saveGuestRecord() {
+  if (!guestPreviewActive || guestPreviewRecorded) return;
+  const line = String(els.guestRecordLine?.value || "").trim();
+  if (!guestPreviewMood) {
+    if (els.guestRecordNote) els.guestRecordNote.textContent = "오늘의 마음을 하나 골라주세요.";
+    return;
+  }
+  if (!line) {
+    if (els.guestRecordNote) els.guestRecordNote.textContent = "오늘을 한 줄로 남겨주세요.";
+    els.guestRecordLine?.focus();
+    return;
+  }
+  guestPreviewRecorded = true;
+  const mood = moodMap[guestPreviewMood] ? guestPreviewMood : "good";
+  state = {
+    ...cloneDefault(),
+    profileName: "숲지기",
+    treeName: "맛보기 나무",
+    // 한 줄 체험에서도 나무가 꽃과 마음 열매로 피어나는 순간을 보여주기 위해,
+    // 맛보기 화면에서만 완성 단계(30일)로 표시합니다. 실제 저장은 하지 않습니다.
+    growth: 30,
+    records: [{
+      id: "guest-preview-record",
+      mood,
+      oneLine: line,
+      detail: "",
+      isPublic: false,
+      createdAt: new Date().toISOString(),
+    }],
+  };
+  closeGuestRecordSheet();
+  els.gardenApp?.classList.add("is-guest-bloom");
+  els.treeWrap?.classList.add("is-guest-bloom");
+  renderAll();
+  window.requestAnimationFrame(() => syncGardenWorldScale());
+  window.setTimeout(() => {
+    if (!guestPreviewActive) return;
+    showToast("맛보기 기록이 나무에 닿았어요! 실제로는 하루 한 번, 30일을 채우면 꽃과 마음 열매가 맺혀요.", 5200);
+  }, 420);
+}
+
+function bindGuestPreviewControls() {
+  if (guestPreviewHandlersBound) return;
+  guestPreviewHandlersBound = true;
+  els.guestPreviewButton?.addEventListener("click", () => startGuestPreview());
+  els.guestPreviewKakao?.addEventListener("click", () => {
+    stopGuestPreview({ showAuth: false });
+    void beginKakaoLogin();
+  });
+  els.guestPreviewExit?.addEventListener("click", () => stopGuestPreview());
+  els.guestRecordClose?.addEventListener("click", closeGuestRecordSheet);
+  els.guestRecordSave?.addEventListener("click", saveGuestRecord);
+  els.guestRecordLine?.addEventListener("input", () => {
+    if (els.guestRecordNote) els.guestRecordNote.textContent = "";
+  });
+  $$(".guest-mood-choice").forEach((button) => {
+    button.addEventListener("click", () => {
+      guestPreviewMood = button.dataset.guestMood || "";
+      $$(".guest-mood-choice").forEach((choice) => {
+        const selected = choice === button;
+        choice.classList.toggle("selected", selected);
+        choice.setAttribute("aria-pressed", String(selected));
+      });
+      if (els.guestRecordNote) els.guestRecordNote.textContent = "";
+    });
+  });
+  els.sheetOverlay?.addEventListener("click", () => {
+    if (guestPreviewActive && els.guestRecordSheet && !els.guestRecordSheet.classList.contains("hidden")) {
+      closeGuestRecordSheet();
+    }
+  });
+  // 맛보기 중에는 실제 정원 버튼(저장 RPC·편지·꾸미기 등)이 동작하지 않도록
+  // 캡처 단계에서 막고, '마음 남기기'만 맛보기 기록 시트로 연결합니다.
+  els.gardenApp?.addEventListener("click", (event) => {
+    if (!guestPreviewActive) return;
+    if (event.target?.closest?.("#guestPreviewBanner, #guestRecordSheet")) return;
+    if (event.target?.closest?.("#openRecord")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      openGuestRecordSheet();
+      return;
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+  els.gardenApp?.addEventListener("submit", (event) => {
+    if (!guestPreviewActive) return;
+    if (event.target?.closest?.("#guestRecordSheet")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }, true);
+}
+
 function renderAuthUI() {
   const isSignedIn = Boolean(currentUser);
   const onboardingVisible = welcomeFlowMode === "onboarding";
@@ -12270,7 +12474,7 @@ function renderAuthUI() {
   const signedInLoadFailed = isSignedIn && authLoadFailed;
   const showSharedMemoryEntry = !isSignedIn && publicEntryView === "shared-memory";
   const showPublicHome = !isSignedIn && publicEntryView === "home" && hasPublicHome;
-  const showAuthScreen = signedInLoadFailed || (!isSignedIn && (publicEntryView === "auth" || (publicEntryView === "home" && !hasPublicHome)));
+  const showAuthScreen = !guestPreviewActive && (signedInLoadFailed || (!isSignedIn && (publicEntryView === "auth" || (publicEntryView === "home" && !hasPublicHome))));
 
   els.sharedMemoryEntry?.classList.toggle("hidden", !showSharedMemoryEntry);
   els.publicHome?.classList.toggle("hidden", !showPublicHome);
@@ -12280,9 +12484,10 @@ function renderAuthUI() {
   document.body.classList.toggle("is-shared-memory-entry", showSharedMemoryEntry);
   document.body.classList.toggle("is-public-home", showPublicHome);
   document.body.classList.toggle("is-auth-entry", showAuthScreen);
+  document.body.classList.toggle("is-guest-preview", guestPreviewActive);
 
   // 신규 사용자는 손님맞이 장면을 마칠 때까지 실제 정원 UI를 뒤에만 준비합니다.
-  els.gardenApp.classList.toggle("hidden", !isSignedIn || onboardingVisible || signedInLoadFailed);
+  els.gardenApp.classList.toggle("hidden", (!isSignedIn && !guestPreviewActive) || onboardingVisible || signedInLoadFailed);
   if (!welcomeSurfaceVisible && !isWelcomePreviewMode()) {
     els.welcomePreview?.classList.add("hidden");
   }
@@ -12673,6 +12878,10 @@ async function syncSession() {
   const changedUser = nextUser?.id !== currentUser?.id;
   currentUser = nextUser;
 
+  if (currentUser && guestPreviewActive) {
+    deactivateGuestPreviewSurface();
+  }
+
   if (currentUser && changedUser) {
     clearAnimalVisitArrivalTimer();
     activeAnimalVisit = null;
@@ -12718,6 +12927,7 @@ async function signOut() {
   clearSharedMemoryStartIntent();
   currentUser = null;
   publicEntryView = "home";
+  if (guestPreviewActive) deactivateGuestPreviewSurface();
   stopLettersAutoRefresh();
   clearAnimalVisitArrivalTimer();
   activeAnimalVisit = null;
@@ -13030,6 +13240,7 @@ function bindEvents() {
   });
   document.addEventListener("keydown", blockHeartFruitCeremonyInput, true);
   $$("[data-public-login]").forEach((button) => button.addEventListener("click", openPublicLogin));
+  bindGuestPreviewControls();
   els.sharedMemoryExplore?.addEventListener("click", openPublicHomeFromSharedMemory);
   els.backToPublicHome?.addEventListener("click", returnToPublicHome);
   els.signInKakao?.addEventListener("click", beginKakaoLogin);
@@ -14156,6 +14367,9 @@ async function init() {
   // 손님맞이 장면은 로그인 후, 내 나무가 없는 신규 계정 전용으로 연결할 예정입니다.
   if (!currentUser) {
     renderAuthUI();
+    if (guestPreviewRequestedFromUrl()) {
+      startGuestPreview({ openSheet: true });
+    }
     return;
   }
 

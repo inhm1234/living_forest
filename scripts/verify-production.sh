@@ -12,6 +12,7 @@ fail() {
 [[ -f "$DIST_DIR/index.html" ]] || fail "dist/index.html is missing"
 [[ -f "$DIST_DIR/app.html" ]] || fail "dist/app.html is missing"
 [[ -f "$DIST_DIR/ads.txt" ]] || fail "dist/ads.txt is missing"
+[[ -f "$DIST_DIR/robots.txt" ]] || fail "dist/robots.txt is missing"
 
 for forbidden in dev docs scripts supabase .github; do
   [[ ! -e "$DIST_DIR/$forbidden" ]] || fail "internal path leaked into dist: $forbidden"
@@ -29,9 +30,15 @@ if find "$DIST_DIR" -type f -name '*.sql' -print -quit | grep -q .; then
   fail "SQL file leaked into production artifact"
 fi
 
-if find "$DIST_DIR" -maxdepth 1 -type f -name '*.txt' ! -name 'ads.txt' -print -quit | grep -q .; then
+if find "$DIST_DIR" -maxdepth 1 -type f -name '*.txt' ! -name 'ads.txt' ! -name 'robots.txt' -print -quit | grep -q .; then
   fail "internal root .txt file leaked into production artifact"
 fi
+
+# robots.txt must ship as a crawler directive file, never as the landing HTML fallback.
+if grep -q '<html' "$DIST_DIR/robots.txt"; then
+  fail "dist/robots.txt is HTML, not a robots directive file"
+fi
+grep -q '^Sitemap: https://todayforest.pages.dev/sitemap.xml' "$DIST_DIR/robots.txt" || fail "robots.txt Sitemap directive is missing"
 
 if grep -RIl --exclude='*.map' 'forest2026' "$DIST_DIR" | grep -q .; then
   fail "legacy DEV password leaked into production artifact"

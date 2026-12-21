@@ -392,3 +392,273 @@
   }
 }
 
+
+/* =========================================================
+   2026-12-21 공개 콘텐츠 확장 — 오늘의숲에서 할 수 있는 것들
+   ========================================================= */
+.public-intro-long {
+  max-width: 850px;
+  margin: -20px 0 36px;
+  color: var(--public-soft);
+  font-size: 15.5px;
+  line-height: 1.85;
+  word-break: keep-all;
+}
+
+.public-intro-long p {
+  margin: 0;
+}
+
+.public-intro-long p + p {
+  margin-top: 14px;
+}
+
+.public-detail {
+  padding-top: 0;
+}
+
+.public-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.public-detail-card {
+  padding: 24px 22px;
+  border: 1px solid rgba(79, 111, 94, 0.11);
+  border-radius: 27px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: 0 16px 42px rgba(73, 96, 82, 0.08);
+}
+
+.public-detail-card:nth-child(2),
+.public-detail-card:nth-child(5) {
+  background: rgba(239, 244, 235, 0.84);
+}
+
+.public-detail-card:nth-child(3),
+.public-detail-card:nth-child(6) {
+  background: rgba(250, 238, 236, 0.8);
+}
+
+.public-detail-card h3 {
+  margin: 0;
+  color: #3b5a4d;
+  font-size: 19px;
+  letter-spacing: -0.045em;
+}
+
+.public-detail-card > p {
+  margin: 10px 0 0;
+  color: #5d7469;
+  font-size: 13.5px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.public-detail-card ul,
+.public-fit-card ul {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.public-detail-card li,
+.public-fit-card li {
+  position: relative;
+  padding-left: 16px;
+  color: #6b7f76;
+  font-size: 12.8px;
+  line-height: 1.62;
+  word-break: keep-all;
+}
+
+.public-detail-card li::before,
+.public-fit-card li::before {
+  content: "·";
+  position: absolute;
+  left: 2px;
+  color: #7fa08c;
+  font-weight: 950;
+}
+
+.public-fit {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 18px;
+}
+
+.public-fit-card {
+  padding: 24px 24px 26px;
+  border: 1px solid rgba(79, 111, 94, 0.11);
+  border-radius: 27px;
+  background: rgba(255, 255, 255, 0.66);
+}
+
+.public-fit-card.is-good {
+  background: rgba(236, 245, 234, 0.86);
+}
+
+.public-fit-card.is-careful {
+  background: rgba(255, 248, 235, 0.86);
+}
+
+.public-fit-card h3 {
+  margin: 0;
+  color: #3b5a4d;
+  font-size: 17px;
+  letter-spacing: -0.04em;
+}
+
+.public-final-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+@media (max-width: 980px) {
+  .public-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .public-fit {
+    grid-template-columns: 1fr;
+  }
+
+  .public-final-cta {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .public-final-actions {
+    justify-content: flex-start;
+  }
+}
+
+@media (max-width: 560px) {
+  .public-detail-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.public-journey {
+  margin-top: 46px;
+  padding: 30px 28px;
+  border: 1px solid rgba(79, 111, 94, 0.11);
+  border-radius: 30px;
+  background: rgba(255, 253, 248, 0.82);
+  box-shadow: 0 16px 42px rgba(73, 96, 82, 0.07);
+}
+
+.public-journey-head h2 {
+  margin: 0;
+  color: #2f4e42;
+  font-size: clamp(26px, 3.4vw, 38px);
+  font-weight: 950;
+  line-height: 1.15;
+  letter-spacing: -0.06em;
+  word-break: keep-all;
+}
+
+.public-journey-list {
+  display: grid;
+  gap: 14px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.public-journey-list li {
+  display: grid;
+  grid-template-columns: 74px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.public-journey-list li > span {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: #e8f1e7;
+  color: #527560;
+  font-size: 12px;
+  font-weight: 950;
+}
+
+.public-journey-list strong {
+  color: #405e50;
+  font-size: 15px;
+}
+
+.public-journey-list p {
+  margin: 4px 0 0;
+  color: #6b7f76;
+  font-size: 13.5px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.public-samples {
+  margin-top: 18px;
+  padding: 26px 28px;
+  border: 1px solid rgba(79, 111, 94, 0.11);
+  border-radius: 30px;
+  background: rgba(240, 245, 236, 0.82);
+}
+
+.public-samples h3 {
+  margin: 0;
+  color: #3b5a4d;
+  font-size: 19px;
+  letter-spacing: -0.04em;
+}
+
+.public-samples > p {
+  margin: 9px 0 0;
+  color: #647b70;
+  font-size: 13.5px;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
+.public-samples ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 18px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.public-samples li {
+  color: #5d7469;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+@media (max-width: 560px) {
+  .public-journey,
+  .public-samples {
+    padding: 22px 18px;
+    border-radius: 24px;
+  }
+
+  .public-journey-list li {
+    grid-template-columns: 62px 1fr;
+    gap: 10px;
+  }
+
+  .public-samples ul {
+    grid-template-columns: 1fr;
+  }
+}

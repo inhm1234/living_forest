@@ -37,7 +37,8 @@ rsync -a --delete \
   --exclude '/*.txt' \
   "$ROOT_DIR/" "$DIST_DIR/"
 
-# ads.txt is the one intentional public text file.
+# ads.txt and robots.txt are the intentional public text files.
 cp "$ROOT_DIR/ads.txt" "$DIST_DIR/ads.txt"
+cp "$ROOT_DIR/robots.txt" "$DIST_DIR/robots.txt"
 
 printf 'Built production artifact: %s\n' "$DIST_DIR"

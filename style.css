@@ -10825,3 +10825,251 @@ body.is-garden-inventory-manager-open { overflow: hidden; }
   .records-calendar { padding: 10px 9px 8px; }
   .records-calendar-cell { border-radius: 10px; font-size: 11px; }
 }
+
+
+/* =========================================================
+   2026-12-21 숲 맛보기 체험 (로그인 없이 구경하기)
+   ========================================================= */
+.guest-preview-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 54px;
+  gap: 9px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 1px solid rgba(96, 136, 112, 0.26);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  color: #4b715d;
+  font-size: 15px;
+  font-weight: 950;
+  box-shadow: 0 12px 24px rgba(74, 104, 86, 0.1);
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
+}
+
+.guest-preview-button:hover {
+  transform: translateY(-1px);
+  background: #fff;
+  box-shadow: 0 16px 28px rgba(74, 104, 86, 0.14);
+}
+
+.guest-preview-button small {
+  font-size: 12px;
+  font-weight: 850;
+  color: #7a9483;
+}
+
+.guest-preview-mark {
+  font-size: 17px;
+  line-height: 1;
+}
+
+.guest-preview-note {
+  margin: 9px 2px 0;
+  color: rgba(122, 109, 146, 0.78);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.guest-preview-banner {
+  position: sticky;
+  top: 0;
+  z-index: 45;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px 12px;
+  margin: -20px -18px 14px;
+  padding: 11px 14px;
+  border: 1px solid rgba(199, 166, 87, 0.28);
+  border-top: 0;
+  border-radius: 0 0 20px 20px;
+  background: rgba(255, 250, 232, 0.97);
+  box-shadow: 0 12px 28px rgba(146, 119, 60, 0.14);
+  color: #6c5a2f;
+  backdrop-filter: blur(10px);
+}
+
+.guest-preview-banner-text {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 750;
+  line-height: 1.5;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.guest-preview-banner-text strong {
+  color: #4f6c3d;
+  font-weight: 950;
+}
+
+.guest-preview-banner-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+
+.guest-preview-banner-kakao {
+  min-height: 32px;
+  padding: 0 13px;
+  border: 1px solid rgba(214, 184, 74, 0.55);
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe978 0%, #ffe15b 100%);
+  color: #3d2e22;
+  font-size: 12px;
+  font-weight: 950;
+  box-shadow: 0 8px 16px rgba(203, 168, 57, 0.2);
+  cursor: pointer;
+}
+
+.guest-preview-banner-exit {
+  min-height: 32px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #8a7a55;
+  font-size: 11.5px;
+  font-weight: 850;
+  cursor: pointer;
+}
+
+.guest-preview-garden .garden-nav .nav-action:not(#openRecord),
+.guest-preview-garden .garden-extra-nav {
+  opacity: 0.5;
+}
+
+.guest-preview-garden #openRecord {
+  box-shadow: 0 0 0 3px rgba(129, 183, 147, 0.22), 0 12px 22px rgba(86, 150, 105, 0.2);
+}
+
+.guest-preview-garden.is-guest-bloom .tree-wrap {
+  animation: guestTreeBloom 1.15s cubic-bezier(0.22, 0.9, 0.3, 1.12) both;
+}
+
+.guest-preview-garden.is-guest-bloom .heart-fruit-layer .heart-fruit {
+  animation: guestFruitBloom 0.9s 0.35s cubic-bezier(0.22, 1.2, 0.32, 1) both;
+}
+
+@keyframes guestTreeBloom {
+  0% { transform: translateX(-50%) scale(0.82); filter: brightness(1.18); }
+  55% { transform: translateX(-50%) scale(1.04); filter: brightness(1.06); }
+  100% { transform: translateX(-50%) scale(1); filter: brightness(1); }
+}
+
+@keyframes guestFruitBloom {
+  0% { opacity: 0; transform: translate(-50%, -50%) rotate(var(--fruit-tilt, 0deg)) scale(0.2); }
+  70% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--fruit-tilt, 0deg)) scale(1.18); }
+  100% { opacity: 1; transform: translate(-50%, -50%) rotate(var(--fruit-tilt, 0deg)) scale(1); }
+}
+
+.guest-record-body {
+  margin-top: 14px;
+}
+
+.guest-record-guide {
+  margin: 0 0 12px;
+  color: #61788a;
+  font-size: 12.5px;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.guest-record-guide b {
+  color: #4f725d;
+}
+
+.guest-mood-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.guest-mood-choice {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid #e1e8e5;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #758a82;
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.guest-mood-choice:hover {
+  transform: translateY(-1px);
+  border-color: #cbded1;
+}
+
+.guest-mood-choice.selected {
+  border-color: #91bfa0;
+  background: #edf8ef;
+  color: #46745a;
+  box-shadow: inset 0 0 0 1px rgba(130, 186, 147, 0.14);
+}
+
+.guest-mood-choice.selected::before {
+  content: "✓";
+  margin-right: 5px;
+  color: #659a75;
+  font-size: 10px;
+  font-weight: 950;
+}
+
+.guest-record-label {
+  display: block;
+  margin: 15px 0 7px;
+  color: #607789;
+  font-size: 13px;
+  font-weight: 900;
+}
+
+.guest-record-note {
+  min-height: 18px;
+  margin: 8px 0 0;
+  color: #9a7a7a;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.45;
+}
+
+.guest-record-save:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+@media (max-width: 470px) {
+  .guest-preview-banner {
+    margin-left: -12px;
+    margin-right: -12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .guest-preview-banner {
+    padding: 9px 10px;
+  }
+
+  .guest-preview-banner-text {
+    font-size: 11.5px;
+  }
+
+  .guest-mood-choice {
+    padding: 8px 11px;
+    font-size: 11.5px;
+  }
+}
