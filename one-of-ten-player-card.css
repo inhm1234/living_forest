@@ -65,8 +65,8 @@ body.ootpc-open { overflow: hidden; }
 .ootpc-radar-card > header { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
 .ootpc-radar-card h3, .ootpc-coach-card h3, .ootpc-detail-card h3, .ootpc-profile-settings h3 { margin: 2px 0 0; color: #4a6054; font-size: 14px; }
 .ootpc-radar-card > header > span { padding: 4px 7px; border-radius: 999px; background: #edf4ec; color: #6f8375; font-size: 8px; font-weight: 900; }
-.ootpc-radar-wrap { position: relative; width: min(260px, 90%); margin: 5px auto 0; aspect-ratio: 1 / 1; }
-.ootpc-radar-wrap svg { width: 100%; height: 100%; overflow: visible; }
+.ootpc-radar-wrap { position: relative; width: min(260px, 90%); margin: 5px auto 12px; aspect-ratio: 1 / 1; }
+.ootpc-radar-wrap svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .ootpc-ring { fill: rgba(225,236,225,.24); stroke: rgba(91,119,99,.16); stroke-width: 1; }
 .ootpc-axis { stroke: rgba(91,119,99,.11); stroke-width: 1; }
 .ootpc-radar-shape { fill: rgba(101,143,112,.22); stroke: #6f9478; stroke-width: 2.2; stroke-linejoin: round; transition: all .35s ease; }
@@ -130,10 +130,9 @@ body.ootpc-open { overflow: hidden; }
 .oot-title-wrap .oot-acorn-chip, .ootf-title .ootf-acorn-chip { display: inline-flex !important; visibility: visible !important; opacity: 1; }
 
 @media (max-width: 620px) {
-  .ootpc-quick { grid-template-columns: auto minmax(0,1fr) auto auto; gap: 7px; }
+  .ootpc-quick { grid-template-columns: auto minmax(0,1fr) auto auto auto; gap: 7px; }
   .ootpc-quick-stats { min-width: 54px; }
-  .ootpc-quick-acorn { grid-column: 2 / 4; justify-self: start; margin-top: -2px; padding: 3px 7px; }
-  .ootpc-quick > i { grid-column: 4; grid-row: 1; }
+  .ootpc-quick-acorn { padding: 3px 7px; }
   .ootpc-quick.is-compact .ootpc-quick-acorn { display: none; }
   .ootpc-overlay { padding: 7px; align-items: end; }
   .ootpc-modal { max-height: calc(100dvh - 12px); border-radius: 24px 24px 14px 14px; }
@@ -148,9 +147,7 @@ body.ootpc-open { overflow: hidden; }
 
 @media (max-width: 390px) {
   .ootpc-quick-stats { display: none; }
-  .ootpc-quick { grid-template-columns: auto minmax(0,1fr) auto; }
-  .ootpc-quick-acorn { grid-column: 2; }
-  .ootpc-quick > i { grid-column: 3; }
+  .ootpc-quick { grid-template-columns: auto minmax(0,1fr) auto auto; }
   .ootpc-stat-grid { grid-template-columns: 1fr; }
   .ootpc-metric-list { grid-template-columns: 1fr 1fr; }
 }

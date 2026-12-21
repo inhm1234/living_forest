@@ -257,8 +257,8 @@ button:disabled { opacity: .45; cursor: default; }
   body.ootf-in-match .ootf-actions { padding: 4px; }
   body.ootf-in-match .ootf-actions button { min-height: 36px; font-size: 9px; }
   body.ootf-in-match .ootf-hand-panel { padding: 5px 7px; }
-  body.ootf-in-match .ootf-my-hand { min-height: 59px; gap: 5px; padding-top: 1px; }
-  body.ootf-in-match .ootf-number { width: min(17vw, 48px); max-height: 65px; border-radius: 11px; font-size: 23px; }
+  body.ootf-in-match .ootf-my-hand { min-height: 68px; gap: 5px; padding-top: 1px; }
+  body.ootf-in-match .ootf-number { width: min(17vw, 48px); border-radius: 11px; font-size: 23px; }
   body.ootf-in-match .ootf-hand-help { min-height: 10px; margin-top: 1px; font-size: 7px; }
   body.ootf-in-match .ootf-match-footer { font-size: 7px; }
 }

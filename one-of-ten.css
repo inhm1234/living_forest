@@ -504,7 +504,6 @@ body.oot-compact .oot-human-hand {
 }
 body.oot-compact .oot-number-card {
   width: min(18vw, 52px);
-  max-height: 69px;
   border-radius: 12px;
   font-size: 25px;
 }
@@ -2494,8 +2493,8 @@ body.oot-match-active .oot-no-reward-note { grid-area: note; }
   body.oot-compact.oot-match-active .oot-operation-card > span { font-size: 22px; }
   body.oot-compact.oot-match-active .oot-operation-card > small { font-size: 7px; }
   body.oot-compact.oot-match-active .oot-hand-panel { padding: 8px 9px 9px; border-radius: 18px; }
-  body.oot-compact.oot-match-active .oot-human-hand { min-height: 88px; gap: 8px; }
-  body.oot-compact.oot-match-active .oot-number-card { width: 68px; font-size: 34px; border-radius: 15px; }
+  body.oot-compact.oot-match-active .oot-human-hand { min-height: 104px; gap: 8px; }
+  body.oot-compact.oot-match-active .oot-number-card { width: 72px; font-size: 36px; border-radius: 15px; }
   body.oot-compact.oot-match-active .oot-hand-help { margin-top: 1px; font-size: 7px; }
   body.oot-compact.oot-match-active .oot-no-reward-note { display: none; }
 }
@@ -2662,7 +2661,7 @@ body.oot-match-active .oot-difficulty-row {
     width: 72px;
     font-size: 36px;
   }
-  body.oot-compact.oot-match-active .oot-human-hand { min-height: 94px; }
+  body.oot-compact.oot-match-active .oot-human-hand { min-height: 104px; }
 }
 
 
@@ -3038,4 +3037,10 @@ body.oot-match-active .oot-difficulty-row {
   .oot-acorn-chip small { display: none; }
   .oot-acorn-reward { padding: 11px 12px; border-radius: 15px; }
   .oot-acorn-reward-head > span { width: 34px; height: 34px; font-size: 19px; }
+}
+
+/* 플레이 카드 비율 유지 v1 — 높이가 아주 낮은 화면에서도 카드 비율(.72)을 지키며 한 화면에 들어오게 폭만 줄입니다. */
+@media (max-width: 600px) and (max-height: 700px) {
+  body.oot-compact.oot-match-active .oot-number-card { width: 60px; font-size: 30px; }
+  body.oot-compact.oot-match-active .oot-human-hand { min-height: 88px; }
 }
