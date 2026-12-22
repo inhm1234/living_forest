@@ -28,7 +28,7 @@
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v6-0";
+const WORLD_MODULE_VERSION = "forest-world-v6-1";
 const SECTOR_W = 3200;
 const WORLD_H = 1700;
 const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
@@ -1674,14 +1674,30 @@ function updateActiveSectorChip(sector, allowScroll = true) {
   if (!allowScroll) return;
   if (state.chipScrolledSector !== target) {
     state.chipScrolledSector = target;
-    const chip = els.sectorStrip.querySelector(`.world-sector-chip[data-sector="${target}"]`);
+    const strip = els.sectorStrip;
+    const chip = strip.querySelector(`.world-sector-chip[data-sector="${target}"]`);
     if (chip) {
-      const left = chip.offsetLeft;
-      const right = left + chip.offsetWidth;
-      const sl = els.sectorStrip.scrollLeft;
-      const sw = els.sectorStrip.clientWidth;
-      if (left < sl + 4) els.sectorStrip.scrollLeft = Math.max(0, left - 10);
-      else if (right > sl + sw - 4) els.sectorStrip.scrollLeft = right - sw + 10;
+      // offsetLeft는 offsetParent(탐험 바) 기준이라 스트립의 scrollLeft와 비교하면 어긋납니다.
+      // 뷰포트 좌표(getBoundingClientRect)로 스트립 내용 좌표를 구해 정확히 맞춥니다.
+      const stripRect = strip.getBoundingClientRect();
+      const chipRect = chip.getBoundingClientRect();
+      const sw = strip.clientWidth;
+      if (sw > 0 && chipRect.width > 0) {
+        const sl = strip.scrollLeft;
+        const left = chipRect.left - stripRect.left + sl;
+        const right = left + chipRect.width;
+        const maxScroll = Math.max(0, strip.scrollWidth - sw);
+        let next = sl;
+        if (right <= sw) {
+          // 1번~대상 칩이 스트립 폭 안에 다 들어오면(1·2번 숲 등) 왼쪽 끝까지 되돌립니다.
+          next = 0;
+        } else if (left < sl + 4) {
+          next = Math.max(0, left - 10);
+        } else if (right > sl + sw - 4) {
+          next = Math.min(maxScroll, Math.max(0, left + chipRect.width / 2 - sw / 2));
+        }
+        if (next !== sl) strip.scrollLeft = next;
+      }
     }
   }
 }
@@ -1755,6 +1771,14 @@ function stopCameraMotion() {
   cameraMomentum = null;
 }
 
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function easeInOutCubic(t) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+}
+
 /* 한 프레임에 transform 쓰기를 한 번만 합니다. 관성·트윈이 끝나면 스스로 멈춥니다. */
 function cameraFrame(now) {
   cameraRaf = 0;
@@ -1763,7 +1787,7 @@ function cameraFrame(now) {
   if (cameraTween) {
     const tween = cameraTween;
     const t = clamp((now - tween.start) / tween.dur, 0, 1);
-    const e = 1 - Math.pow(1 - t, 3);
+    const e = (tween.ease || easeOutCubic)(t);
     state.panX = tween.fromX + (tween.toX - tween.fromX) * e;
     state.panY = tween.fromY + (tween.toY - tween.fromY) * e;
     state.zoom = tween.fromZ + (tween.toZ - tween.fromZ) * e;
@@ -1835,7 +1859,7 @@ function applyCamera(animate = false) {
 }
 
 /* 대상 팬·줌을 즉시 적용하거나(애니메이션 없이) rAF 트윈으로 부드럽게 이동합니다. */
-function moveCameraTo(panX, panY, zoom, { animate = true, duration = 460 } = {}) {
+function moveCameraTo(panX, panY, zoom, { animate = true, duration = 460, ease = null } = {}) {
   const { vw, vh } = viewportSize();
   const toZ = clamp(zoom == null ? state.zoom : zoom, state.minZoom, state.maxZoom);
   const sw = worldWidth() * toZ;
@@ -1859,6 +1883,7 @@ function moveCameraTo(panX, panY, zoom, { animate = true, duration = 460 } = {})
     toZ,
     start: performance.now(),
     dur: Math.max(120, duration),
+    ease: typeof ease === "function" ? ease : null,
   };
   ensureCameraLoop();
 }
@@ -1873,16 +1898,25 @@ function zoomAroundLocal(px, py, nextZoom, duration = 0) {
   updateActiveZone();
 }
 
-/* 월드 픽셀 좌표를 화면 중앙(또는 anchorY)으로 가져옵니다. 먼 섹터(2칸 이상)로는
-   중간 섹터를 훑지 않도록 즉시 이동해 가상화 로딩을 목적지 주변만으로 좁힙니다. */
+/* 월드 픽셀 좌표를 화면 중앙(또는 anchorY)으로 가져옵니다. 2칸 이상 먼 섹터로도
+   거리와 상관없이 부드럽게 이동합니다 — 1칸 450ms 기준으로 거리에 비례하되 아주 먼
+   섹터(10칸+)는 1800ms 상한을 두고, 2칸 이상은 가감속(easeInOutCubic) 커브로 훑습니다.
+   이동 중 지나가는 중간 섹터 타일은 cameraFrame의 가상화 싱크가 프레임마다 교체합니다. */
+const JUMP_SECTOR_MS = 450;
+const JUMP_MAX_MS = 1800;
+
 function focusOnWorldPx(px, py, { zoom = 0, animate = true, anchorY = 0.52, zoneKey = "", sector = null, duration = 480 } = {}) {
   const { vw, vh } = viewportSize();
   const nextZoom = zoom ? clamp(zoom, state.minZoom, state.maxZoom) : state.zoom;
   const toX = vw * 0.5 - px * nextZoom;
   const toY = vh * anchorY - py * nextZoom;
   const targetSector = sector == null ? clamp(Math.floor(px / SECTOR_W), 0, state.worldSectors - 1) : sector;
-  const distantJump = Math.abs(targetSector - currentSector()) > 1;
-  moveCameraTo(toX, toY, nextZoom, { animate: animate && !distantJump, duration });
+  const sectorDistance = Math.abs(targetSector - currentSector());
+  const jumpDuration = sectorDistance > 0
+    ? Math.round(clamp(sectorDistance * JUMP_SECTOR_MS, JUMP_SECTOR_MS, JUMP_MAX_MS))
+    : duration;
+  const jumpEase = sectorDistance > 1 ? easeInOutCubic : null;
+  moveCameraTo(toX, toY, nextZoom, { animate, duration: jumpDuration, ease: jumpEase });
   const localXPct = ((clamp(px, 0, worldWidth() - 1) % SECTOR_W) / SECTOR_W) * 100;
   state.activeZone = zoneKey || nearestZoneKey(localXPct);
   state.chipScrolledSector = -1;

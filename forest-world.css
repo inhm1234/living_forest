@@ -818,6 +818,7 @@ body.forest-world-open { overflow: hidden; }
 .world-sector-step:hover { background: #e0f1e6; }
 .world-sector-step:active { transform: scale(0.92); }
 .world-sector-strip {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 3px;
