@@ -92,12 +92,20 @@
       "openForestWorld",
       "b1ApprToggle",
     ];
-    order.forEach(function (id) {
-      var el = byId(id);
-      if (!el) return;
-      el.classList.add("b1-tool");
-      tools.appendChild(el);
+    var desired = order.map(byId).filter(Boolean);
+    // 이미 같은 순서면 DOM을 건드리지 않습니다. (재배치가 다시 MutationObserver를 깨우는
+    // 자기 순환을 막고, 버튼이 mousedown~mouseup 사이에 분리되지 않게 합니다.)
+    var current = Array.prototype.slice.call(tools.children);
+    var sameOrder = current.length === desired.length && desired.every(function (el, index) {
+      return current[index] === el;
     });
+    if (!sameOrder) {
+      desired.forEach(function (el) {
+        el.classList.add("b1-tool");
+        tools.appendChild(el);
+      });
+    }
+    desired.forEach(function (el) { el.classList.add("b1-tool"); });
     var mission = byId("forestDailyChip");
     if (mission) {
       mission.classList.add("b1-tool-mission");
