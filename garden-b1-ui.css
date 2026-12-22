@@ -1,0 +1,1420 @@
+/* ==========================================================================
+   오늘의숲 · B-1 UI (풀스크린 정원 + 하늘 위 1줄 HUD + 👁️ 감상 모드)
+   - 기존 요소의 ID·이벤트·기능은 그대로 두고, 시각 배치만 B-1 레이아웃으로 정리합니다.
+   - 좌상단: 미니 알약(예힁 · 69일 / 🍎 69)
+   - 우상단: 반투명 글래스 아이콘 1줄(미션 · 소리 · 꾸미기 · 모두의 숲 · 👁️ 감상 모드)
+   - 하단: 기록 · [오늘 마음 남기기/완료] · 메뉴 3버튼 + 슬림 광고 바
+   - 👁️ 를 누르면 상단/하단/광고 UI가 부드럽게 숨고, 우상단 같은 자리의 「👁️ 보기」로 복귀
+   ========================================================================== */
+
+body.garden-b1 {
+  --b1-ad-h: 64px;
+  --b1-actions-h: 74px;
+}
+
+/* 내 정원(#gardenApp)이 보이는 동안에만 문서 스크롤을 잠가 login/맛보기 화면은 그대로 둡니다. */
+body.garden-b1:has(#gardenApp:not(.hidden)) {
+  overflow: hidden;
+}
+
+html:has(body.garden-b1 #gardenApp:not(.hidden)) {
+  height: 100%;
+  overflow: hidden;
+}
+
+body.garden-b1.garden-b1-appr {
+  background: #dbeaf5;
+}
+
+/* ── 전체 앱 프레임: 뷰포트 높이에 딱 맞춘 풀스크린 정원 ─────────────────── */
+body.garden-b1 #gardenApp {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 660px);
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0 auto;
+  padding: 0 !important;
+  overflow: hidden;
+  background: linear-gradient(180deg, #edf7f0 0%, #e4f3e8 100%);
+}
+
+body.garden-b1 #gardenApp > .garden-stage {
+  order: 1;
+  flex: 1 1 auto;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* 장식 모드(꾸미기)에서는 정원 아래 저장·보관함 도구가 보이도록 문서 흐름으로 풀어 줍니다. */
+body.garden-b1.is-garden-decorating,
+body.garden-b1.is-garden-decorating:has(#gardenApp:not(.hidden)) {
+  overflow: auto;
+}
+
+html:has(body.garden-b1.is-garden-decorating #gardenApp:not(.hidden)) {
+  height: auto;
+  overflow: auto;
+}
+
+body.garden-b1.is-garden-decorating #gardenApp {
+  height: auto;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overflow: visible;
+}
+
+body.garden-b1.is-garden-decorating #gardenApp > .garden-stage {
+  flex: 0 0 auto;
+  height: min(70dvh, 600px) !important;
+}
+
+body.garden-b1.is-garden-decorating #gardenApp > .garden-decorate-controls {
+  order: 2;
+  margin: 10px 12px 0 !important;
+  width: auto !important;
+}
+
+body.garden-b1.is-garden-decorating #gardenApp > .garden-adfit {
+  order: 3;
+}
+
+body.garden-b1.is-garden-decorating #b1Actions {
+  order: 4;
+}
+
+/* 옛 상단 3줄 적층(제목·목표 칩·미션 줄)과 옛 하단 메뉴(4+5)는 B-1에서 감춥니다.
+   각 버튼은 JS가 새 HUD·하단 바·메뉴 시트로 옮기므로 기능은 그대로 남습니다. */
+body.garden-b1 #gardenApp > .garden-header,
+body.garden-b1 #gardenApp > .garden-goal-row,
+body.garden-b1 #gardenApp > .forest-daily-row,
+body.garden-b1 #gardenApp > .garden-nav,
+body.garden-b1 #gardenApp > .garden-secondary-actions,
+body.garden-b1 #gardenApp > .growth-note,
+body.garden-b1 #gardenApp > .garden-adfit.hidden,
+body.garden-b1 #gardenStage > .stage-topline,
+body.garden-b1 #gardenStage > .garden-status-bar,
+body.garden-b1 #gardenStage > .heart-fruit-open,
+body.garden-b1 #gardenApp .forest-hud-tools,
+body.garden-b1 #gardenApp .header-actions {
+  display: none !important;
+}
+
+body.garden-b1 #gardenApp .hidden,
+body.garden-b1 .b1-hud [hidden],
+body.garden-b1 .b1-menu-sheet [hidden],
+body.garden-b1 .b1-special-slot [hidden] {
+  display: none !important;
+}
+
+/* ── 상단 하늘 위 HUD ─────────────────────────────────────────────────── */
+body.garden-b1 #gardenStage > .b1-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 39;
+  pointer-events: none;
+}
+
+body.garden-b1 .b1-top {
+  position: absolute;
+  top: 6px;
+  left: 10px;
+  right: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  pointer-events: none;
+}
+
+body.garden-b1 .b1-pills {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+body.garden-b1 .b1-tools {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+body.garden-b1 .b1-pills > * {
+  pointer-events: auto;
+}
+
+body.garden-b1 .b1-tools > * {
+  pointer-events: auto;
+}
+
+/* 좌상단 미니 알약: 예힁 · 69일 / 🍎 69 */
+body.garden-b1 .b1-pills > .account-pill,
+body.garden-b1 .b1-pills > .heart-fruit-open {
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  bottom: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 36px;
+  min-height: 36px;
+  max-width: none;
+  margin: 0;
+  padding: 0 9px;
+  border: 1px solid rgba(255, 255, 255, .88);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .55);
+  color: #213730;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(40, 80, 110, .12);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: transform .08s ease, background .15s ease;
+}
+
+body.garden-b1 .b1-pills > .account-pill:active,
+body.garden-b1 .b1-pills > .heart-fruit-open:active {
+  transform: scale(.96);
+}
+
+body.garden-b1 .b1-pills .account-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2fb06a;
+  box-shadow: 0 0 0 2.5px rgba(47, 176, 106, .2);
+}
+
+body.garden-b1 .b1-pills #accountName {
+  max-width: 74px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 800;
+  color: #213730;
+}
+
+body.garden-b1 .b1-pills .b1-day {
+  color: #3a4f49;
+  font-size: 12px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+body.garden-b1 .b1-pills .account-chevron {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  margin-left: 0;
+  color: #6d8480;
+  font-size: 11px;
+  transform: none;
+}
+
+body.garden-b1 .b1-pills > .heart-fruit-open {
+  gap: 3px;
+  padding: 0 10px 0 8px;
+}
+
+body.garden-b1 .b1-pills .heart-fruit-open-icon {
+  font-size: 14px;
+  line-height: 1;
+  filter: drop-shadow(0 1px 1px rgba(122, 50, 54, .18));
+}
+
+body.garden-b1 .b1-pills .heart-fruit-open b {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+body.garden-b1 .b1-pills .heart-fruit-open em {
+  min-width: 0;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #213730;
+  font-size: 12.5px;
+  font-weight: 900;
+  font-style: normal;
+  text-align: center;
+}
+
+/* 우상단 반투명 글래스 아이콘 1줄 (시각 34px 원 · 터치 40px) */
+body.garden-b1 .b1-tools > .b1-tool {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  color: #1d3831;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity .3s ease;
+}
+
+body.garden-b1 .b1-tools > .b1-tool::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(255, 255, 255, .82);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .42);
+  box-shadow: 0 2px 8px rgba(40, 80, 110, .12), inset 0 1px 0 rgba(255, 255, 255, .72);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+  transition: transform .08s ease, background .15s ease;
+}
+
+body.garden-b1 .b1-tools > .b1-tool > * {
+  position: relative;
+  z-index: 1;
+}
+
+body.garden-b1 .b1-tools > .b1-tool:active::before {
+  transform: scale(.9);
+}
+
+body.garden-b1 .b1-tools > .b1-tool:focus-visible {
+  outline: none;
+}
+
+body.garden-b1 .b1-tools > .b1-tool:focus-visible::before {
+  outline: 2px solid rgba(44, 151, 96, .72);
+  outline-offset: 1px;
+}
+
+/* 미션(3/3) */
+body.garden-b1 .b1-tools .forest-daily-chip {
+  display: grid;
+  place-items: center;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  transition: opacity .3s ease;
+}
+
+body.garden-b1 .b1-tools .forest-daily-chip:hover,
+body.garden-b1 .b1-tools .forest-daily-chip:active {
+  transform: none;
+  box-shadow: none;
+}
+
+body.garden-b1 .b1-tools .forest-daily-chip > span[aria-hidden="true"],
+body.garden-b1 .b1-tools .forest-daily-chip .forest-daily-chip-label {
+  display: none;
+}
+
+body.garden-b1 .b1-tools .forest-daily-chip .forest-daily-chip-count {
+  position: relative;
+  z-index: 1;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #1f5c3e;
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: -.04em;
+  line-height: 1;
+}
+
+body.garden-b1 .b1-tools .forest-daily-chip::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  background: #2fb06a;
+  box-shadow: 0 0 0 2px rgba(47, 176, 106, .18);
+  pointer-events: none;
+}
+
+body.garden-b1 .b1-tools .forest-daily-chip.is-complete::after {
+  background: #f0b23c;
+  box-shadow: 0 0 0 2px rgba(240, 178, 60, .2);
+}
+
+/* 소리 토글 */
+body.garden-b1 .b1-tools .forest-sound-toggle {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  font-size: 16px;
+  transition: opacity .3s ease;
+}
+
+body.garden-b1 .b1-tools .forest-sound-toggle:hover,
+body.garden-b1 .b1-tools .forest-sound-toggle:active,
+body.garden-b1 .b1-tools .forest-sound-toggle.is-on {
+  transform: none;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+body.garden-b1 .b1-tools .forest-sound-toggle .forest-sound-icon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+/* 꾸미기 · 모두의 숲 (기존 secondary-action 버튼을 아이콘으로) */
+body.garden-b1 .b1-tools > .secondary-action {
+  display: grid;
+  place-items: center;
+  gap: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  transition: opacity .3s ease;
+}
+
+body.garden-b1 .b1-tools .secondary-action .secondary-action-label {
+  display: none;
+}
+
+body.garden-b1 .b1-tools .secondary-action-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: #1d3831;
+}
+
+body.garden-b1 .b1-tools .secondary-action-icon > span {
+  display: block;
+  font-size: 17px;
+  line-height: 1;
+  transform: none;
+}
+
+body.garden-b1 .b1-tools .secondary-action-icon-decorate > span {
+  font-size: 0;
+}
+
+body.garden-b1 .b1-tools .secondary-action-icon-decorate > span::before {
+  content: "🎨";
+  font-size: 17px;
+  line-height: 1;
+}
+
+body.garden-b1 .b1-tools .secondary-action-decorate.is-active::before,
+body.garden-b1 .b1-tools .secondary-action-decorate[aria-pressed="true"]::before {
+  background: rgba(255, 255, 255, .72);
+  box-shadow: 0 0 0 2px rgba(47, 176, 106, .35), 0 2px 8px rgba(40, 80, 110, .12);
+}
+
+/* 👁️ 감상 모드 토글 */
+body.garden-b1 .b1-tools > .b1-appr-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 40px;
+  padding: 0;
+  border-radius: 999px;
+  transition: width .28s ease, padding .28s ease, opacity .3s ease;
+}
+
+body.garden-b1 .b1-tools > .b1-appr-toggle .b1-em {
+  font-size: 16px;
+  line-height: 1;
+}
+
+body.garden-b1 .b1-tools > .b1-appr-toggle .b1-appr-label {
+  display: none;
+  color: #1d3831;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+  letter-spacing: -.01em;
+}
+
+body.garden-b1.garden-b1-appr .b1-tools > .b1-appr-toggle {
+  width: auto;
+  padding: 0 12px;
+}
+
+body.garden-b1.garden-b1-appr .b1-tools > .b1-appr-toggle::before {
+  inset: 0;
+  background: rgba(255, 255, 255, .84);
+  box-shadow: 0 4px 14px rgba(24, 52, 44, .22), inset 0 1px 0 rgba(255, 255, 255, .9);
+}
+
+body.garden-b1.garden-b1-appr .b1-tools > .b1-appr-toggle .b1-appr-label {
+  display: inline;
+}
+
+/* 안내 칩 줄: 정원 소식(compact) + 다음 목표(중복일 땐 숨김) */
+body.garden-b1 .b1-info-row {
+  position: absolute;
+  top: 50px;
+  left: 10px;
+  right: 10px;
+  z-index: 38;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: none;
+}
+
+body.garden-b1 .b1-info-row > * {
+  pointer-events: auto;
+}
+
+body.garden-b1 .b1-info-row .garden-status-bar {
+  position: static;
+  top: auto;
+  left: auto;
+  transform: none;
+  flex: 0 1 auto;
+  width: auto;
+  min-width: 0;
+  max-width: 232px;
+  min-height: 34px;
+  margin: 0;
+  padding: 3px 4px 3px 7px;
+  border: 1px solid rgba(255, 255, 255, .86);
+  background: rgba(255, 255, 255, .58);
+  box-shadow: 0 2px 8px rgba(40, 80, 110, .12);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  transition: opacity .3s ease;
+}
+
+body.garden-b1 .b1-info-row .garden-status-main {
+  min-height: 26px;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 6px;
+}
+
+body.garden-b1 .b1-info-row .garden-status-icon {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+body.garden-b1 .b1-info-row .garden-status-text {
+  font-size: 10.5px;
+}
+
+body.garden-b1 .b1-info-row .garden-status-next {
+  height: 26px;
+  min-width: 42px;
+  padding: 0 5px 0 6px;
+}
+
+body.garden-b1 .b1-info-row .garden-goal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 214px;
+  height: 34px;
+  margin: 0;
+  padding: 0 11px 0 9px;
+  border: 1px solid rgba(255, 255, 255, .88);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .62);
+  color: #4f7256;
+  font-size: 11px;
+  font-weight: 850;
+  line-height: 1.25;
+  letter-spacing: -.015em;
+  box-shadow: 0 2px 8px rgba(40, 80, 110, .12);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: opacity .3s ease;
+}
+
+body.garden-b1 .b1-info-row .garden-goal-chip:hover {
+  transform: none;
+}
+
+/* 상단 완료 배지(오늘의 마음 남겼어요 · 마음 열매 N개)는 🍎 알약과 중복이라 제거 */
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="daily"] {
+  display: none !important;
+}
+
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="craftable"],
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="ready"] {
+  border-color: rgba(255, 236, 158, .96);
+  background: rgba(255, 250, 226, .82);
+}
+
+body.garden-b1 .b1-info-row .garden-goal-chip .garden-goal-chip-icon {
+  font-size: 13px;
+}
+
+body.garden-b1 .b1-info-row .garden-goal-chip .garden-goal-chip-text {
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 특별친구 정보 팝오버(헤더 슬롯에서 옮겨 온 자리) */
+body.garden-b1 .b1-special-slot {
+  position: absolute;
+  top: 50px;
+  right: 10px;
+  z-index: 45;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+body.garden-b1 .b1-special-slot .forest-unicorn-header-slot.is-popover-only {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: auto;
+  height: auto;
+  pointer-events: auto;
+}
+
+/* ── 하단 메인 액션 3개 (기록 · 오늘 마음 남기기/완료 · 메뉴) ─────────── */
+body.garden-b1 #b1Actions {
+  order: 2;
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 56px;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  max-width: 500px;
+  height: var(--b1-actions-h);
+  margin: 0 auto;
+  padding: 0 16px;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 20;
+  overflow: hidden;
+  transition: height .32s ease, opacity .28s ease, padding .32s ease;
+}
+
+body.garden-b1 #b1Actions > .nav-action {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 56px;
+  height: 56px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .92);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .48);
+  color: #1d3831;
+  box-shadow: 0 4px 14px rgba(40, 80, 110, .16), inset 0 1px 0 rgba(255, 255, 255, .85);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  cursor: pointer;
+  transition: transform .08s ease;
+}
+
+body.garden-b1 #b1Actions > .nav-action:active {
+  transform: scale(.9);
+}
+
+body.garden-b1 #b1Actions > .nav-action .nav-icon {
+  width: auto;
+  height: auto;
+  color: #1d3831;
+  font-size: 18px;
+  line-height: 21px;
+}
+
+body.garden-b1 #b1Actions > .nav-action .nav-icon svg {
+  display: block;
+  width: 19px;
+  height: 19px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+body.garden-b1 #b1Actions > .nav-action .nav-label {
+  color: #1d3831;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 11px;
+  letter-spacing: -.02em;
+}
+
+/* 중앙 강조 라운드 버튼: 오늘 마음 남기기 / 오늘 마음 완료 */
+body.garden-b1 #b1Actions > .nav-primary {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  height: 58px;
+  min-height: 58px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #258553 0%, #1a6c42 100%);
+  color: #fff;
+  font-size: 18px;
+  font-weight: 900;
+  letter-spacing: .01em;
+  white-space: nowrap;
+  box-shadow: 0 10px 22px rgba(24, 110, 66, .34), inset 0 1.5px 0 rgba(255, 255, 255, .35);
+  transition: transform .09s ease, box-shadow .15s ease, background .2s ease;
+}
+
+body.garden-b1 #b1Actions > .nav-primary:active {
+  transform: scale(.95);
+  box-shadow: 0 5px 12px rgba(24, 110, 66, .3);
+}
+
+body.garden-b1 #b1Actions > .nav-primary .nav-icon {
+  color: #fff8d6;
+  font-size: 20px;
+  line-height: 1;
+  filter: drop-shadow(0 2px 2px rgba(0, 60, 30, .25));
+}
+
+body.garden-b1 #b1Actions > .nav-primary .nav-icon svg {
+  display: block;
+  width: 21px;
+  height: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+body.garden-b1 #b1Actions > .nav-primary .nav-label {
+  color: #fff;
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: .01em;
+}
+
+body.garden-b1 #b1Actions > .nav-primary.record-complete {
+  border: 0;
+  background: linear-gradient(135deg, #2b8e5a 0%, #1f7548 100%);
+  color: #fff;
+  box-shadow: 0 8px 18px rgba(24, 110, 66, .28), inset 0 1.5px 0 rgba(255, 255, 255, .3);
+}
+
+body.garden-b1 #b1Actions > .nav-primary.record-complete .nav-icon,
+body.garden-b1 #b1Actions > .nav-primary.record-complete .nav-label {
+  color: #fff;
+}
+
+body.garden-b1 #b1Actions > .nav-primary:focus-visible,
+body.garden-b1 #b1Actions > .nav-action:focus-visible,
+body.garden-b1 #b1MenuButton:focus-visible {
+  outline: 3px solid rgba(255, 255, 255, .96);
+  outline-offset: 3px;
+}
+
+/* 오른쪽 메뉴 버튼 */
+body.garden-b1 #b1MenuButton {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 56px;
+  height: 56px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, .92);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .48);
+  color: #1d3831;
+  box-shadow: 0 4px 14px rgba(40, 80, 110, .16), inset 0 1px 0 rgba(255, 255, 255, .85);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  cursor: pointer;
+  transition: transform .08s ease;
+}
+
+body.garden-b1 #b1MenuButton:active {
+  transform: scale(.9);
+}
+
+body.garden-b1 #b1MenuButton .b1-side-ico {
+  font-size: 17px;
+  font-weight: 900;
+  line-height: 19px;
+}
+
+body.garden-b1 #b1MenuButton .b1-side-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 11px;
+}
+
+body.garden-b1 #b1MenuButton .b1-menu-dot {
+  position: absolute;
+  top: 4px;
+  right: 7px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #ff5b3d;
+  box-shadow: 0 1px 5px rgba(180, 50, 30, .42);
+}
+
+body.garden-b1 #b1MenuButton .b1-menu-dot[hidden] {
+  display: none !important;
+}
+
+/* ── 슬림 배너 광고 바 (첫 화면 100% 노출) ─────────────────────────────── */
+body.garden-b1 #gardenApp > .garden-adfit,
+body.garden-b1 #gardenApp > #gardenAdFitSection {
+  order: 3;
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 100%;
+  height: var(--b1-ad-h);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid rgba(119, 145, 130, .12);
+  background: linear-gradient(180deg, rgba(240, 250, 243, .86) 0%, rgba(231, 246, 236, .94) 100%);
+  box-sizing: border-box;
+  overflow: hidden;
+  transition: height .32s ease, opacity .28s ease;
+}
+
+body.garden-b1 #gardenApp > #gardenAdFitSection .garden-adfit-label {
+  margin: 0;
+  color: #8ea19a;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: .1em;
+}
+
+body.garden-b1 #gardenApp > #gardenAdFitSection .garden-adfit-frame {
+  min-height: 50px;
+  height: 50px;
+  width: 320px;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+body.garden-b1 #gardenApp > #gardenAdFitSection[data-ad-format="desktop"] .garden-adfit-frame {
+  min-height: 100px;
+  height: 100px;
+}
+
+/* ── 👁️ 감상 모드 ─────────────────────────────────────────────────────── */
+body.garden-b1.garden-b1-appr .b1-pills > *,
+body.garden-b1.garden-b1-appr .b1-info-row > *,
+body.garden-b1.garden-b1-appr .b1-tools > .b1-tool:not(#b1ApprToggle),
+body.garden-b1.garden-b1-appr #gardenStage .animal-letter-carrier,
+body.garden-b1.garden-b1-appr #gardenStage .found-item-sparkle,
+body.garden-b1.garden-b1-appr #gardenStage .found-item-hint,
+body.garden-b1.garden-b1-appr #gardenStage .tree-call-status {
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.garden-b1.garden-b1-appr #gardenStage .animal-letter-carrier,
+body.garden-b1.garden-b1-appr #gardenStage .found-item-sparkle,
+body.garden-b1.garden-b1-appr #gardenStage .found-item-hint,
+body.garden-b1.garden-b1-appr #gardenStage .tree-call-status {
+  transition: opacity .3s ease;
+}
+
+body.garden-b1.garden-b1-appr #b1Actions {
+  height: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.garden-b1.garden-b1-appr #gardenApp > #gardenAdFitSection {
+  height: 0;
+  border-top-width: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+body.garden-b1.garden-b1-appr #gardenStage > .b1-hud {
+  z-index: 44;
+}
+
+/* ── 메뉴 바텀 시트 ───────────────────────────────────────────────────── */
+body.garden-b1 .b1-sheet-backdrop {
+  position: fixed;
+  z-index: 29;
+  inset: 0;
+  background: rgba(15, 32, 28, .34);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+}
+
+body.garden-b1 .b1-sheet-backdrop.hidden {
+  display: none;
+}
+
+body.garden-b1 .b1-sheet-backdrop:not(.hidden) {
+  animation: b1-fade-in .22s ease both;
+}
+
+body.garden-b1 .b1-menu-sheet {
+  position: fixed;
+  z-index: 30;
+  left: 50%;
+  bottom: 0;
+  width: min(100%, 460px);
+  max-height: min(86vh, 720px);
+  overflow: auto;
+  padding: 8px 14px calc(14px + env(safe-area-inset-bottom));
+  border: 1px solid rgba(255, 255, 255, .9);
+  border-bottom: 0;
+  border-radius: 26px 26px 0 0;
+  background: #fff;
+  box-shadow: 0 -14px 44px rgba(15, 40, 35, .24);
+  transform: translateX(-50%);
+}
+
+body.garden-b1 .b1-menu-sheet.hidden {
+  display: none;
+}
+
+body.garden-b1 .b1-menu-sheet:not(.hidden) {
+  animation: b1-sheet-rise .28s cubic-bezier(.2, .85, .25, 1) both;
+}
+
+body.garden-b1 .b1-menu-sheet .sheet-handle {
+  width: 40px;
+  height: 4px;
+  margin: 2px auto 8px;
+  border-radius: 2px;
+  background: #d7dfdf;
+}
+
+body.garden-b1 .b1-menu-sheet .sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px 4px 8px;
+}
+
+body.garden-b1 .b1-menu-sheet .sheet-head h2 {
+  margin: 0;
+  color: #21372f;
+  font-size: 20px;
+  font-weight: 900;
+  letter-spacing: -.04em;
+}
+
+body.garden-b1 .b1-menu-sheet .sheet-kicker {
+  margin: 0 0 2px;
+  color: #8ea08f;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: .1em;
+}
+
+body.garden-b1 .b1-menu-sheet #b1MenuClose {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #f0f4f3;
+  color: #4e625e;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+body.garden-b1 .b1-menu-sheet #b1MenuClose:active {
+  transform: scale(.92);
+}
+
+body.garden-b1 .b1-menu-list {
+  display: grid;
+  gap: 2px;
+  padding-top: 2px;
+}
+
+body.garden-b1 .b1-menu-row {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row > .nav-action,
+body.garden-b1 .b1-menu-sheet .b1-menu-row > .secondary-action {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  width: 100%;
+  min-height: 54px;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: #22342f;
+  box-shadow: none;
+  font-size: 15px;
+  font-weight: 800;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background .12s ease, transform .08s ease;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row > .nav-action:active,
+body.garden-b1 .b1-menu-sheet .b1-menu-row > .secondary-action:active {
+  background: #eef4f2;
+  transform: scale(.99);
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row > .nav-action::after,
+body.garden-b1 .b1-menu-sheet .b1-menu-row > .secondary-action::after {
+  content: "›";
+  flex: 0 0 auto;
+  color: #8a9b98;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row > #openMoreMenu::after {
+  transition: transform .18s ease;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row > #openMoreMenu.is-open::after {
+  transform: rotate(90deg);
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row .nav-icon,
+body.garden-b1 .b1-menu-sheet .b1-menu-row .secondary-action-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 12px;
+  background: #f0f5f3;
+  color: #5f7f6c;
+  box-shadow: none;
+  font-size: 18px;
+  line-height: 1;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row .nav-icon svg {
+  display: block;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row .secondary-action-icon > span {
+  display: block;
+  font-size: 18px;
+  line-height: 1;
+  transform: none;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row .nav-label,
+body.garden-b1 .b1-menu-sheet .b1-menu-row .secondary-action-label {
+  margin-right: auto;
+  color: #22342f;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row .nav-label-with-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row #friendCount {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #e6f3eb;
+  color: #1c7448;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row .nav-badge {
+  position: static;
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: #ff91ae;
+  color: #fff;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 900;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row .secondary-action-subcopy {
+  margin-left: 2px;
+  color: #6a7f7b;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+body.garden-b1 .b1-menu-sheet .b1-menu-row #openSpecialFriendShortcut.is-locked .secondary-action-icon {
+  background: #f3f0fa;
+  color: #8a79ad;
+}
+
+/* 원오브텐 대전 행: 메인(대전 열기) + 초대 알림 벨 + 도착 배지 */
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-card {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 54px;
+  padding: 0 6px 0 0;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  box-shadow: none;
+  cursor: default;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-main {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 11px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 54px;
+  padding: 0 6px;
+  border: 0;
+  background: transparent;
+  color: #22342f;
+  text-align: left;
+  cursor: pointer;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-main:active {
+  background: #eef4f2;
+  border-radius: 15px;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-main .secondary-action-main-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #fbf1dc;
+  font-size: 18px;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-main .secondary-action-label {
+  margin-right: 0;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-card.has-oot .secondary-action-oot-main .secondary-action-label::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: #ff5b3d;
+  box-shadow: 0 0 0 3px rgba(255, 91, 61, .16);
+  vertical-align: middle;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-alert {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #f0f5f3;
+  color: #5f7f6c;
+  font-size: 0;
+  line-height: 0;
+  cursor: pointer;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-alert::before {
+  content: "🔔";
+  font-size: 16px;
+  line-height: 1;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-alert.is-enabled {
+  background: #e1f4e5;
+  color: #3f7a5a;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-invites {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  background: #fff0ee;
+  color: #c5533a;
+  font-size: 11px;
+  font-weight: 850;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+body.garden-b1 .b1-menu-sheet .secondary-action-oot-invites[hidden] {
+  display: none !important;
+}
+
+/* 더보기 하위 메뉴(기존 moreMenuPanel) */
+body.garden-b1 .b1-more-submenu {
+  padding: 0 0 2px;
+}
+
+body.garden-b1 .b1-more-submenu .more-menu-panel {
+  position: static;
+  width: 100%;
+  margin: 0;
+  padding: 0 0 4px 44px;
+  display: grid;
+  gap: 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transform: none;
+  animation: none;
+  box-sizing: border-box;
+}
+
+body.garden-b1 .b1-more-submenu .more-menu-panel::after {
+  display: none;
+}
+
+body.garden-b1 .b1-more-submenu .more-menu-panel button {
+  min-height: 42px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  color: #3a4f49;
+}
+
+body.garden-b1 .b1-more-submenu .more-menu-panel button b {
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+body.garden-b1 .b1-more-submenu .more-menu-panel button:hover {
+  background: #eef4f2;
+}
+
+@keyframes b1-sheet-rise {
+  from {
+    opacity: .6;
+    transform: translateX(-50%) translateY(26px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+@keyframes b1-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* 토스트는 하단 바·광고 위로 */
+body.garden-b1 .toast {
+  bottom: max(calc(var(--b1-ad-h) + var(--b1-actions-h) + 10px), calc(env(safe-area-inset-bottom) + 150px));
+  z-index: 60;
+}
+
+/* 심장 열매 세리머니 중에는 HUD를 함께 비웁니다. */
+body.garden-b1 #gardenApp.is-heart-fruit-ceremony .b1-hud {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* 데스크톱: 폰 폭에 가까운 깔끔한 정원 기둥 + 광고 320×100 */
+@media (min-width: 721px) {
+  body.garden-b1 {
+    --b1-ad-h: 114px;
+  }
+
+  body.garden-b1 #gardenApp {
+    width: min(100%, 560px);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, .5), 0 24px 60px rgba(60, 90, 72, .14);
+  }
+
+  body.garden-b1 #b1Actions {
+    max-width: 460px;
+  }
+
+  body.garden-b1 .b1-top {
+    left: 14px;
+    right: 10px;
+  }
+
+  body.garden-b1 .b1-info-row {
+    left: 14px;
+    right: 14px;
+  }
+}
+
+/* 좁은 폰(≤374px): 알약을 조금 더 조이고 40px 터치 영역은 유지 */
+@media (max-width: 374px) {
+  body.garden-b1 .b1-pills > .account-pill,
+  body.garden-b1 .b1-pills > .heart-fruit-open {
+    gap: 3px;
+    padding: 0 8px;
+    font-size: 11px;
+  }
+
+  body.garden-b1 .b1-pills #accountName,
+  body.garden-b1 .b1-pills .b1-day {
+    font-size: 11px;
+  }
+
+  body.garden-b1 .b1-pills .account-dot,
+  body.garden-b1 .b1-pills .account-chevron {
+    display: none;
+  }
+
+  body.garden-b1 .b1-pills .heart-fruit-open em {
+    font-size: 11.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body.garden-b1 #b1Actions,
+  body.garden-b1 #gardenApp > #gardenAdFitSection,
+  body.garden-b1 .b1-tools > .b1-tool,
+  body.garden-b1 .b1-tools > .b1-appr-toggle,
+  body.garden-b1 .b1-pills > *,
+  body.garden-b1 .b1-info-row > *,
+  body.garden-b1 #gardenStage .animal-letter-carrier,
+  body.garden-b1 #gardenStage .found-item-sparkle,
+  body.garden-b1 #gardenStage .found-item-hint {
+    transition: none !important;
+  }
+
+  body.garden-b1 .b1-menu-sheet:not(.hidden),
+  body.garden-b1 .b1-sheet-backdrop:not(.hidden) {
+    animation: none;
+  }
+}

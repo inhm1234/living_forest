@@ -72,6 +72,7 @@
   <link rel="stylesheet" href="forest-daily-activities.css?v=forest-daily-activities-v1-0" />
   <link rel="stylesheet" href="forest-album-card.css?v=forest-album-card-v1-0" />
   <link rel="stylesheet" href="forest-world.css?v=forest-world-v6-0" />
+  <link rel="stylesheet" href="garden-b1-ui.css?v=garden-b1-ui-v1" />
   <script>
     // DEV 주소에서는 실제 GA4로 전송하지 않아 운영 통계를 섞지 않습니다.
     // 운영 루트(/)에 같은 파일을 반영하면 G-YC872G7MH1로 자동 전송됩니다.
@@ -114,7 +115,7 @@
   </script>
 
 </head>
-<body>
+<body class="garden-b1">
   <!-- PHASE 8.5: 완성 나무 기록 카드를 받은 비로그인 방문자에게만 보이는 가벼운 소개 화면입니다.
        공유 링크에는 사용자·친구·나무 식별자나 한마디 원문을 포함하지 않습니다. -->
   <section class="shared-memory-entry hidden" id="sharedMemoryEntry" aria-labelledby="sharedMemoryEntryTitle">
@@ -1074,6 +1075,27 @@
     <p class="sheet-footnote account-menu-footnote">로그아웃하기 전 확인창이 한 번 더 나타나요.</p>
   </section>
 
+  <!-- B-1 UI: 메뉴 바텀 시트. 기존 편지함·친구·원오브텐 대전·특별친구·더보기 버튼을 garden-b1-ui.js가 이 안으로 옮깁니다. -->
+  <div class="b1-sheet-backdrop hidden" id="b1MenuBackdrop" aria-hidden="true"></div>
+  <section class="bottom-sheet b1-menu-sheet hidden" id="b1MenuSheet" role="dialog" aria-modal="true" aria-labelledby="b1MenuTitle">
+    <div class="sheet-handle"></div>
+    <div class="sheet-head">
+      <div>
+        <p class="sheet-kicker">GARDEN MENU</p>
+        <h2 id="b1MenuTitle">메뉴</h2>
+      </div>
+      <button class="close-button" id="b1MenuClose" type="button" aria-label="메뉴 닫기">×</button>
+    </div>
+    <div class="b1-menu-list" id="b1MenuList">
+      <div class="b1-menu-row" data-b1-row="letters"></div>
+      <div class="b1-menu-row" data-b1-row="friends"></div>
+      <div class="b1-menu-row b1-menu-row-oot" data-b1-row="oot"></div>
+      <div class="b1-menu-row" data-b1-row="special"></div>
+      <div class="b1-menu-row b1-menu-row-more" data-b1-row="more"></div>
+    </div>
+    <div class="b1-more-submenu" id="b1MoreSubmenu"></div>
+  </section>
+
   <!-- 상상둥의 작업실 포인트 연동 (blog-points-link.js) -->
   <div class="bfp-scrim hidden" id="blogPointsScrim" aria-hidden="true"></div>
   <section class="bottom-sheet bfp-sheet hidden" id="blogPointsSheet" role="dialog" aria-modal="true" aria-labelledby="blogPointsSheetTitle">
@@ -1665,6 +1687,7 @@
   <script src="forest-letter-friend.js?v=forest-letter-friend-v1-0" defer></script>
   <script src="forest-ambience-sfx.js?v=forest-ambience-sfx-v1-0" defer></script>
   <script src="forest-daily-activities.js?v=forest-daily-activities-v1-0" defer></script>
+  <script src="garden-b1-ui.js?v=garden-b1-ui-v1" defer></script>
   <script src="forest-album-card.js?v=forest-album-card-v1-0" defer></script>
   <script type="module" src="tree-animal-call.js?v=tree-call-decorate-fix-v2"></script>
   <script src="public-adfit.js?v=adsense-review-prep-v3" defer></script>
