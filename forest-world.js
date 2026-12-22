@@ -20,11 +20,15 @@
  *  · 1단계 확장: 💛 마음 보상(작업실 +3P, 하루 5회 · 마일스톤 3단계 · 받은 마음 오라)
  *      🤝 이웃/맞이웃 · 🎁 날짜 결정적 숨은 보물(황금 도토리·희귀 나비·작은 여우, +5P)
  *      ✨ 공동 숲 마음 축제 게이지(이번 주 50개 목표 · 오로라/반딧불)
+ *  · 2단계 확장: ❄️ 겨울 눈송이 시즌 연출(KST 12~2월 · 눈사람/리스 장식 · 시즌 on/off)
+ *      📮 도착한 마음 답장하기(reply_world_cheer · 4종 감사 스탬프 · 내 답장 말풍선)
+ *      🏕️ 나무 옆 소품 꾸미기(side_prop · set_my_world_prop · 해금/잠금 사유)
+ *      🌦️ KST 결정적 특별 날씨(맑음/함박눈/보슬비/유성우) + 🌠 유성우 소원(make_world_wish · +5P)
  *  · 모듈은 app.html 에서 지연 로드되며, 월드를 열기 전까지는 어떤 요청도 보내지 않습니다.
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v5-0";
+const WORLD_MODULE_VERSION = "forest-world-v6-0";
 const SECTOR_W = 3200;
 const WORLD_H = 1700;
 const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
@@ -146,6 +150,42 @@ const HEART_STAMP_MAP = new Map([
 ]);
 const HEART_NOTE_MAX = 40;
 const HEART_NOTES_LIMIT = 8;
+const WISH_NOTE_MAX = 40;
+
+/* 📮 받은 마음에 남기는 답장 스탬프 4종 (서버 reply_world_cheer 허용 키와 1:1) */
+const REPLY_STAMPS = [
+  { key: "thanks", icon: "💛", label: "고마워요" },
+  { key: "strength", icon: "🌿", label: "힘이 나요" },
+  { key: "warm", icon: "☕", label: "따뜻해요" },
+  { key: "together", icon: "✨", label: "함께 걸어요" },
+];
+const REPLY_STAMP_MAP = new Map(REPLY_STAMPS.map((s) => [s.key, s]));
+const REPLY_STAMP_LABELS = {
+  thanks: "고마워요 💛",
+  strength: "힘이 나요 🌿",
+  warm: "따뜻해요 ☕",
+  together: "함께 걸어요 ✨",
+};
+
+/* 🏕️ 나무 옆 소품 6종 (서버 set_my_world_prop 허용 키와 1:1) */
+const SIDE_PROPS = [
+  { key: "none", icon: "➖", label: "없음", desc: "소품 없이 나무만 있어요." },
+  { key: "sign", icon: "🪧", label: "표지판", desc: "정원 이름이 적힌 작은 나무 표지판이에요." },
+  { key: "bench", icon: "🪑", label: "벤치", desc: "나무 그늘 아래 쉬어 가는 작은 벤치예요." },
+  { key: "lantern", icon: "🏮", label: "온기 랜턴", desc: "밤에도 포근한 빛을 내는 랜턴이에요." },
+  { key: "snowman", icon: "⛄", label: "겨울 눈사람", desc: "겨울 시즌(12~2월) 한정! 나무 옆 눈사람 친구예요." },
+  { key: "tent", icon: "⛺", label: "작은 텐트", desc: "숲에서 하룻밤 캠핑하는 작은 텐트예요." },
+];
+const SIDE_PROP_MAP = new Map(SIDE_PROPS.map((p) => [p.key, p]));
+
+/* 🌦️ KST 날짜+시간대 결정적 날씨 (URL ?weather=meteor|rain|snow|clear 프리뷰 지원) */
+const WEATHER_META = {
+  clear: { key: "clear", icon: "☀️", label: "맑음", special: false, desc: "맑고 잔잔한 숲이에요. 나무들이 햇살을 듬뿍 받고 있어요." },
+  snow: { key: "snow", icon: "❄️", label: "함박눈", special: true, desc: "함박눈이 소복소복 내려요. 나무 가지마다 눈이 소복이 쌓여요." },
+  rain: { key: "rain", icon: "🌦️", label: "보슬비", special: true, desc: "보슬보슬 잎사귀 우산 아래로 비가 내려요. 흙이 촉촉해지는 소리가 들려요." },
+  meteor: { key: "meteor", icon: "🌠", label: "유성우", special: true, desc: "밤하늘에 별똥별이 쏟아져요. 별똥별을 보며 오늘의 소원을 빌어 보세요." },
+};
+const WEATHER_PERIOD_LABELS = { night: "저녁·밤 (19~04시)", morning: "아침", day: "낮", sunset: "저녁" };
 
 /* 💛 마음 나누기 마일스톤 3단계 (누적 보낸 마음 수 기준) */
 const MILESTONES = [
@@ -254,6 +294,14 @@ const state = {
   modal: "",
   festivalNotified: false,
   milestoneToastShown: "",
+  weather: { key: "clear", preview: false, period: "day", winter: false },
+  season: { winter: false, on: false },
+  weatherBuilt: "",
+  wishes: { loaded: false, wishDate: "", wishCount: 0, myWish: "", myWishAt: "", busy: false },
+  myProps: { loaded: false, items: new Map() },
+  propBusy: false,
+  replyComposer: { cheerId: "", stamp: "thanks", note: "", busy: false },
+  replyOpen: false,
   loadedSectors: new Set(),
   loadingSectors: new Set(),
   worldSectors: MIN_SECTORS,
@@ -546,6 +594,10 @@ function worldTemplate() {
           <span class="world-festival-track" aria-hidden="true"><i id="worldFestivalFill"></i></span>
         </button>
         <button type="button" class="world-eco-chip world-milestone-chip" id="worldMilestoneButton" aria-haspopup="dialog" aria-controls="worldMilestoneModal"><span aria-hidden="true" id="worldMilestoneIcon">💛</span><b>보낸 마음</b><em id="worldSentCount">0</em></button>
+        <span class="world-eco-group">
+          <button type="button" class="world-eco-chip world-season-chip" id="worldSeasonButton" aria-pressed="true" title="겨울 시즌 연출을 켜고 꺼요"><span aria-hidden="true">❄️</span><b>겨울 시즌</b></button>
+          <button type="button" class="world-eco-chip world-weather-chip" id="worldWeatherButton" aria-haspopup="dialog" aria-controls="worldWeatherModal"><span aria-hidden="true" id="worldWeatherIcon">☀️</span><b id="worldWeatherLabel">맑음</b></button>
+        </span>
       </div>
 
       <div class="world-viewport" id="worldViewport" tabindex="0" aria-label="모두의 숲 캔버스. 끌어서 둘러보고, 나무를 눌러 관찰할 수 있어요.">
@@ -564,6 +616,14 @@ function worldTemplate() {
           <div class="world-sectors" id="worldSectors"></div>
         </div>
         <div class="world-tint" aria-hidden="true"></div>
+        <div class="world-weather" id="worldWeatherLayer" data-weather="clear" aria-hidden="true">
+          <span class="world-weather-sky"></span>
+          <div class="world-weather-frost"></div>
+          <div class="world-snow" id="worldSnowLayer"></div>
+          <div class="world-rain" id="worldRainLayer"></div>
+          <div class="world-leaf-umbrellas" id="worldLeafUmbrellas"></div>
+          <div class="world-meteors" id="worldMeteorLayer"></div>
+        </div>
       </div>
 
       <div class="world-loading" id="worldLoading">
@@ -617,6 +677,11 @@ function worldTemplate() {
           <button type="button" class="world-card-neighbor" id="worldCardNeighbor" aria-pressed="false">🤝 이웃 추가</button>
         </div>
         <div class="world-card-milestones" id="worldCardMilestones" hidden></div>
+        <div class="world-card-props" id="worldCardProps" hidden>
+          <p class="world-card-props-title"><span aria-hidden="true">🏕️</span> 옆 소품 꾸미기</p>
+          <div class="world-prop-grid" id="worldPropGrid" role="group" aria-label="나무 옆 소품 고르기"></div>
+          <p class="world-prop-desc" id="worldPropDesc"></p>
+        </div>
         <div class="world-card-decos-wrap">
           <p class="world-card-decos-title">대표 장식</p>
           <div class="world-card-decos" id="worldCardDecos"></div>
@@ -672,6 +737,15 @@ function worldTemplate() {
           <p class="world-modal-kicker">FOREST HEART FESTIVAL</p>
           <h3 class="world-modal-title" id="worldFestivalTitle"><span aria-hidden="true">✨</span> 공동 숲 마음 축제</h3>
           <div id="worldFestivalBody"></div>
+        </div>
+      </div>
+
+      <div class="world-modal hidden" id="worldWeatherModal" role="dialog" aria-modal="true" aria-labelledby="worldWeatherTitle">
+        <div class="world-modal-card">
+          <button type="button" class="world-modal-close" id="worldWeatherClose" aria-label="숲 날씨 닫기">×</button>
+          <p class="world-modal-kicker">FOREST WEATHER</p>
+          <h3 class="world-modal-title" id="worldWeatherTitle"><span aria-hidden="true" id="worldWeatherModalIcon">☀️</span> <span id="worldWeatherModalName">오늘의 숲 날씨</span></h3>
+          <div id="worldWeatherBody"></div>
         </div>
       </div>
 
@@ -1053,6 +1127,101 @@ function animalsMarkup() {
   }).join("");
 }
 
+/* ---------------- ❄️ 겨울 시즌 구역 장식 · 🏕️ 나무 옆 소품 아트워크 ---------------- */
+
+function winterSnowmanSvg() {
+  return `<svg viewBox="0 0 100 128" aria-hidden="true">
+    <ellipse cx="50" cy="122" rx="34" ry="7" fill="rgba(150,185,215,0.36)"/>
+    <circle cx="50" cy="94" r="27" fill="#f7fbff" stroke="#c9dcee" stroke-width="2"/>
+    <circle cx="50" cy="58" r="20" fill="#fbfdff" stroke="#c9dcee" stroke-width="2"/>
+    <circle cx="50" cy="30" r="15" fill="#ffffff" stroke="#c9dcee" stroke-width="2"/>
+    <path d="M30 4 H70 L64 18 H36 Z" fill="#6f9bc7"/>
+    <rect x="30" y="16" width="40" height="6" rx="3" fill="#9bc2e6"/>
+    <circle cx="45" cy="27" r="2.2" fill="#3e5668"/><circle cx="55" cy="27" r="2.2" fill="#3e5668"/>
+    <path d="M50 31 L60 35 L50 37 Z" fill="#f39a4a"/>
+    <circle cx="50" cy="48" r="2" fill="#3e5668"/><circle cx="50" cy="62" r="2" fill="#3e5668"/><circle cx="50" cy="77" r="2" fill="#3e5668"/>
+    <path d="M28 76 L8 64 M28 80 L6 84 M72 76 L92 64 M72 80 L94 84" stroke="#8b6a48" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M34 46 Q50 54 66 46" stroke="#e8748c" stroke-width="6" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function winterWreathSvg() {
+  return `<svg viewBox="0 0 96 120" aria-hidden="true">
+    <ellipse cx="48" cy="114" rx="26" ry="6" fill="rgba(150,185,215,0.3)"/>
+    <rect x="44" y="56" width="8" height="58" rx="3" fill="#8b6a48"/>
+    <path d="M62 86 L82 76 L86 80 L66 92 Z" fill="#a8865e"/>
+    <circle cx="48" cy="36" r="26" fill="none" stroke="#4f8a63" stroke-width="11"/>
+    <circle cx="48" cy="36" r="26" fill="none" stroke="#79b487" stroke-width="4" stroke-dasharray="7 9"/>
+    <circle cx="48" cy="10" r="4" fill="#e2576e"/><circle cx="26" cy="22" r="3.4" fill="#ffd166"/>
+    <circle cx="70" cy="22" r="3.6" fill="#e2576e"/><circle cx="24" cy="46" r="3.2" fill="#9bd3f5"/>
+    <circle cx="72" cy="46" r="3.4" fill="#ffd166"/>
+    <path d="M48 60 l8 4 -8 6 -8 -6 z" fill="#e2576e"/>
+    <path d="M34 52 q14 8 28 0" stroke="#f4f9ff" stroke-width="4" fill="none" stroke-linecap="round"/>
+  </svg>`;
+}
+
+function winterDecosMarkup() {
+  return `
+    <span class="world-winter-deco world-winter-deco-1">${winterSnowmanSvg()}</span>
+    <span class="world-winter-deco world-winter-deco-2">${winterSnowmanSvg()}</span>
+    <span class="world-winter-deco world-winter-deco-3">${winterWreathSvg()}</span>
+    <span class="world-winter-deco world-winter-deco-4">${winterWreathSvg()}</span>`;
+}
+
+const SIDE_PROP_SVG = {
+  sign: `<svg viewBox="0 0 72 92" aria-hidden="true">
+    <ellipse cx="36" cy="86" rx="24" ry="5" fill="rgba(40,70,52,0.22)"/>
+    <rect x="32" y="34" width="8" height="54" rx="3" fill="#9a7b52"/>
+    <path d="M8 14 H60 Q66 14 66 20 V38 Q66 44 60 44 H8 Q2 44 2 38 V20 Q2 14 8 14 Z" fill="#f6e6c4" stroke="#a88554" stroke-width="2.5"/>
+    <path d="M14 24 H54 M14 33 H42" stroke="#a88554" stroke-width="3" stroke-linecap="round"/>
+    <path d="M36 50 l5 2.6 -5 4 -5 -4 z" fill="#e2576e"/>
+  </svg>`,
+  bench: `<svg viewBox="0 0 84 60" aria-hidden="true">
+    <ellipse cx="42" cy="55" rx="36" ry="5" fill="rgba(40,70,52,0.2)"/>
+    <rect x="14" y="6" width="6" height="26" rx="2" fill="#8a6238"/>
+    <rect x="64" y="6" width="6" height="26" rx="2" fill="#8a6238"/>
+    <rect x="8" y="14" width="68" height="12" rx="4" fill="#c9975b" stroke="#8a6238" stroke-width="2.2"/>
+    <rect x="6" y="30" width="72" height="10" rx="3" fill="#d6a76b" stroke="#8a6238" stroke-width="2.2"/>
+    <rect x="14" y="40" width="6" height="15" rx="2" fill="#8a6238"/>
+    <rect x="64" y="40" width="6" height="15" rx="2" fill="#8a6238"/>
+  </svg>`,
+  lantern: `<svg viewBox="0 0 56 96" aria-hidden="true">
+    <ellipse cx="28" cy="91" rx="18" ry="5" fill="rgba(40,70,52,0.22)"/>
+    <circle class="world-prop-glow" cx="28" cy="34" r="24" fill="rgba(255,214,120,0.55)"/>
+    <rect x="25" y="46" width="6" height="44" rx="3" fill="#6f5236"/>
+    <path d="M14 18 L28 4 L42 18 Z" fill="#5b4632"/>
+    <rect x="15" y="18" width="26" height="28" rx="7" fill="#ffd98a" stroke="#5b4632" stroke-width="2.5"/>
+    <circle cx="28" cy="32" r="6" fill="#fff7d6"/>
+    <rect x="14" y="44" width="28" height="5" rx="2.5" fill="#5b4632"/>
+  </svg>`,
+  snowman: `<svg viewBox="0 0 60 84" aria-hidden="true">
+    <ellipse cx="30" cy="79" rx="20" ry="4.5" fill="rgba(120,160,200,0.35)"/>
+    <circle cx="30" cy="60" r="17" fill="#f7fbff" stroke="#c9dcee" stroke-width="2"/>
+    <circle cx="30" cy="36" r="12.5" fill="#fbfdff" stroke="#c9dcee" stroke-width="2"/>
+    <circle cx="30" cy="18" r="9.5" fill="#ffffff" stroke="#c9dcee" stroke-width="2"/>
+    <path d="M17 2 H43 L40 10 H20 Z" fill="#6f9bc7"/>
+    <rect x="17" y="9" width="26" height="4" rx="2" fill="#9bc2e6"/>
+    <circle cx="27" cy="16" r="1.5" fill="#3e5668"/><circle cx="33" cy="16" r="1.5" fill="#3e5668"/>
+    <path d="M30 19 L36 21.5 L30 23 Z" fill="#f39a4a"/>
+    <circle cx="30" cy="33" r="1.4" fill="#3e5668"/><circle cx="30" cy="43" r="1.4" fill="#3e5668"/>
+    <path d="M16 40 Q30 47 44 40" stroke="#e8748c" stroke-width="4" fill="none" stroke-linecap="round"/>
+  </svg>`,
+  tent: `<svg viewBox="0 0 96 68" aria-hidden="true">
+    <ellipse cx="48" cy="62" rx="42" ry="5" fill="rgba(40,70,52,0.2)"/>
+    <path d="M8 62 L48 6 L88 62 Z" fill="#e8b06a" stroke="#9b6a34" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M48 6 L48 62" stroke="#9b6a34" stroke-width="2" opacity="0.55"/>
+    <path d="M48 62 L36 62 L48 30 L60 62 Z" fill="#7a4f2a"/>
+    <path d="M8 62 L2 56 M88 62 L94 56" stroke="#9b6a34" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M44 6 H52 L50 0 H46 Z" fill="#e2576e"/>
+  </svg>`,
+};
+
+function sidePropMarkup(propKey) {
+  const key = SIDE_PROP_MAP.has(propKey) ? propKey : "none";
+  if (key === "none") return "";
+  return `<span class="world-tree-prop world-tree-prop-${key}" data-side-prop="${key}" aria-hidden="true">${SIDE_PROP_SVG[key] || ""}</span>`;
+}
+
 /* ---------------- 섹터 타일 풀(가상화) ---------------- */
 
 function tileInnerHtml(tileIndex) {
@@ -1061,6 +1230,7 @@ function tileInnerHtml(tileIndex) {
     <div class="world-far world-sector-far" aria-hidden="true">${buildFarMarkup()}</div>
     <div class="world-mid world-sector-mid" aria-hidden="true">${buildMidMarkup(sfx)}</div>
     <div class="world-props world-sector-props" aria-hidden="true">${buildPropsMarkup(sfx)}</div>
+    <div class="world-props world-winter-decos" aria-hidden="true">${winterDecosMarkup()}</div>
     <div class="world-sector-animals" aria-hidden="true">${animalsMarkup()}</div>
     <div class="world-entities world-sector-entities"></div>
     <div class="world-sector-critters" aria-hidden="true">${crittersMarkup()}</div>
@@ -1274,7 +1444,9 @@ function buildTreeElement(tree) {
   el.style.setProperty("--crown-y", `${Math.round(-art * crownFactor)}px`);
   el.style.setProperty("--sway-dur", `${swayDur}s`);
   el.style.setProperty("--sway-delay", `${swayDelay}s`);
-  el.setAttribute("aria-label", `${tree.sector_idx + 1}번 숲 · ${tree.garden_name} — ${trait.label}, 마음 ${tree.record_days}일째${isMe ? ", 내 나무" : ""}${neighbor ? (neighbor.is_mutual ? ", 맞이웃" : ", 이웃") : ""}${loveTier.key ? `, 받은 마음 ${Math.round(Number(tree.cheer_count) || 0)}개` : ""}. 눌러서 관찰하기`);
+  const propMeta = SIDE_PROP_MAP.get(tree.side_prop);
+  const propLabel = propMeta && propMeta.key !== "none" ? `, 옆 소품 ${propMeta.label}` : "";
+  el.setAttribute("aria-label", `${tree.sector_idx + 1}번 숲 · ${tree.garden_name} — ${trait.label}, 마음 ${tree.record_days}일째${isMe ? ", 내 나무" : ""}${neighbor ? (neighbor.is_mutual ? ", 맞이웃" : ", 이웃") : ""}${loveTier.key ? `, 받은 마음 ${Math.round(Number(tree.cheer_count) || 0)}개` : ""}${propLabel}. 눌러서 관찰하기`);
   el.innerHTML = `
     <span class="world-tree-anchor">
     <span class="world-tree-aura" aria-hidden="true"></span>
@@ -1288,6 +1460,7 @@ function buildTreeElement(tree) {
     <span class="world-tree-particles" aria-hidden="true">${particlesMarkup(tree, trait)}</span>
     <span class="world-tree-love" aria-hidden="true">${loveSparklesMarkup(loveTier, seed)}</span>
     ${neighborMark}
+    ${sidePropMarkup(tree.side_prop)}
     <span class="world-tree-decos" aria-hidden="true">${decorationsMarkup(tree)}</span>
     <span class="world-tree-tag"><span class="world-tree-tag-trait" aria-hidden="true">${trait.icon}</span><b>${escapeHtml(tree.garden_name)}</b>${isMe ? '<em>내 나무</em>' : ""}${neighborTag}<small>마음 ${Math.max(0, Number(tree.record_days) || 0)}일째</small>${Number(tree.cheer_count) > 0 ? `<span class="world-tree-cheer" data-tree-cheer>💛 ${Number(tree.cheer_count)}</span>` : '<span class="world-tree-cheer" data-tree-cheer hidden></span>'}</span>
     </span>`;
@@ -1813,6 +1986,321 @@ function applyTimeSlot(slot) {
   if (els.timeBadge) els.timeBadge.textContent = `${TIME_META[key].icon} ${TIME_META[key].label}`;
 }
 
+/* ---------------- ❄️ 겨울 시즌 · 🌦️ 특별 날씨 · 🌠 소원 ---------------- */
+
+function kstParts(date = new Date()) {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Seoul", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23",
+    }).formatToParts(date);
+    const get = (type) => Number(parts.find((p) => p.type === type)?.value);
+    const hour = get("hour");
+    return { y: get("year"), m: get("month"), d: get("day"), h: hour === 24 ? 0 : hour };
+  } catch (e) {
+    const kst = new Date(date.getTime() + 9 * 60 * 60 * 1000);
+    return { y: kst.getUTCFullYear(), m: kst.getUTCMonth() + 1, d: kst.getUTCDate(), h: kst.getUTCHours() };
+  }
+}
+
+/* 유성우가 잘 보이는 저녁·밤 시간대 (19시 ~ 04시) */
+function weatherPeriodFor(hour) {
+  if (hour >= 19 || hour < 4) return "night";
+  if (hour < 10) return "morning";
+  if (hour < 17) return "day";
+  return "sunset";
+}
+
+function isWinterMonth(month) {
+  return month === 12 || month === 1 || month === 2;
+}
+
+function winterOffStored() {
+  try { return window.localStorage.getItem("tf_world_winter_off") === "1"; } catch (e) { return false; }
+}
+
+function setWinterOffStored(off) {
+  try {
+    if (off) window.localStorage.setItem("tf_world_winter_off", "1");
+    else window.localStorage.removeItem("tf_world_winter_off");
+  } catch (e) { /* 저장이 안 돼도 이번 화면에는 적용 */ }
+}
+
+/* KST 날짜 + 시간대 기반 결정적 날씨. ?weather=meteor|rain|snow|clear 로 프리뷰(쓰기 없음) */
+function computeWeather(now = new Date()) {
+  const p = kstParts(now);
+  const period = weatherPeriodFor(p.h);
+  const winter = isWinterMonth(p.m);
+  let previewKey = "";
+  try { previewKey = String(new URL(window.location.href).searchParams.get("weather") || "").toLowerCase(); } catch (e) { previewKey = ""; }
+  if (previewKey && WEATHER_META[previewKey]) {
+    return { key: previewKey, preview: true, period, winter, month: p.m };
+  }
+  const dateKey = `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
+  const r = seeded(hashString(`tf-weather:${dateKey}:${period}`))();
+  let key = "clear";
+  if (period === "night" && r >= 0.86) key = "meteor";
+  else if (winter) key = r < 0.52 ? "snow" : "clear";
+  else key = r < 0.2 ? "rain" : "clear";
+  return { key, preview: false, period, winter, month: p.m };
+}
+
+function resolveSeason(winter) {
+  let seasonParam = "";
+  try { seasonParam = String(new URL(window.location.href).searchParams.get("season") || "").toLowerCase(); } catch (e) { seasonParam = ""; }
+  if (seasonParam === "winter" || seasonParam === "on") return { winter: true, on: true };
+  if (seasonParam === "off") return { winter: true, on: false };
+  return { winter: Boolean(winter), on: Boolean(winter) && !winterOffStored() };
+}
+
+function applyWeatherAndSeason({ rebuild = true } = {}) {
+  const weather = computeWeather();
+  const season = resolveSeason(weather.winter);
+  state.weather = { key: weather.key, preview: weather.preview, period: weather.period, winter: weather.winter };
+  state.season = season;
+  const meta = WEATHER_META[weather.key] || WEATHER_META.clear;
+  if (els.shell) {
+    els.shell.dataset.weather = weather.key;
+    els.shell.classList.toggle("is-winter", Boolean(season.on));
+  }
+  if (els.weatherLayer) els.weatherLayer.dataset.weather = weather.key;
+  if (els.seasonButton) {
+    els.seasonButton.hidden = !season.winter;
+    els.seasonButton.classList.toggle("is-off", !season.on);
+    els.seasonButton.setAttribute("aria-pressed", String(Boolean(season.on)));
+    els.seasonButton.setAttribute("aria-label", season.on ? "겨울 시즌 연출 끄기" : "겨울 시즌 연출 켜기");
+    const label = els.seasonButton.querySelector("b");
+    if (label) label.textContent = season.on ? "겨울 시즌" : "겨울 꺼짐";
+  }
+  if (els.weatherButton) {
+    els.weatherButton.dataset.weather = weather.key;
+    els.weatherButton.setAttribute("aria-label", `오늘의 숲 날씨: ${meta.label}. 눌러서 날씨 안내 보기`);
+  }
+  if (els.weatherIcon) els.weatherIcon.textContent = meta.icon;
+  if (els.weatherLabel) els.weatherLabel.textContent = meta.label;
+  if (rebuild) buildWeatherLayers();
+  if (state.modal === "weather") renderWeatherModal();
+}
+
+function buildWeatherLayers() {
+  const weather = state.weather.key;
+  const seasonOn = Boolean(state.season.on);
+  const heavySnow = weather === "snow";
+  /* 비·유성우 날에는 겨울 눈송이를 잠시 거둬 날씨가 섞여 보이지 않게 합니다. */
+  const snowOn = heavySnow || (seasonOn && weather !== "rain" && weather !== "meteor");
+  const narrow = (state.vw || window.innerWidth || 1280) <= 760;
+  const sig = `${snowOn ? (heavySnow ? "snow" : "winter") : "none"}|${weather}|${narrow ? "m" : "d"}`;
+  if (state.weatherBuilt === sig) return;
+  state.weatherBuilt = sig;
+
+  if (els.snowLayer) {
+    if (!snowOn) {
+      els.snowLayer.innerHTML = "";
+      els.snowLayer.dataset.heavy = "0";
+    } else {
+      const count = narrow ? 16 : 28;
+      const rnd = seeded(heavySnow ? 20261224 : 20261221);
+      let html = "";
+      for (let i = 0; i < count; i += 1) {
+        const left = (rnd() * 100).toFixed(1);
+        const size = heavySnow ? (8 + rnd() * 8).toFixed(1) : (5 + rnd() * 6).toFixed(1);
+        const dur = heavySnow ? (7 + rnd() * 6).toFixed(1) : (10 + rnd() * 9).toFixed(1);
+        const delay = (-(rnd() * Number(dur))).toFixed(1);
+        const drift = Math.round(rnd() * 140 - 70);
+        const spin = Math.round(rnd() * 360);
+        const op = (0.45 + rnd() * 0.45).toFixed(2);
+        html += `<i style="left:${left}%;--size:${size}px;--dur:${dur}s;--delay:${delay}s;--drift:${drift}px;--spin:${spin}deg;--op:${op}"></i>`;
+      }
+      els.snowLayer.innerHTML = html;
+      els.snowLayer.dataset.heavy = heavySnow ? "1" : "0";
+    }
+  }
+
+  if (els.rainLayer) {
+    if (weather !== "rain") {
+      els.rainLayer.innerHTML = "";
+    } else {
+      const count = narrow ? 12 : 24;
+      const rnd = seeded(20261225);
+      let html = "";
+      for (let i = 0; i < count; i += 1) {
+        const left = (rnd() * 108).toFixed(1);
+        const dur = (0.55 + rnd() * 0.5).toFixed(2);
+        const delay = (-(rnd() * 2)).toFixed(2);
+        const len = (18 + rnd() * 16).toFixed(0);
+        const op = (0.4 + rnd() * 0.4).toFixed(2);
+        html += `<i style="left:${left}%;--dur:${dur}s;--delay:${delay}s;--len:${len}px;--op:${op}"></i>`;
+      }
+      els.rainLayer.innerHTML = html;
+    }
+  }
+
+  if (els.leafUmbrellas) {
+    if (weather !== "rain") {
+      els.leafUmbrellas.innerHTML = "";
+    } else {
+      const leaf = `<svg viewBox="0 0 140 86" aria-hidden="true"><path d="M5 78 C 12 26 76 4 134 16 C 108 56 56 86 5 78 Z" fill="#7fb27a"/><path d="M7 76 C 46 58 90 38 128 18" fill="none" stroke="#4f8560" stroke-width="4" stroke-linecap="round"/><path d="M40 62 C 52 62 62 56 70 46 M72 44 C 84 42 96 34 104 24" fill="none" stroke="#5c9468" stroke-width="3" stroke-linecap="round"/></svg>`;
+      els.leafUmbrellas.innerHTML = `<span class="world-leaf-umbrella world-leaf-umbrella-1">${leaf}</span><span class="world-leaf-umbrella world-leaf-umbrella-2">${leaf}</span><span class="world-leaf-umbrella world-leaf-umbrella-3">${leaf}</span>`;
+    }
+  }
+
+  if (els.meteorLayer) {
+    if (weather !== "meteor") {
+      els.meteorLayer.innerHTML = "";
+    } else {
+      const count = narrow ? 5 : 8;
+      const rnd = seeded(20261226);
+      let html = "";
+      for (let i = 0; i < count; i += 1) {
+        const left = (30 + rnd() * 68).toFixed(1);
+        const top = (2 + rnd() * 30).toFixed(1);
+        const dur = (3.6 + rnd() * 3.4).toFixed(1);
+        const delay = (-(rnd() * 6)).toFixed(1);
+        const len = (90 + rnd() * 70).toFixed(0);
+        html += `<i style="left:${left}%;top:${top}%;--dur:${dur}s;--delay:${delay}s;--len:${len}px"></i>`;
+      }
+      for (let i = 0; i < (narrow ? 6 : 10); i += 1) {
+        const left = (rnd() * 100).toFixed(1);
+        const top = (rnd() * 36).toFixed(1);
+        const delay = (rnd() * 3).toFixed(1);
+        html += `<b style="left:${left}%;top:${top}%;animation-delay:-${delay}s">✦</b>`;
+      }
+      els.meteorLayer.innerHTML = html;
+    }
+  }
+}
+
+function toggleWinterSeason() {
+  if (!state.season.winter) return;
+  const next = !state.season.on;
+  setWinterOffStored(!next);
+  state.season = { ...state.season, on: next };
+  applyWeatherAndSeason({ rebuild: true });
+  toast(next ? "❄️ 겨울 시즌 연출을 켰어요. 눈송이와 눈사람이 다시 보여요!" : "❄️ 겨울 시즌 연출을 잠시 껐어요. 다시 누르면 켜져요.");
+}
+
+function renderWeatherModal() {
+  if (!els.weatherBody) return;
+  const meta = WEATHER_META[state.weather.key] || WEATHER_META.clear;
+  if (els.weatherModalIcon) els.weatherModalIcon.textContent = meta.icon;
+  if (els.weatherModalName) els.weatherModalName.textContent = `오늘의 숲 날씨 · ${meta.label}`;
+  const periodLabel = WEATHER_PERIOD_LABELS[state.weather.period] || "";
+  const previewTag = state.weather.preview ? '<span class="world-weather-preview-tag">미리보기</span>' : "";
+  const seasonNote = state.season.winter ? (state.season.on ? " · 겨울 시즌 ❄️" : " · 겨울 시즌 꺼짐") : "";
+  const w = state.wishes;
+  const countLine = w.loaded ? `<p class="world-wish-count">오늘 <b>${w.wishCount}명</b>이 별똥별에 소원을 빌었어요 🌠</p>` : "";
+  let wishBlock = "";
+  if (meta.special) {
+    if (w.myWish) {
+      wishBlock = `
+        <div class="world-wish-mine">
+          <p class="world-wish-mine-title"><span aria-hidden="true">🌠</span> 오늘 내가 빈 소원</p>
+          <p class="world-wish-mine-text">${escapeHtml(w.myWish)}</p>
+        </div>
+        <p class="world-wish-note">소원은 하루에 한 번 빌 수 있어요.${w.wishCount ? ` 오늘 ${w.wishCount}명이 함께 소원을 빌었어요.` : ""}</p>`;
+    } else {
+      wishBlock = `
+        <div class="world-wish-compose">
+          <label class="world-wish-label" for="worldWishInput"><span aria-hidden="true">🌠</span> 오늘의 소원 한마디 <small>선택 · 최대 40자</small></label>
+          <div class="world-wish-input-wrap">
+            <input type="text" id="worldWishInput" class="world-wish-input" data-wish-input maxlength="${WISH_NOTE_MAX}" placeholder="별똥별에 빌 소원을 적어 보세요" autocomplete="off" enterkeyhint="done" />
+            <span class="world-wish-counter" id="worldWishCounter" aria-hidden="true">0/${WISH_NOTE_MAX}</span>
+          </div>
+          <button type="button" class="world-wish-send" data-wish-send>🌠 소원 빌기</button>
+          <p class="world-wish-note">${state.me.loggedIn ? "하루에 한 번 소원을 빌 수 있어요. 작업실 포인트를 연동하면 +5P도 함께 받아요." : "로그인하면 별똥별에 소원을 빌 수 있어요."}</p>
+        </div>`;
+    }
+  } else {
+    wishBlock = '<p class="world-wish-note world-wish-calm">맑은 날이에요. 함박눈·보슬비·유성우 같은 특별한 날씨가 오면 별똥별에 소원을 빌 수 있어요 🌠</p>';
+  }
+  els.weatherBody.innerHTML = `
+    <div class="world-weather-head" data-weather="${meta.key}">
+      <span class="world-weather-big" aria-hidden="true">${meta.icon}</span>
+      <div>
+        <p class="world-weather-name">${meta.label} ${previewTag}</p>
+        <p class="world-weather-period">지금 시간대 · ${escapeHtml(periodLabel)}${seasonNote}</p>
+      </div>
+    </div>
+    <p class="world-weather-desc">${escapeHtml(meta.desc)}</p>
+    ${countLine}
+    ${wishBlock}`;
+  const input = els.weatherBody.querySelector("[data-wish-input]");
+  const counter = els.weatherBody.querySelector("#worldWishCounter");
+  if (input && counter) {
+    input.addEventListener("input", () => {
+      counter.textContent = `${Math.min(input.value.length, WISH_NOTE_MAX)}/${WISH_NOTE_MAX}`;
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      void handleMakeWish();
+    });
+  }
+}
+
+async function fetchWishesTodaySafe() {
+  try {
+    const row = await callWorldWishesToday();
+    state.wishes = {
+      loaded: true,
+      wishDate: String(row?.wish_date || ""),
+      wishCount: Math.max(0, Math.round(Number(row?.wish_count) || 0)),
+      myWish: String(row?.my_wish || ""),
+      myWishAt: String(row?.my_wish_created_at || ""),
+      busy: state.wishes.busy,
+    };
+    if (state.modal === "weather") renderWeatherModal();
+  } catch (e) { /* 오늘의 소원 조회 실패는 날씨 안내를 막지 않아요. */ }
+}
+
+async function handleMakeWish() {
+  if (state.wishes.busy) return;
+  if (!state.me.loggedIn) {
+    toast("맛보기로 구경 중이에요. 로그인하면 별똥별에 소원을 빌 수 있어요 🌠");
+    return;
+  }
+  const input = els.weatherBody?.querySelector("[data-wish-input]");
+  const raw = String(input?.value || "");
+  if (raw.trim().length > WISH_NOTE_MAX) {
+    toast("소원은 40자 안으로 적을 수 있어요.");
+    return;
+  }
+  const text = cleanHeartNoteInput(raw);
+  if (!text) {
+    toast("별똥별에 빌 소원 한마디를 적어 주세요 🌠");
+    return;
+  }
+  state.wishes.busy = true;
+  const sendBtn = els.weatherBody?.querySelector("[data-wish-send]");
+  if (sendBtn) sendBtn.disabled = true;
+  try {
+    const row = await callMakeWorldWish(text);
+    if (row) {
+      const added = Boolean(row.added);
+      const awarded = Math.max(0, Math.round(Number(row.awarded_points) || 0));
+      state.wishes = {
+        loaded: true,
+        wishDate: String(row.wish_date || state.wishes.wishDate),
+        wishCount: Math.max(0, Math.round(Number(row.wish_count) || state.wishes.wishCount)),
+        myWish: String(row.wish_text || text),
+        myWishAt: added ? new Date().toISOString() : state.wishes.myWishAt,
+        busy: false,
+      };
+      if (awarded > 0) syncBlogBalance(row.blog_points);
+      const rewardPart = awarded > 0 ? ` · 상상둥의 작업실 +${awarded}P 적립!` : "";
+      toast(added ? `🌠 별똥별에 소원을 빌었어요!${rewardPart}` : "오늘은 이미 소원을 빌었어요. 내일 별똥별이 다시 찾아와요 🌠");
+    }
+  } catch (error) {
+    const msg = String(error?.message || "");
+    if (msg.includes("NOT_AUTHENTICATED")) toast("로그인하면 별똥별에 소원을 빌 수 있어요 🌠");
+    else if (msg.includes("EMPTY_WISH")) toast("별똥별에 빌 소원 한마디를 적어 주세요 🌠");
+    else if (msg.includes("WISH_TOO_LONG")) toast("소원은 40자 안으로 적을 수 있어요.");
+    else toast("소원을 빌지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+  } finally {
+    state.wishes.busy = false;
+    if (state.modal === "weather") renderWeatherModal();
+  }
+}
+
 /* ---------------- 데이터 ---------------- */
 
 function normalizeTree(row) {
@@ -1837,6 +2325,7 @@ function normalizeTree(row) {
     x_pct: Number.isFinite(rawX) ? clamp(rawX, 0, 100) : parsed.x,
     y_pct: Number.isFinite(rawY) ? clamp(rawY, 30, 100) : parsed.y,
     cheer_count: Math.max(0, Math.round(Number(row.cheer_count) || 0)),
+    side_prop: SIDE_PROP_MAP.has(row.side_prop) ? row.side_prop : "none",
     updated_at: row.updated_at || "",
   };
 }
@@ -2213,12 +2702,68 @@ async function callTreeNotes(treeUserId, limit = HEART_NOTES_LIMIT) {
   if (error) throw error;
   const rows = Array.isArray(data) ? data : (data ? [data] : []);
   return rows.map((row) => ({
+    cheer_id: String(row?.cheer_id || ""),
     garden_name: String(row?.garden_name || "이름 없는 숲").slice(0, 40),
     stamp_key: HEART_STAMP_MAP.has(row?.stamp_key) ? row.stamp_key : HEART_STAMP_WARM.key,
     note: row?.note ? String(row.note).replace(/\s+/g, " ").trim().slice(0, HEART_NOTE_MAX) : "",
     cheer_date: String(row?.cheer_date || ""),
     created_at: String(row?.created_at || ""),
+    reply_stamp: REPLY_STAMP_MAP.has(row?.reply_stamp) ? row.reply_stamp : "",
+    reply_note: row?.reply_note ? String(row.reply_note).replace(/\s+/g, " ").trim().slice(0, HEART_NOTE_MAX) : "",
+    replied_at: String(row?.replied_at || ""),
   }));
+}
+
+async function callReplyCheer(cheerId, stampKey, note) {
+  const client = await getClient();
+  const { data, error } = await client.rpc("reply_world_cheer", {
+    p_cheer_id: cheerId,
+    p_stamp: stampKey,
+    p_note: note || null,
+  });
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows[0] || null;
+}
+
+async function callSetMyProp(propKey) {
+  const client = await getClient();
+  const { data, error } = await client.rpc("set_my_world_prop", { p_prop: propKey });
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows[0] || null;
+}
+
+async function callMyWorldProps() {
+  const client = await getClient();
+  const { data, error } = await client.rpc("get_my_world_props");
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  const map = new Map();
+  rows.forEach((row) => {
+    if (!row || !SIDE_PROP_MAP.has(row.prop_key)) return;
+    map.set(row.prop_key, { unlocked: Boolean(row.unlocked), reason: String(row.reason || "") });
+  });
+  return map;
+}
+
+async function callMakeWorldWish(wishText) {
+  const client = await getClient();
+  const { data, error } = await client.rpc("make_world_wish", {
+    p_wish_text: wishText,
+    p_blog_token: getBlogToken() || null,
+  });
+  if (error) throw error;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  return rows[0] || null;
+}
+
+async function callWorldWishesToday() {
+  const client = await getClient();
+  const { data, error } = await client.rpc("get_world_wishes_today");
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  return row || null;
 }
 
 async function refreshSummary() {
@@ -2328,6 +2873,8 @@ async function refreshMyStats({ silent = true } = {}) {
     state.myStats = { sentHearts: 0, sentToday: 0, receivedHearts: 0, loaded: true };
   }
   updateMilestoneUi();
+  renderCardProps();
+  if (state.me.loggedIn) void loadMyProps();
 }
 
 function updateNeighborUi() {
@@ -2555,14 +3102,19 @@ function openModal(name) {
   if (els.neighborModal) els.neighborModal.classList.toggle("hidden", name !== "neighbor");
   if (els.milestoneModal) els.milestoneModal.classList.toggle("hidden", name !== "milestone");
   if (els.festivalModal) els.festivalModal.classList.toggle("hidden", name !== "festival");
+  if (els.weatherModal) els.weatherModal.classList.toggle("hidden", name !== "weather");
   if (name === "neighbor") renderNeighborModal();
   if (name === "milestone") renderMilestoneModal();
   if (name === "festival") renderFestivalModal();
+  if (name === "weather") {
+    renderWeatherModal();
+    void fetchWishesTodaySafe();
+  }
 }
 
 function closeModal() {
   state.modal = "";
-  [els.neighborModal, els.milestoneModal, els.festivalModal].forEach((el) => el?.classList.add("hidden"));
+  [els.neighborModal, els.milestoneModal, els.festivalModal, els.weatherModal].forEach((el) => el?.classList.add("hidden"));
 }
 
 function playTreasureFx(el, treasure) {
@@ -2664,6 +3216,8 @@ async function fetchTreasuresSafe() {
 function closeVisitCard() {
   state.selectedUserId = "";
   state.heartNotesReq += 1;
+  state.replyComposer = { cheerId: "", stamp: REPLY_STAMPS[0].key, note: "", busy: false };
+  state.replyFocus = false;
   els.card?.classList.add("hidden");
   els.stage?.querySelectorAll(".world-tree.is-selected").forEach((el) => el.classList.remove("is-selected"));
 }
@@ -2710,15 +3264,58 @@ function syncHeartComposer() {
   els.cardNote?.classList.toggle("is-near-limit", raw.length >= HEART_NOTE_MAX);
 }
 
-function heartNoteMarkup(item) {
+function replyComposerMarkup(cheerId, initialStamp, initialNote) {
+  const stamps = REPLY_STAMPS.map((s) => `<button type="button" class="world-reply-stamp${s.key === initialStamp ? " is-selected" : ""}" data-reply-stamp="${s.key}" aria-pressed="${s.key === initialStamp}"><span aria-hidden="true">${s.icon}</span><b>${s.label}</b></button>`).join("");
+  const len = Math.min(String(initialNote || "").length, HEART_NOTE_MAX);
+  return `<div class="world-reply-compose" data-reply-compose="${escapeHtml(cheerId)}">
+    <p class="world-reply-compose-title"><span aria-hidden="true">📮</span> 답장 고르기</p>
+    <div class="world-reply-stamps" role="group" aria-label="답장 스탬프 고르기">${stamps}</div>
+    <div class="world-reply-note-wrap">
+      <input type="text" class="world-reply-note" data-reply-note maxlength="${HEART_NOTE_MAX}" placeholder="짧은 답장 한마디 (선택)" autocomplete="off" enterkeyhint="send" value="${escapeHtml(initialNote || "")}" />
+      <span class="world-reply-count" data-reply-count aria-hidden="true">${len}/${HEART_NOTE_MAX}</span>
+    </div>
+    <div class="world-reply-actions">
+      <button type="button" class="world-reply-send" data-reply-send>📮 답장 보내기</button>
+      <button type="button" class="world-reply-cancel" data-reply-cancel>취소</button>
+    </div>
+  </div>`;
+}
+
+function heartReplyMarkup(item, canEdit = false) {
+  if (!item.reply_stamp) return "";
+  const label = REPLY_STAMP_LABELS[item.reply_stamp] || "답장";
+  const replyNote = item.reply_note ? `<p class="world-heart-reply-note">${escapeHtml(item.reply_note)}</p>` : "";
+  const editBtn = canEdit
+    ? `<button type="button" class="world-heart-reply-edit" data-reply-open="${escapeHtml(item.cheer_id)}" data-reply-edit="1">✎ 답장 수정</button>`
+    : "";
+  return `<div class="world-heart-reply">
+    <span class="world-heart-reply-badge">${escapeHtml(label)}</span>
+    ${replyNote}
+    ${editBtn}
+  </div>`;
+}
+
+function heartNoteMarkup(item, isMe = false) {
   const stamp = heartStampFor(item.stamp_key);
   const when = heartDateLabel(item.cheer_date);
   const note = item.note ? `<p class="world-heart-item-note">${escapeHtml(item.note)}</p>` : "";
-  return `<li class="world-heart-item">
+  const canReply = Boolean(isMe && item.cheer_id);
+  const replied = Boolean(item.reply_stamp);
+  const composing = canReply && state.replyComposer.cheerId === item.cheer_id;
+  let replyBlock = "";
+  if (composing) {
+    replyBlock = replyComposerMarkup(item.cheer_id, state.replyComposer.stamp, state.replyComposer.note);
+  } else if (replied) {
+    replyBlock = heartReplyMarkup(item, canReply);
+  } else if (canReply) {
+    replyBlock = `<div class="world-heart-item-actions"><button type="button" class="world-heart-reply-btn" data-reply-open="${escapeHtml(item.cheer_id)}">📮 답장하기</button></div>`;
+  }
+  return `<li class="world-heart-item${replied ? " is-replied" : ""}${canReply ? " is-repliable" : ""}" data-cheer-id="${escapeHtml(item.cheer_id || "")}">
     <span class="world-heart-item-stamp" aria-hidden="true">${stamp.icon}</span>
     <div class="world-heart-item-body">
       <div class="world-heart-item-top"><b>${escapeHtml(item.garden_name)}</b><span class="world-heart-item-stampname">${stamp.label}</span><time>${escapeHtml(when)}</time></div>
       ${note}
+      ${replyBlock}
     </div>
   </li>`;
 }
@@ -2736,8 +3333,100 @@ function renderHeartNotes(userId) {
     if (els.cardNotesEmpty) els.cardNotesEmpty.hidden = false;
     return;
   }
-  els.cardNotes.innerHTML = notes.slice(0, HEART_NOTES_LIMIT).map(heartNoteMarkup).join("");
+  const isMe = Boolean(state.me.loggedIn && userId === state.me.userId);
+  els.cardNotes.innerHTML = notes.slice(0, HEART_NOTES_LIMIT).map((item) => heartNoteMarkup(item, isMe)).join("");
   if (els.cardNotesEmpty) els.cardNotesEmpty.hidden = true;
+  if (state.replyFocus) {
+    state.replyFocus = false;
+    const input = els.cardNotes.querySelector("[data-reply-note]");
+    if (input) {
+      try { input.focus({ preventScroll: true }); } catch (e) { /* 무시 */ }
+      const box = els.cardNotes.querySelector("[data-reply-compose]");
+      if (box && typeof box.scrollIntoView === "function") {
+        try { box.scrollIntoView({ block: "nearest" }); } catch (e) { /* 무시 */ }
+      }
+    }
+  }
+  syncReplyDraft();
+}
+
+function syncReplyDraft() {
+  if (!els.cardNotes || !state.replyComposer.cheerId) return;
+  const input = els.cardNotes.querySelector("[data-reply-note]");
+  const counter = els.cardNotes.querySelector("[data-reply-count]");
+  if (input) state.replyComposer.note = input.value;
+  if (counter) counter.textContent = `${Math.min(state.replyComposer.note.length, HEART_NOTE_MAX)}/${HEART_NOTE_MAX}`;
+}
+
+function syncReplyStamps() {
+  if (!els.cardNotes) return;
+  els.cardNotes.querySelectorAll("[data-reply-stamp]").forEach((btn) => {
+    const on = btn.dataset.replyStamp === state.replyComposer.stamp;
+    btn.classList.toggle("is-selected", on);
+    btn.setAttribute("aria-pressed", String(on));
+  });
+}
+
+function openReplyComposer(cheerId, edit = false) {
+  const userId = state.selectedUserId;
+  const notes = state.heartNotes.get(userId) || [];
+  const item = notes.find((n) => n.cheer_id === cheerId);
+  if (!item) return;
+  state.replyComposer = {
+    cheerId,
+    stamp: item.reply_stamp && REPLY_STAMP_MAP.has(item.reply_stamp) ? item.reply_stamp : REPLY_STAMPS[0].key,
+    note: edit ? (item.reply_note || "") : "",
+    busy: false,
+  };
+  state.replyFocus = true;
+  renderHeartNotes(userId);
+}
+
+function closeReplyComposer() {
+  state.replyComposer = { cheerId: "", stamp: REPLY_STAMPS[0].key, note: "", busy: false };
+  renderHeartNotes(state.selectedUserId);
+}
+
+async function submitReply() {
+  const composer = state.replyComposer;
+  if (!composer.cheerId || composer.busy) return;
+  const userId = state.selectedUserId;
+  const notes = state.heartNotes.get(userId) || [];
+  const item = notes.find((n) => n.cheer_id === composer.cheerId);
+  if (!item) return;
+  if (composer.note.length > HEART_NOTE_MAX) {
+    toast("답장은 40자 안으로 남길 수 있어요.");
+    return;
+  }
+  const note = cleanHeartNoteInput(composer.note);
+  const stampKey = REPLY_STAMP_MAP.has(composer.stamp) ? composer.stamp : REPLY_STAMPS[0].key;
+  composer.busy = true;
+  const btn = els.cardNotes?.querySelector("[data-reply-send]");
+  if (btn) btn.disabled = true;
+  try {
+    const row = await callReplyCheer(composer.cheerId, stampKey, note);
+    if (row) {
+      item.reply_stamp = REPLY_STAMP_MAP.has(row.reply_stamp) ? row.reply_stamp : stampKey;
+      item.reply_note = row.reply_note ? String(row.reply_note).replace(/\s+/g, " ").trim().slice(0, HEART_NOTE_MAX) : "";
+      item.replied_at = String(row.replied_at || new Date().toISOString());
+      const edited = Boolean(row.edited);
+      state.replyComposer = { cheerId: "", stamp: REPLY_STAMPS[0].key, note: "", busy: false };
+      if (state.selectedUserId === userId) renderHeartNotes(userId);
+      const label = REPLY_STAMP_LABELS[item.reply_stamp] || "답장";
+      toast(edited ? `📮 답장을 수정했어요 · ${label}` : `📮 “${item.garden_name}”님의 마음에 답장을 보냈어요 · ${label}`);
+    }
+  } catch (error) {
+    composer.busy = false;
+    const msg = String(error?.message || "");
+    if (msg.includes("NOT_AUTHENTICATED")) toast("로그인하면 마음에 답장할 수 있어요 📮");
+    else if (msg.includes("NOT_TREE_OWNER")) toast("내 나무에 도착한 마음에만 답장할 수 있어요.");
+    else if (msg.includes("INVALID_REPLY_STAMP")) toast("답장 스탬프를 다시 골라 주세요.");
+    else if (msg.includes("REPLY_NOTE_TOO_LONG")) toast("답장은 40자 안으로 남길 수 있어요.");
+    else if (msg.includes("CHEER_NOT_FOUND")) { state.replyComposer = { cheerId: "", stamp: REPLY_STAMPS[0].key, note: "", busy: false }; toast("마음을 다시 불러올게요."); void loadHeartNotes(userId); return; }
+    else if (isMissingFunctionError(error)) toast("답장 기능을 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    else toast("답장을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+    if (state.selectedUserId === userId) renderHeartNotes(userId);
+  }
 }
 
 async function loadHeartNotes(treeUserId) {
@@ -2770,6 +3459,110 @@ function decorChipMarkup(key) {
   return `<span class="world-card-deco"><img src="${deco.asset}" alt="" loading="lazy"><b>${escapeHtml(deco.name)}</b></span>`;
 }
 
+/* ---------------- 🏕️ 나무 옆 소품 꾸미기 (해금 상태 · 잠금 사유) ---------------- */
+
+function propUnlockState(key) {
+  const fromServer = state.myProps.items.get(key);
+  if (fromServer) return fromServer;
+  if (key === "none" || key === "sign") return { unlocked: true, reason: "" };
+  const mine = myTreeRow();
+  const days = Math.max(0, Number(mine?.record_days) || 0);
+  const snap = readSnapshot();
+  const records = Math.max(0, Number(snap?.recordsCount) || 0);
+  const sent = Math.max(0, Number(state.myStats.sentHearts) || 0);
+  const winter = isWinterMonth(kstParts().m);
+  if (key === "bench") return { unlocked: days >= 10 || records >= 10 || sent >= 3, reason: "마음 10일 또는 기록 10건, 또는 보낸 마음 3회 이상이면 열려요" };
+  if (key === "snowman") return { unlocked: winter, reason: "겨울 시즌(12~2월) 한정 소품이에요" };
+  if (key === "lantern") return { unlocked: sent >= 3, reason: "보낸 마음 3회 이상이면 열려요" };
+  if (key === "tent") return { unlocked: days >= 30 || sent >= 10, reason: "마음 30일 이상 또는 보낸 마음 10회 이상이면 열려요" };
+  return { unlocked: false, reason: "" };
+}
+
+function renderCardProps() {
+  if (!els.cardProps || !els.propGrid) return;
+  const tree = treeRow(state.selectedUserId);
+  const isMe = Boolean(tree && state.me.loggedIn && tree.user_id === state.me.userId);
+  els.cardProps.hidden = !isMe;
+  if (!isMe) return;
+  const current = SIDE_PROP_MAP.has(tree.side_prop) ? tree.side_prop : "none";
+  els.propGrid.innerHTML = SIDE_PROPS.map((p) => {
+    const st = propUnlockState(p.key);
+    const selected = p.key === current;
+    const cls = `world-prop-option${selected ? " is-selected" : ""}${st.unlocked ? "" : " is-locked"}`;
+    const lock = st.unlocked ? "" : '<span class="world-prop-lock" aria-hidden="true">🔒</span>';
+    const status = selected ? "선택됨" : st.unlocked ? "열림" : "잠김";
+    const tip = st.unlocked ? p.desc : st.reason;
+    return `<button type="button" class="${cls}" data-prop-key="${p.key}" aria-pressed="${selected}" data-unlocked="${st.unlocked}" aria-label="${escapeHtml(p.label)} · ${status}${st.unlocked ? "" : ` · ${escapeHtml(st.reason)}`}" title="${escapeHtml(tip)}">
+      <span class="world-prop-icon" aria-hidden="true">${p.icon}</span>
+      <b>${escapeHtml(p.label)}</b>
+      <small>${status}</small>
+      ${lock}
+    </button>`;
+  }).join("");
+  const curMeta = SIDE_PROP_MAP.get(current) || SIDE_PROPS[0];
+  if (els.propDesc) els.propDesc.textContent = `지금 소품: ${curMeta.icon} ${curMeta.label} · ${curMeta.desc}`;
+}
+
+async function loadMyProps() {
+  if (!state.me.loggedIn) return;
+  try {
+    const map = await callMyWorldProps();
+    if (map.size) {
+      state.myProps = { loaded: true, items: map };
+      renderCardProps();
+    }
+  } catch (e) { /* RPC가 없거나 실패하면 로컬 해금 규칙으로 표시 */ }
+}
+
+async function handlePropSelect(propKey) {
+  const tree = myTreeRow();
+  if (!tree || state.propBusy || !SIDE_PROP_MAP.has(propKey)) return;
+  if (!state.me.loggedIn) {
+    toast("로그인하면 내 나무 옆에 소품을 꾸밀 수 있어요 🏕️");
+    return;
+  }
+  const st = propUnlockState(propKey);
+  if (!st.unlocked) {
+    toast(`🔒 ${SIDE_PROP_MAP.get(propKey).label}: ${st.reason || "아직 잠겨 있어요"}`);
+    return;
+  }
+  const prev = SIDE_PROP_MAP.has(tree.side_prop) ? tree.side_prop : "none";
+  if (prev === propKey) {
+    toast(`${SIDE_PROP_MAP.get(propKey).icon} ${SIDE_PROP_MAP.get(propKey).label}${josaFor(SIDE_PROP_MAP.get(propKey).label, "object")} 이미 놓고 있어요.`);
+    return;
+  }
+  state.propBusy = true;
+  /* 즉시 미리보기(낙관 반영) → 서버 저장, 실패하면 원래대로 되돌립니다. */
+  tree.side_prop = propKey;
+  rebuildTreeIndex();
+  renderMountedEntities();
+  renderCardProps();
+  try {
+    const row = await callSetMyProp(propKey);
+    const applied = row && SIDE_PROP_MAP.has(row.side_prop) ? row.side_prop : propKey;
+    tree.side_prop = applied;
+    rebuildTreeIndex();
+    renderMountedEntities();
+    renderCardProps();
+    const meta = SIDE_PROP_MAP.get(applied);
+    toast(applied === "none" ? "🏕️ 나무 옆 소품을 치웠어요." : `🏕️ 나무 옆에 ${meta.icon} ${meta.label}${josaFor(meta.label, "object")} 놓았어요!`);
+    void refreshSummary();
+  } catch (error) {
+    tree.side_prop = prev;
+    rebuildTreeIndex();
+    renderMountedEntities();
+    renderCardProps();
+    const msg = String(error?.message || "");
+    if (msg.includes("PROP_LOCKED")) toast(`🔒 ${SIDE_PROP_MAP.get(propKey).label}: ${st.reason || "아직 잠긴 소품이에요."}`);
+    else if (msg.includes("INVALID_WORLD_PROP")) toast("고를 수 없는 소품이에요.");
+    else if (msg.includes("NOT_AUTHENTICATED")) toast("로그인이 풀렸어요. 다시 로그인해 주세요.");
+    else if (msg.includes("WORLD_TREE_NOT_FOUND")) { toast("내 나무를 찾을 수 없어요. 숲을 새로 불러올게요."); void loadWorld({ focus: "keep" }); }
+    else toast("소품을 바꾸지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+  } finally {
+    state.propBusy = false;
+  }
+}
+
 function openVisitCard(userId) {
   const tree = treeRow(userId);
   if (!tree) return;
@@ -2800,9 +3593,14 @@ function openVisitCard(userId) {
   syncCardNeighborUi();
   renderCardMilestones();
   if (isMe && !state.myStats.loaded) void refreshMyStats();
+  renderCardProps();
+  if (isMe) void loadMyProps();
 
   // 내 나무: 옮겨 심기 + 도착한 마음함 / 남의 나무: 마음 남기기(스탬프·한마디) + 모인 마음
   state.selectedStamp = HEART_STAMPS[0].key;
+  state.replyComposer = { cheerId: "", stamp: REPLY_STAMPS[0].key, note: "", busy: false };
+  state.replyOpen = false;
+  state.replyFocus = false;
   if (els.heartCompose) els.heartCompose.hidden = isMe;
   if (els.cardActions) els.cardActions.hidden = !isMe;
   els.cardMove.hidden = !isMe;
@@ -2822,7 +3620,7 @@ function openVisitCard(userId) {
       : "아직 도착한 마음이 없어요. 첫 마음을 남겨 보세요.";
   }
   els.cardFoot.textContent = isMe
-    ? "내 나무는 다른 친구들의 모두의 숲에서도 이 모습으로 보여요. 마음 기록 본문은 보이지 않아요."
+    ? "도착한 마음에는 📮 답장을 남길 수 있어요. 내 나무는 다른 친구들의 모두의 숲에서도 옆 소품까지 그대로 보여요."
     : "마음 기록 본문은 보이지 않아요. 정원 이름·나무 단계·일수·기분 성향만 함께해요.";
 
   els.card.classList.remove("hidden");
@@ -3187,6 +3985,7 @@ function onKeyDown(event) {
     if (state.modal) { closeModal(); return; }
     if (!els.prompt?.classList.contains("hidden")) { cancelSlotPrompt(); return; }
     if (state.placementMode) { exitPlacementMode(); return; }
+    if (state.replyComposer.cheerId) { closeReplyComposer(); return; }
     if (!els.card?.classList.contains("hidden")) { closeVisitCard(); return; }
     closeWorld();
     return;
@@ -3223,6 +4022,8 @@ async function openWorld(trigger = null) {
   applyTimeSlot(resolveTimeSlot());
   ensureTilePool();
   refreshZoomBounds();
+  applyWeatherAndSeason({ rebuild: true });
+  void fetchWishesTodaySafe();
   state.worldSectors = Math.max(MIN_SECTORS, state.worldSectors);
   applyWorldWidth();
   renderSectorChips();
@@ -3510,13 +4311,47 @@ function bindControls() {
   });
   els.festivalPill?.addEventListener("click", () => openModal("festival"));
   els.milestoneButton?.addEventListener("click", () => openModal("milestone"));
+  els.weatherButton?.addEventListener("click", () => openModal("weather"));
+  els.seasonButton?.addEventListener("click", toggleWinterSeason);
   els.neighborClose?.addEventListener("click", closeModal);
   els.milestoneClose?.addEventListener("click", closeModal);
   els.festivalClose?.addEventListener("click", closeModal);
-  [els.neighborModal, els.milestoneModal, els.festivalModal].forEach((modal) => {
+  els.weatherClose?.addEventListener("click", closeModal);
+  [els.neighborModal, els.milestoneModal, els.festivalModal, els.weatherModal].forEach((modal) => {
     modal?.addEventListener("click", (event) => {
       if (event.target === modal) closeModal();
     });
+  });
+  els.weatherBody?.addEventListener("click", (event) => {
+    if (event.target.closest?.("[data-wish-send]")) void handleMakeWish();
+  });
+  els.propGrid?.addEventListener("click", (event) => {
+    const btn = event.target.closest?.("[data-prop-key]");
+    if (!btn) return;
+    void handlePropSelect(btn.dataset.propKey);
+  });
+  els.cardNotes?.addEventListener("click", (event) => {
+    const stampBtn = event.target.closest?.("[data-reply-stamp]");
+    if (stampBtn) {
+      const key = stampBtn.dataset.replyStamp;
+      if (REPLY_STAMP_MAP.has(key)) state.replyComposer.stamp = key;
+      syncReplyDraft();
+      syncReplyStamps();
+      return;
+    }
+    if (event.target.closest?.("[data-reply-cancel]")) { closeReplyComposer(); return; }
+    if (event.target.closest?.("[data-reply-send]")) { void submitReply(); return; }
+    const openBtn = event.target.closest?.("[data-reply-open]");
+    if (openBtn) openReplyComposer(openBtn.dataset.replyOpen, openBtn.dataset.replyEdit === "1");
+  });
+  els.cardNotes?.addEventListener("input", (event) => {
+    if (event.target?.matches?.("[data-reply-note]")) syncReplyDraft();
+  });
+  els.cardNotes?.addEventListener("keydown", (event) => {
+    if (event.target?.matches?.("[data-reply-note]") && event.key === "Enter" && !event.isComposing) {
+      event.preventDefault();
+      void submitReply();
+    }
   });
   els.neighborList?.addEventListener("click", (event) => {
     const btn = event.target.closest?.("[data-neighbor-jump]");
@@ -3576,6 +4411,7 @@ function bindControls() {
     measureViewport();
     ensureTilePool();
     refreshZoomBounds();
+    applyWeatherAndSeason({ rebuild: true });
     const { vw, vh } = viewportSize();
     const centerWorldX = (centerSector + centerLocal / 100) * SECTOR_W;
     state.panX = vw * 0.5 - centerWorldX * state.zoom;
@@ -3667,6 +4503,20 @@ function init() {
     festivalModal: document.querySelector("#worldFestivalModal"),
     festivalClose: document.querySelector("#worldFestivalClose"),
     festivalBody: document.querySelector("#worldFestivalBody"),
+    weatherButton: document.querySelector("#worldWeatherButton"),
+    weatherIcon: document.querySelector("#worldWeatherIcon"),
+    weatherLabel: document.querySelector("#worldWeatherLabel"),
+    seasonButton: document.querySelector("#worldSeasonButton"),
+    weatherLayer: document.querySelector("#worldWeatherLayer"),
+    snowLayer: document.querySelector("#worldSnowLayer"),
+    rainLayer: document.querySelector("#worldRainLayer"),
+    leafUmbrellas: document.querySelector("#worldLeafUmbrellas"),
+    meteorLayer: document.querySelector("#worldMeteorLayer"),
+    weatherModal: document.querySelector("#worldWeatherModal"),
+    weatherClose: document.querySelector("#worldWeatherClose"),
+    weatherModalIcon: document.querySelector("#worldWeatherModalIcon"),
+    weatherModalName: document.querySelector("#worldWeatherModalName"),
+    weatherBody: document.querySelector("#worldWeatherBody"),
     sectorStrip: document.querySelector("#worldSectorStrip"),
     sectorPrev: document.querySelector("#worldSectorPrev"),
     sectorNext: document.querySelector("#worldSectorNext"),
@@ -3698,6 +4548,9 @@ function init() {
     cardNeighborWrap: document.querySelector("#worldCardNeighborWrap"),
     cardNeighbor: document.querySelector("#worldCardNeighbor"),
     cardMilestones: document.querySelector("#worldCardMilestones"),
+    cardProps: document.querySelector("#worldCardProps"),
+    propGrid: document.querySelector("#worldPropGrid"),
+    propDesc: document.querySelector("#worldPropDesc"),
     heartCompose: document.querySelector("#worldHeartCompose"),
     cardStamps: document.querySelector("#worldCardStamps"),
     cardNote: document.querySelector("#worldCardNote"),
@@ -3746,6 +4599,14 @@ window.TodayForestWorld = {
     festivalActive: state.summary.festivalActive,
     sentHearts: state.myStats.sentHearts,
     sentToday: state.myStats.sentToday,
+    weather: state.weather.key,
+    weatherPreview: state.weather.preview,
+    weatherPeriod: state.weather.period,
+    winter: state.season.winter,
+    winterOn: state.season.on,
+    wishCount: state.wishes.wishCount,
+    myWish: state.wishes.myWish,
+    replyComposer: state.replyComposer.cheerId,
     neighbors: state.neighbors.size,
     mutualNeighbors: Array.from(state.neighbors.values()).filter((n) => n.is_mutual).length,
     treasures: state.treasures.map((t) => ({ key: t.treasure_key, kind: t.kind, sector: t.sector_idx, x: t.x_pct, y: t.y_pct, claimed: t.claimed_by_me, claimedTotal: t.claimed_total })),
@@ -3788,4 +4649,7 @@ window.TodayForestWorld = {
   __zones: ZONES,
   __heartStamps: HEART_STAMPS,
   __milestones: MILESTONES,
+  __weatherMeta: WEATHER_META,
+  __replyStamps: REPLY_STAMPS,
+  __sideProps: SIDE_PROPS,
 };

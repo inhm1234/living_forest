@@ -2302,3 +2302,349 @@ body.forest-world-open { overflow: hidden; }
   .world-tree-love i { opacity: 0.7; }
   .world-treasure-spark { opacity: 0.7; }
 }
+
+/* =========================================================
+   ❄️ 모두의 숲 2단계 — 겨울 시즌 · 특별 날씨 · 마음 답장 · 옆 소품 · 유성우 소원
+   ========================================================= */
+
+/* ---------- 숲 소식 바: 겨울 시즌 · 날씨 칩 (모바일에서는 2줄로 자연스럽게 접힘) ---------- */
+.world-eco-bar { flex-wrap: wrap; justify-content: center; border-radius: 22px; row-gap: 3px; }
+.world-eco-bar > * { flex: 0 0 auto; }
+.world-season-chip[hidden] { display: none; }
+.world-season-chip { background: linear-gradient(180deg, #f2f9ff, #e0f0ff); color: #35618a; }
+.world-season-chip.is-off { background: transparent; color: #8a9c92; opacity: 0.78; }
+.world-weather-chip[data-weather="snow"] { background: linear-gradient(180deg, #f4faff, #e2f0ff); color: #35618a; }
+.world-weather-chip[data-weather="rain"] { background: linear-gradient(180deg, #f0f8f6, #dcefec); color: #2f6a66; }
+.world-weather-chip[data-weather="meteor"] { background: linear-gradient(180deg, #3d4282, #2a2e62); color: #ffeab0; }
+.world-weather-chip[data-weather="meteor"] b { color: #ffeab0; }
+.world-overlay[data-time="night"] .world-season-chip { background: rgba(54, 84, 130, 0.55); color: #d7e8ff; }
+.world-overlay[data-time="night"] .world-season-chip.is-off { background: transparent; color: #9fb2dc; }
+.world-overlay[data-time="night"] .world-weather-chip[data-weather="meteor"] { background: rgba(92, 86, 170, 0.88); color: #ffffff; }
+.world-overlay[data-time="night"] .world-weather-chip[data-weather="meteor"] b { color: #ffffff; }
+
+/* ---------- 🌦️ 날씨 레이어 (뷰포트 고정 · GPU transform만 사용) ---------- */
+.world-weather { position: absolute; inset: 0; z-index: 15; pointer-events: none; overflow: hidden; contain: layout style paint; }
+.world-weather > * { position: absolute; inset: 0; }
+.world-weather-sky { opacity: 0; transition: opacity 0.6s ease; }
+.world-weather[data-weather="meteor"] .world-weather-sky {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(10, 16, 60, 0.66) 0%, rgba(18, 28, 86, 0.42) 46%, rgba(16, 24, 70, 0.14) 78%, rgba(16, 24, 70, 0) 100%);
+}
+.world-weather[data-weather="rain"] .world-weather-sky {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(96, 122, 138, 0.2), rgba(150, 175, 170, 0.06) 55%, rgba(90, 110, 130, 0.12));
+}
+.world-weather-frost {
+  opacity: 0;
+  transition: opacity 0.6s ease;
+  background: linear-gradient(180deg, rgba(206, 230, 255, 0.2) 0%, rgba(255, 246, 232, 0.1) 52%, rgba(200, 226, 255, 0.16) 100%);
+}
+.world-shell.is-winter .world-weather-frost { opacity: 1; }
+
+/* 겨울 눈송이 · 함박눈: transform/opacity만 (모바일 16개 / 데스크톱 28개) */
+.world-snow i {
+  position: absolute;
+  top: -8vh;
+  left: 0;
+  width: var(--size, 8px);
+  height: var(--size, 8px);
+  border-radius: 50%;
+  background: radial-gradient(circle at 38% 38%, #ffffff 0%, #eef6ff 62%, rgba(238, 246, 255, 0) 100%);
+  opacity: var(--op, 0.8);
+  transform: translate3d(0, -10vh, 0);
+  animation: world-snow-fall var(--dur, 12s) linear var(--delay, 0s) infinite;
+  will-change: transform;
+}
+.world-snow[data-heavy="1"] i { box-shadow: 0 0 6px rgba(255, 255, 255, 0.55); }
+@keyframes world-snow-fall {
+  0% { transform: translate3d(0, -10vh, 0) rotate(0deg); }
+  100% { transform: translate3d(var(--drift, 0px), 112vh, 0) rotate(var(--spin, 180deg)); }
+}
+
+/* 보슬비 + 잎사귀 우산 */
+.world-rain i {
+  position: absolute;
+  top: -24vh;
+  left: 0;
+  width: 2px;
+  height: var(--len, 26px);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(206, 228, 255, 0), rgba(196, 222, 255, 0.78));
+  opacity: var(--op, 0.6);
+  transform: translate3d(0, -24vh, 0) rotate(14deg);
+  animation: world-rain-fall var(--dur, 0.8s) linear var(--delay, 0s) infinite;
+  will-change: transform;
+}
+@keyframes world-rain-fall {
+  0% { transform: translate3d(0, -24vh, 0) rotate(14deg); }
+  100% { transform: translate3d(-16vw, 116vh, 0) rotate(14deg); }
+}
+.world-leaf-umbrella {
+  position: absolute;
+  width: 260px;
+  height: auto;
+  opacity: 0.92;
+  transform-origin: 50% 0;
+  animation: world-leaf-sway 6s ease-in-out infinite alternate;
+}
+.world-leaf-umbrella svg { display: block; width: 100%; height: auto; }
+.world-leaf-umbrella-1 { left: -70px; top: -18px; transform: rotate(14deg); }
+.world-leaf-umbrella-2 { right: -80px; top: 6%; transform: rotate(-16deg) scaleX(-1); animation-delay: -2.6s; }
+.world-leaf-umbrella-3 { left: 34%; top: -64px; width: 170px; opacity: 0.8; transform: rotate(-6deg); animation-delay: -4s; }
+@keyframes world-leaf-sway { from { rotate: -2deg; } to { rotate: 3deg; } }
+
+/* 유성우: 별똥별 궤적 + 반짝이는 별 */
+.world-meteors i {
+  position: absolute;
+  width: var(--len, 120px);
+  height: 2px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(210, 228, 255, 0) 0%, rgba(220, 236, 255, 0.85) 68%, #ffffff 100%);
+  opacity: 0;
+  transform-origin: 50% 50%;
+  animation: world-meteor-fly var(--dur, 4.6s) ease-in var(--delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+.world-meteors b {
+  position: absolute;
+  font-style: normal;
+  font-size: 12px;
+  line-height: 1;
+  color: #fff7cf;
+  opacity: 0.85;
+  text-shadow: 0 0 8px rgba(255, 236, 170, 0.9);
+  animation: world-meteor-twinkle 2.4s ease-in-out infinite alternate;
+}
+@keyframes world-meteor-fly {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(152deg) scaleX(0.4); }
+  3% { opacity: 1; }
+  15% { opacity: 0.95; transform: translate3d(-52vw, 30vh, 0) rotate(152deg) scaleX(1.08); }
+  19%, 100% { opacity: 0; transform: translate3d(-56vw, 32vh, 0) rotate(152deg) scaleX(1); }
+}
+@keyframes world-meteor-twinkle { from { opacity: 0.35; transform: scale(0.85); } to { opacity: 1; transform: scale(1.15); } }
+
+/* ---------- ❄️ 겨울 시즌 구역 장식: 작은 눈사람 · 겨울 리스 ---------- */
+.world-winter-decos { display: none; z-index: 13; }
+.world-shell.is-winter .world-winter-decos { display: block; }
+.world-winter-deco { position: absolute; display: block; transform: translate(-50%, -100%); }
+.world-winter-deco svg { display: block; width: 100%; height: auto; }
+.world-winter-deco-1 { left: 50%; top: 88%; width: 112px; }
+.world-winter-deco-2 { left: 76%; top: 87%; width: 96px; }
+.world-winter-deco-3 { left: 26%; top: 87%; width: 88px; }
+.world-winter-deco-4 { left: 5%; top: 89%; width: 78px; }
+
+/* ---------- 🏕️ 나무 옆 소품 (다른 사람 화면에도 같은 side_prop 표시) ---------- */
+.world-tree-prop { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.world-tree-prop svg {
+  position: absolute;
+  left: calc(var(--art) * 0.34);
+  top: calc(var(--art) * 0.035);
+  width: calc(var(--art) * 0.27);
+  height: auto;
+  transform: translate(-50%, -100%);
+  overflow: visible;
+  filter: drop-shadow(0 3px 4px rgba(30, 60, 40, 0.2));
+}
+.world-tree-prop-sign svg { width: calc(var(--art) * 0.26); left: calc(var(--art) * 0.32); }
+.world-tree-prop-bench svg { width: calc(var(--art) * 0.34); left: calc(var(--art) * 0.36); }
+.world-tree-prop-lantern svg { width: calc(var(--art) * 0.22); left: calc(var(--art) * 0.30); }
+.world-tree-prop-snowman svg { width: calc(var(--art) * 0.25); left: calc(var(--art) * 0.32); }
+.world-tree-prop-tent svg { width: calc(var(--art) * 0.36); left: calc(var(--art) * 0.38); }
+.world-prop-glow { transform-box: fill-box; transform-origin: center; animation: world-lamp-pulse 4.4s ease-in-out infinite alternate; }
+
+/* ---------- 🏕️ 내 나무 카드: 옆 소품 꾸미기 패널 ---------- */
+.world-card-props { margin-top: 12px; padding: 10px 10px 9px; border-radius: 16px; border: 1px solid rgba(150, 190, 160, 0.32); background: #f4faf5; }
+.world-card-props[hidden] { display: none; }
+.world-card-props-title { margin: 0 0 7px; color: #3f6a55; font-size: 11.5px; font-weight: 900; letter-spacing: -0.01em; }
+.world-prop-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
+.world-prop-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 7px 3px 6px;
+  border-radius: 12px;
+  border: 1px solid rgba(150, 190, 160, 0.34);
+  background: #ffffff;
+  color: #3f5d54;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+.world-prop-option:hover { border-color: rgba(110, 165, 130, 0.6); }
+.world-prop-option:active { transform: scale(0.97); }
+.world-prop-option .world-prop-icon { font-size: 18px; line-height: 1.1; }
+.world-prop-option b { font-weight: 800; word-break: keep-all; }
+.world-prop-option small { font-size: 8.5px; font-weight: 700; color: #8fa097; }
+.world-prop-option.is-selected { border-color: #6fb387; background: linear-gradient(180deg, #e9f8ee, #d5f0df); color: #2f6a4a; box-shadow: 0 3px 8px rgba(84, 150, 110, 0.22); }
+.world-prop-option.is-selected small { color: #337053; }
+.world-prop-option.is-locked { background: #f1f3f1; color: #8a968f; filter: saturate(0.55); }
+.world-prop-option.is-locked .world-prop-icon { opacity: 0.55; }
+.world-prop-lock { position: absolute; right: 4px; top: 3px; font-size: 10px; line-height: 1; }
+.world-prop-desc { margin: 7px 2px 0; color: #6c8177; font-size: 10px; font-weight: 600; line-height: 1.4; text-align: center; }
+
+/* ---------- 📮 도착한 마음 답장 (미니 버튼 · 답장 말풍선 · 답장 작성) ---------- */
+.world-heart-item-actions { margin-top: 7px; display: flex; justify-content: flex-end; }
+.world-heart-reply-btn {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 160, 130, 0.36);
+  background: linear-gradient(180deg, #f3fbf5, #e2f4e7);
+  color: #33705a;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+.world-heart-reply-btn:hover { background: #e3f5e9; }
+.world-heart-reply-btn:active { transform: scale(0.96); }
+.world-heart-reply {
+  position: relative;
+  margin-top: 7px;
+  padding: 7px 9px 6px 10px;
+  border-radius: 4px 12px 12px 12px;
+  border: 1px solid rgba(120, 170, 140, 0.34);
+  background: linear-gradient(180deg, #f2fbf5, #e4f5e9);
+}
+.world-heart-reply-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid rgba(110, 165, 130, 0.34);
+  color: #2f6a4a;
+  font-size: 10px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
+.world-heart-reply-note { margin: 5px 0 0; color: #3e5a4f; font-size: 11.5px; font-weight: 700; line-height: 1.45; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.world-heart-reply-edit { display: inline-block; margin-top: 4px; padding: 2px 0; border: 0; background: none; color: #7d9a8a; font-family: inherit; font-size: 9.5px; font-weight: 800; cursor: pointer; }
+.world-heart-reply-edit:hover { color: #33705a; text-decoration: underline; }
+.world-reply-compose { margin-top: 8px; padding: 9px 9px 8px; border-radius: 12px; border: 1px dashed rgba(110, 165, 130, 0.48); background: #f6fcf8; }
+.world-reply-compose-title { margin: 0 0 6px; color: #33705a; font-size: 10.5px; font-weight: 900; }
+.world-reply-stamps { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.world-reply-stamp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 5px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(150, 190, 160, 0.4);
+  background: #ffffff;
+  color: #47675c;
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+.world-reply-stamp:active { transform: scale(0.97); }
+.world-reply-stamp.is-selected { border-color: #6fb387; background: linear-gradient(180deg, #e9f8ee, #d3efdd); color: #2f6a4a; box-shadow: 0 2px 6px rgba(84, 150, 110, 0.2); }
+.world-reply-note-wrap { position: relative; margin-top: 6px; }
+.world-reply-note {
+  width: 100%;
+  height: 34px;
+  padding: 0 46px 0 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(150, 190, 160, 0.46);
+  background: #ffffff;
+  color: #3e5650;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  box-sizing: border-box;
+}
+.world-reply-note:focus { outline: none; border-color: #6fb387; box-shadow: 0 0 0 3px rgba(111, 179, 135, 0.2); }
+.world-reply-count { position: absolute; right: 9px; top: 50%; transform: translateY(-50%); color: #9aa8a0; font-size: 9.5px; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none; }
+.world-reply-actions { display: flex; gap: 6px; margin-top: 7px; }
+.world-reply-send { flex: 1 1 auto; min-height: 34px; border: 0; border-radius: 10px; background: linear-gradient(180deg, #7fc296, #5fa97c); color: #ffffff; font-family: inherit; font-size: 11.5px; font-weight: 900; letter-spacing: -0.02em; cursor: pointer; box-shadow: 0 3px 8px rgba(70, 130, 95, 0.26); }
+.world-reply-send:active { transform: scale(0.98); }
+.world-reply-send:disabled { opacity: 0.6; cursor: default; }
+.world-reply-cancel { flex: 0 0 auto; min-height: 34px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(150, 180, 165, 0.4); background: #ffffff; color: #6a8078; font-family: inherit; font-size: 11px; font-weight: 800; cursor: pointer; }
+
+/* ---------- 🌦️ 날씨 모달 · 🌠 소원 빌기 ---------- */
+.world-weather-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px; margin-bottom: 10px; border-radius: 16px; border: 1px solid rgba(150, 190, 210, 0.3); background: linear-gradient(180deg, #f6fbff, #eaf4fb); }
+.world-weather-head[data-weather="meteor"] { background: linear-gradient(180deg, #2c3168, #1f2450); border-color: rgba(150, 160, 240, 0.4); }
+.world-weather-head[data-weather="snow"] { background: linear-gradient(180deg, #f6fbff, #e4f1ff); }
+.world-weather-head[data-weather="rain"] { background: linear-gradient(180deg, #f0f9f7, #deefec); }
+.world-weather-big { font-size: 34px; line-height: 1; }
+.world-weather-name { margin: 0; color: #33524a; font-size: 15px; font-weight: 900; letter-spacing: -0.03em; }
+.world-weather-head[data-weather="meteor"] .world-weather-name { color: #fff6d0; }
+.world-weather-period { margin: 3px 0 0; color: #7b9187; font-size: 10.5px; font-weight: 700; }
+.world-weather-head[data-weather="meteor"] .world-weather-period { color: #c3cdf2; }
+.world-weather-preview-tag { display: inline-block; margin-left: 4px; padding: 2px 6px; border-radius: 999px; background: #ffe9a8; color: #7a5e22; font-size: 9px; font-weight: 900; vertical-align: middle; }
+.world-weather-desc { margin: 0 0 8px; color: #556b60; font-size: 12.5px; font-weight: 600; line-height: 1.55; letter-spacing: -0.02em; }
+.world-wish-count { margin: 0 0 10px; padding: 7px 10px; border-radius: 12px; background: #f2f6ff; color: #4f5e8a; font-size: 11px; font-weight: 700; text-align: center; }
+.world-wish-count b { font-weight: 900; color: #3a4a7c; }
+.world-wish-compose { padding: 10px; border-radius: 16px; border: 1px dashed rgba(140, 150, 220, 0.45); background: #f7f8ff; }
+.world-wish-label { display: block; margin: 0 0 6px; color: #4a4f86; font-size: 11px; font-weight: 900; }
+.world-wish-label small { margin-left: 4px; font-size: 9.5px; font-weight: 700; color: #9297bd; }
+.world-wish-input-wrap { position: relative; }
+.world-wish-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 48px 0 11px;
+  border-radius: 12px;
+  border: 1px solid rgba(150, 160, 220, 0.42);
+  background: #ffffff;
+  color: #3e4258;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  box-sizing: border-box;
+}
+.world-wish-input:focus { outline: none; border-color: #8b93dc; box-shadow: 0 0 0 3px rgba(139, 147, 220, 0.2); }
+.world-wish-counter { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: #9aa0c4; font-size: 9.5px; font-weight: 800; pointer-events: none; }
+.world-wish-send { width: 100%; min-height: 38px; margin-top: 8px; border: 0; border-radius: 12px; background: linear-gradient(180deg, #7d84d8, #5a62b8); color: #ffffff; font-family: inherit; font-size: 12.5px; font-weight: 900; letter-spacing: -0.02em; cursor: pointer; box-shadow: 0 4px 10px rgba(70, 80, 170, 0.28); }
+.world-wish-send:active { transform: scale(0.98); }
+.world-wish-send:disabled { opacity: 0.6; cursor: default; }
+.world-wish-note { margin: 8px 2px 0; color: #8a93b4; font-size: 10.5px; font-weight: 600; line-height: 1.5; text-align: center; }
+.world-wish-calm { margin-top: 2px; padding: 10px; border-radius: 12px; background: #f6faf6; color: #8a9c92; }
+.world-wish-mine { padding: 11px 12px; border-radius: 16px; border: 1px solid rgba(140, 150, 220, 0.4); background: linear-gradient(180deg, #f5f6ff, #e9ebff); text-align: center; }
+.world-wish-mine-title { margin: 0 0 5px; color: #5a5f9a; font-size: 10.5px; font-weight: 900; }
+.world-wish-mine-text { margin: 0; color: #3a3f68; font-size: 14px; font-weight: 800; line-height: 1.45; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+
+/* ---------- 모바일: 소식 바 2줄 · 안내 위치 조정 ---------- */
+@media (max-width: 720px) {
+  .world-eco-bar { row-gap: 3px; }
+  .world-season-chip, .world-weather-chip { height: 25px; padding: 0 8px; font-size: 10px; }
+  .world-hint { top: calc(164px + env(safe-area-inset-top)); }
+  .world-weather-head { padding: 9px 10px; gap: 10px; }
+  .world-weather-big { font-size: 30px; }
+  .world-card-props-title { font-size: 11px; }
+  .world-season-chip, .world-weather-chip { backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+
+/* ---------- 모바일 성능 모드: 날씨·소품도 가볍게 ---------- */
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  .world-snow[data-heavy="1"] i { box-shadow: none; }
+  .world-meteors b { text-shadow: none; }
+  .world-tree-prop svg { filter: none; }
+  .world-prop-glow { animation: none; opacity: 0.7; }
+  .world-leaf-umbrella { animation: none; }
+  .world-leaf-umbrella-3 { display: none; }
+  .world-winter-deco svg { filter: none; }
+}
+
+/* ---------- 움직임 최소화 존중: 눈·비·유성우 애니메이션 정지 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .world-snow, .world-rain { display: none; }
+  .world-meteors i { display: none; }
+  .world-meteors b { animation: none !important; opacity: 0.8; }
+  .world-leaf-umbrella, .world-prop-glow { animation: none !important; }
+}
+
+/* 숲 소식 바: 겨울 시즌·날씨 칩은 한 묶음으로 접혀 모바일 둘째 줄에 나란히 서요 */
+.world-eco-group { display: inline-flex; align-items: center; gap: 3px; }
