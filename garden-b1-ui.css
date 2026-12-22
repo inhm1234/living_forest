@@ -52,6 +52,12 @@ body.garden-b1 #gardenApp > .garden-stage {
   box-shadow: none;
 }
 
+/* 390×540 좌표 세계를 94%로 살짝 줄여 가장자리에 놓인 큰 특별장식도
+   정원 밖으로 1픽셀도 잘리지 않게 합니다 (나무 offsetWidth=360 · 아틀라스 배율은 그대로). */
+body.garden-b1 #gardenApp .garden-world {
+  transform: translate(-50%, -50%) scale(calc(var(--garden-world-scale, 1) * var(--b1-world-fit, 0.94)));
+}
+
 /* 장식 모드(꾸미기)에서는 정원 아래 저장·보관함 도구가 보이도록 문서 흐름으로 풀어 줍니다. */
 body.garden-b1.is-garden-decorating,
 body.garden-b1.is-garden-decorating:has(#gardenApp:not(.hidden)) {
