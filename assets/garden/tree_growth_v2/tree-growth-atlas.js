@@ -27,13 +27,22 @@
     return manifestCache.get(absoluteUrl);
   }
 
+  function layoutDisplayWidth(element, fallbackDisplaySize, manifest) {
+    // getBoundingClientRect().width는 조상의 transform: scale()까지 곱해진 시각 폭입니다.
+    // 390×540 좌표 세계(.garden-world) 안에서는 요소의 레이아웃 폭보다 작게 나와
+    // 배경 아틀라스가 축소되어 이웃 나무 조각이 보이고 열매 위치가 어긋납니다.
+    // 배경은 요소의 레이아웃 픽셀 기준으로 그려야 하므로 offsetWidth를 먼저 사용합니다.
+    if (element.offsetWidth > 0) return element.offsetWidth;
+    const bounds = element.getBoundingClientRect();
+    return bounds.width || fallbackDisplaySize || manifest.artWidth;
+  }
+
   function syncElement(element) {
     const state = elementState.get(element);
     if (!state) return;
 
     const { manifest, sprite, imageUrl, fallbackDisplaySize } = state;
-    const bounds = element.getBoundingClientRect();
-    const displayWidth = bounds.width || fallbackDisplaySize || manifest.artWidth;
+    const displayWidth = layoutDisplayWidth(element, fallbackDisplaySize, manifest);
     if (!(displayWidth > 0)) return;
 
     const scale = displayWidth / manifest.artWidth;

@@ -912,7 +912,7 @@ textarea::placeholder { color: #a7b4bd; }
   .garden-app { padding-inline: 12px; }
   .garden-header { margin-inline: 3px; }
   .quiet-pill { max-width: 150px; font-size: 11px; }
-  .garden-stage { min-height: clamp(360px, calc(100svh - 400px), 510px); border-radius: 28px; }
+  .garden-stage { min-height: 510px; border-radius: 28px; }
   .visitor-card { top: 73px; right: 11px; max-width: 165px; }
   .active-animal.animal-bird { top: 33%; right: 16%; }
   .active-animal.animal-squirrel { top: 54%; right: 17%; }
@@ -9825,7 +9825,7 @@ body.animal-preview-clean-mode .ff-cinematic {
      나무·장식·동물의 상대 위치는 그대로 유지됩니다. */
   .garden-stage {
     min-height: 0;
-    height: clamp(320px, calc(100svh - 470px), 570px);
+    height: clamp(500px, calc(100svh - 390px), 570px);
   }
 
   .garden-nav-four {
@@ -9872,7 +9872,10 @@ body.animal-preview-clean-mode .ff-cinematic {
     font-size: 29px;
   }
 
-  /* 9820행의 calc(100svh - 470px) clamp가 그대로 적용되도록 height 고정값을 두지 않습니다. */
+  .garden-stage {
+    height: 470px;
+  }
+
   .garden-nav-four .nav-action {
     min-height: 58px;
   }
@@ -10049,8 +10052,9 @@ body.animal-preview-clean-mode .ff-cinematic {
 
 /* ==========================================================================
    GARDEN MENU FIVE COMPACT v1
-   둘째 줄 5개 버튼을 ≤720px에서도 한 줄에 유지해, 맨 아래 배너 광고가
-   스크롤 없이 첫 화면 안에 들어오도록 버튼 내부를 컴팩트하게 줄입니다.
+   둘째 줄 5개 버튼을 ≤720px에서도 한 줄에 유지하도록 버튼 내부를
+   컴팩트하게 줄입니다. 정원 무대(.garden-stage) 높이는 기존 비율(510px 등)을
+   그대로 유지해 나무·열매·장식의 배치를 바꾸지 않습니다.
    ========================================================================== */
 @media (max-width: 720px) {
   .garden-extra-nav {
@@ -10082,12 +10086,6 @@ body.animal-preview-clean-mode .ff-cinematic {
 
   .garden-extra-nav .secondary-action-subcopy {
     font-size: 7.5px;
-  }
-}
-
-@media (min-width: 471px) and (max-width: 720px) {
-  .garden-stage {
-    min-height: clamp(360px, calc(100svh - 400px), 510px);
   }
 }
 
