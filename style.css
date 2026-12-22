@@ -912,7 +912,7 @@ textarea::placeholder { color: #a7b4bd; }
   .garden-app { padding-inline: 12px; }
   .garden-header { margin-inline: 3px; }
   .quiet-pill { max-width: 150px; font-size: 11px; }
-  .garden-stage { min-height: 510px; border-radius: 28px; }
+  .garden-stage { min-height: clamp(360px, calc(100svh - 400px), 510px); border-radius: 28px; }
   .visitor-card { top: 73px; right: 11px; max-width: 165px; }
   .active-animal.animal-bird { top: 33%; right: 16%; }
   .active-animal.animal-squirrel { top: 54%; right: 17%; }
@@ -7021,7 +7021,7 @@ body.forest-unicorn-live-enabled .header-actions {
 }
 
 .garden-extra-nav.special-friend-locked {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 @media (max-width: 420px) {
@@ -9825,7 +9825,7 @@ body.animal-preview-clean-mode .ff-cinematic {
      나무·장식·동물의 상대 위치는 그대로 유지됩니다. */
   .garden-stage {
     min-height: 0;
-    height: clamp(500px, calc(100svh - 390px), 570px);
+    height: clamp(320px, calc(100svh - 470px), 570px);
   }
 
   .garden-nav-four {
@@ -9844,13 +9844,13 @@ body.animal-preview-clean-mode .ff-cinematic {
   }
 
   .garden-extra-nav .secondary-action {
-    min-height: 68px;
-    padding-top: 7px;
-    padding-bottom: 7px;
+    min-height: 62px;
+    padding-top: 5px;
+    padding-bottom: 5px;
   }
 
   .garden-adfit {
-    margin-top: 8px;
+    margin-top: 12px;
     padding-top: 8px;
   }
 
@@ -9872,16 +9872,13 @@ body.animal-preview-clean-mode .ff-cinematic {
     font-size: 29px;
   }
 
-  .garden-stage {
-    height: 470px;
-  }
-
+  /* 9820행의 calc(100svh - 470px) clamp가 그대로 적용되도록 height 고정값을 두지 않습니다. */
   .garden-nav-four .nav-action {
     min-height: 58px;
   }
 
   .garden-extra-nav .secondary-action {
-    min-height: 64px;
+    min-height: 62px;
   }
 }
 
@@ -9983,15 +9980,15 @@ body.animal-preview-clean-mode .ff-cinematic {
 
 /* ========================================================================== 
    GARDEN MENU FOUR v4
-   둘째 줄을 원오브텐 대전 · 정원 꾸미기 · 특별친구 · 더보기의 동일한 4칸으로 구성합니다.
+   둘째 줄을 원오브텐 대전 · 정원 꾸미기 · 특별친구 · 모두의 숲 · 더보기의 동일한 5칸 한 줄로 구성합니다.
    꾸미기 진입은 항상 보이되 다른 기능보다 크거나 강하게 강조하지 않습니다.
    ========================================================================== */
 .garden-extra-nav {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .garden-extra-nav.special-friend-locked {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
 .garden-extra-nav .secondary-action-icon-decorate {
@@ -10047,6 +10044,50 @@ body.animal-preview-clean-mode .ff-cinematic {
   .garden-extra-nav .secondary-action-subcopy {
     font-size: 7.5px;
     white-space: nowrap;
+  }
+}
+
+/* ==========================================================================
+   GARDEN MENU FIVE COMPACT v1
+   둘째 줄 5개 버튼을 ≤720px에서도 한 줄에 유지해, 맨 아래 배너 광고가
+   스크롤 없이 첫 화면 안에 들어오도록 버튼 내부를 컴팩트하게 줄입니다.
+   ========================================================================== */
+@media (max-width: 720px) {
+  .garden-extra-nav {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+
+  .garden-extra-nav .secondary-action,
+  .garden-extra-nav .secondary-action-oot-card {
+    min-height: 56px;
+  }
+
+  .garden-extra-nav .secondary-action:not(.secondary-action-oot-card) {
+    padding: 4px 2px;
+    gap: 2px;
+  }
+
+  .garden-extra-nav .secondary-action-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 9px;
+  }
+
+  .garden-extra-nav .secondary-action .secondary-action-label,
+  .garden-extra-nav .secondary-action-oot-main .secondary-action-label {
+    font-size: 10px;
+    letter-spacing: -.05em;
+    white-space: nowrap;
+  }
+
+  .garden-extra-nav .secondary-action-subcopy {
+    font-size: 7.5px;
+  }
+}
+
+@media (min-width: 471px) and (max-width: 720px) {
+  .garden-stage {
+    min-height: clamp(360px, calc(100svh - 400px), 510px);
   }
 }
 
