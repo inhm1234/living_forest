@@ -135,14 +135,17 @@ body.garden-b1 .b1-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: 4px;
   pointer-events: none;
 }
 
+/* 좌상단 알약 묶음은 남는 폭만 차지하고, 모자라면 안쪽 이름이 말줄임으로 줄어듭니다.
+   (우상단 tools는 절대 줄지 않으므로 어떤 폭에서도 알약↔도구 겹침이 생기지 않습니다) */
 body.garden-b1 .b1-pills {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -154,6 +157,7 @@ body.garden-b1 .b1-tools {
 
 body.garden-b1 .b1-pills > * {
   pointer-events: auto;
+  min-width: 0;
 }
 
 body.garden-b1 .b1-tools > * {
@@ -168,6 +172,7 @@ body.garden-b1 .b1-pills > .heart-fruit-open {
   left: auto;
   right: auto;
   bottom: auto;
+  flex: 0 1 auto;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -176,6 +181,7 @@ body.garden-b1 .b1-pills > .heart-fruit-open {
   max-width: none;
   margin: 0;
   padding: 0 9px;
+  overflow: hidden;
   border: 1px solid rgba(255, 255, 255, .88);
   border-radius: 999px;
   background: rgba(255, 255, 255, .55);
@@ -207,6 +213,8 @@ body.garden-b1 .b1-pills .account-dot {
 }
 
 body.garden-b1 .b1-pills #accountName {
+  flex: 0 1 auto;
+  min-width: 0;
   max-width: 74px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -217,6 +225,7 @@ body.garden-b1 .b1-pills #accountName {
 }
 
 body.garden-b1 .b1-pills .b1-day {
+  flex: 0 0 auto;
   color: #3a4f49;
   font-size: 12px;
   font-weight: 800;
@@ -234,6 +243,7 @@ body.garden-b1 .b1-pills .account-chevron {
 }
 
 body.garden-b1 .b1-pills > .heart-fruit-open {
+  flex: 0 0 auto;
   gap: 3px;
   padding: 0 10px 0 8px;
 }
@@ -1382,8 +1392,32 @@ body.garden-b1 #gardenApp.is-heart-fruit-ceremony .b1-hud {
   }
 }
 
-/* 좁은 폰(≤374px): 알약을 조금 더 조이고 40px 터치 영역은 유지 */
+/* 모바일 폭(≤420px): 긴 알약(맛보기 나무 · 30일) + 🍎 알약 + 우상단 5개 도구가
+   360~412px 어디에서도 겹치지 않도록 도구 원을 38px로 아주 조금 조이고
+   알약 안쪽 여백·간격을 줄입니다. (터치 영역 38px 유지, 시각 원은 32px) */
+@media (max-width: 420px) {
+  body.garden-b1 .b1-top {
+    left: 8px;
+    right: 6px;
+    gap: 4px;
+  }
+
+  body.garden-b1 .b1-tools > .b1-tool {
+    width: 38px;
+  }
+
+  body.garden-b1 .b1-pills > .account-pill {
+    gap: 3px;
+    padding: 0 8px;
+  }
+}
+
+/* 좁은 폰(≤374px): 알약을 조금 더 조이고 도구 원은 36px 유지 */
 @media (max-width: 374px) {
+  body.garden-b1 .b1-tools > .b1-tool {
+    width: 36px;
+  }
+
   body.garden-b1 .b1-pills > .account-pill,
   body.garden-b1 .b1-pills > .heart-fruit-open {
     gap: 3px;

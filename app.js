@@ -4463,8 +4463,13 @@ function gardenWorldPositionForFoundItemElement(element) {
 }
 
 function savedFoundItemPosition(item) {
-  const x = Number(item?.positionX);
-  const y = Number(item?.positionY);
+  // DB의 position_x / position_y 는 기본 배치 장식이면 NULL 입니다.
+  // Number(null) 이 0 으로 바뀌어 (0%, 0%) 모서리에 붙는 일이 없도록, 값이 있을 때만 사용합니다.
+  const rawX = item?.positionX;
+  const rawY = item?.positionY;
+  if (rawX === null || rawX === undefined || rawX === "" || rawY === null || rawY === undefined || rawY === "") return null;
+  const x = Number(rawX);
+  const y = Number(rawY);
   if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
   return {
     x: clamp(roundedFoundItemPosition(x), 0, 100),
