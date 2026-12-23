@@ -48,7 +48,7 @@
   <link rel="stylesheet" href="forest-unicorn-preview.css?v=garden-header-refinement-v1" />
   <link rel="stylesheet" href="forest-friend-cinematic.css?v=operation-special-friend-v1-1" />
   <link rel="stylesheet" href="special-friend-first-meeting-live.css?v=operation-special-friend-v1" />
-  <link rel="stylesheet" href="garden-life-motion.css?v=garden-life-motion-v0-5-1" />
+  <link rel="stylesheet" href="garden-life-motion.css?v=garden-life-motion-v0-6-0" />
   <link rel="stylesheet" href="shared-tree-v2-motion.css?v=shared-tree-v2-motion-prod-v1-0" />
   <link rel="stylesheet" href="shared-tree-v2-growth-production.css?v=shared-tree-v2-growth-production-v1-0" />
   <link rel="stylesheet" href="shared-tree-v2-growth-phase76-qa.css?v=shared-tree-v2-growth-phase76-root-qa-v1-1" />
@@ -413,15 +413,18 @@
           </button>
 
           <div class="tree-wrap" id="treeWrap">
-            <div class="tree-aura" aria-hidden="true"></div>
-            <img
-              id="treeImage"
-              class="tree-image"
-              src="assets/garden/tree_growth_v2/transparent.svg"
-              alt="꽃과 잎이 피어난 내 마음 나무"
-            />
-            <div class="heart-fruit-layer hidden" id="heartFruitLayer" aria-hidden="true"></div>
-            <div class="branch-letters" id="branchLetters" aria-live="polite" aria-label="나뭇가지에 도착한 새 편지"></div>
+            <!-- TREE BREATH MOTION v1: 나무 그림·열매·가지 편지·탭 영역을 한 몸처럼 밑동(96%) 기준으로 함께 흔듭니다. -->
+            <div class="tree-sway-body" id="treeSwayBody">
+              <div class="tree-aura" aria-hidden="true"></div>
+              <img
+                id="treeImage"
+                class="tree-image"
+                src="assets/garden/tree_growth_v2/transparent.svg"
+                alt="꽃과 잎이 피어난 내 마음 나무"
+              />
+              <div class="heart-fruit-layer hidden" id="heartFruitLayer" aria-hidden="true"></div>
+              <div class="branch-letters" id="branchLetters" aria-live="polite" aria-label="나뭇가지에 도착한 새 편지"></div>
+            </div>
           </div>
 
           <div class="found-items-layer" id="foundItemsLayer" aria-label="숲에서 찾은 작은 것"></div>
@@ -1732,7 +1735,7 @@
         "forest-friend-cinematic.js?v=operation-special-friend-v1-1",
         "special-friend-first-meeting-live.js?v=first-day-qa-v1-0",
         "oot-notifications.js?v=first-day-qa-v1-0",
-        "garden-life-motion.js?v=garden-life-motion-v0-5-1",
+        "garden-life-motion.js?v=garden-life-motion-v0-6-0",
         "shared-tree-v2-motion.js?v=shared-tree-v2-motion-prod-v1-2",
         "forest-world.js?v=forest-world-v6-2",
         "garden-alive.js?v=garden-alive-v3"

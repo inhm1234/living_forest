@@ -32,18 +32,43 @@ function shuffled(items) {
   return [...items].sort(() => Math.random() - 0.5);
 }
 
-function clampStage(value) {
-  const stage = Number.parseInt(String(value || ""), 10);
-  return Number.isFinite(stage) ? Math.min(6, Math.max(1, stage)) : 1;
+function parsePositiveInt(value) {
+  const parsed = Number.parseInt(String(value ?? ""), 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : null;
 }
 
-function readTreeState(treeImage) {
+// 실제 tree_growth_v2 아틀라스(1~14단계)를 나무 숨·바람 모션 6단계로 묶습니다.
+// 1: 아주 작은 새싹(0~1일) / 2: 깨어나는·줄기를 올린 새싹(2~6일) / 3: 처음~건강한 어린나무(7~15일)
+// 4: 완성 준비~첫 완성 나무(16~30일) / 5: 풍성해진~정원을 품은 나무(31~90일) / 6: 깊어진~완성된 마음의 숲(91일+)
+function motionStageForAtlasStage(atlasStage) {
+  if (!Number.isFinite(atlasStage) || atlasStage <= 1) return 1;
+  if (atlasStage <= 3) return 2;
+  if (atlasStage <= 5) return 3;
+  if (atlasStage <= 7) return 4;
+  if (atlasStage <= 10) return 5;
+  return 6;
+}
+
+function legacyStageFromSrc(treeImage) {
   const source = treeImage?.getAttribute("src") || treeImage?.currentSrc || "";
-  const stageMatch = source.match(/tree_stage([1-6])_/i);
+  const stageMatch = source.match(/tree_stage(\d{1,2})_/i);
+  return parsePositiveInt(stageMatch?.[1]);
+}
+
+function readTreeState(treeImage, stage) {
+  const source = treeImage?.getAttribute("src") || treeImage?.currentSrc || "";
+  // 아틀라스 렌더러는 #treeImage.dataset.treeGrowthStage, app.js는 #gardenStage.dataset.treeGrowthStage에
+  // 실제 1~14단계를 씁니다. 이전 소스 파일명(tree_stageNN_)은 폴백으로만 읽습니다.
+  const datasetStage = parsePositiveInt(stage?.dataset.treeGrowthStage) ||
+    parsePositiveInt(treeImage?.dataset.treeGrowthStage) ||
+    parsePositiveInt(treeImage?.dataset.treeAtlasStage);
+  const legacyStage = datasetStage ? null : legacyStageFromSrc(treeImage);
+  const atlasStage = Math.min(14, datasetStage || legacyStage || 1);
   const periodMatch = source.match(/_(morning|sunset|night)\./i);
   return {
-    stage: clampStage(stageMatch?.[1]),
-    period: periodMatch?.[1]?.toLowerCase() || "morning",
+    stage: legacyStage ? Math.min(6, legacyStage) : motionStageForAtlasStage(atlasStage),
+    atlasStage,
+    period: (stage?.dataset.timeOfDay || treeImage?.dataset.timeOfDay || periodMatch?.[1] || "morning").toLowerCase(),
   };
 }
 
@@ -149,14 +174,19 @@ function syncSceneState() {
   const scene = document.querySelector(`#${SCENE_ID}`);
   if (!stage || !treeImage || !treeWrap || !scene) return;
 
-  const state = readTreeState(treeImage);
+  const state = readTreeState(treeImage, stage);
   activeStage = state.stage;
   activePeriod = state.period;
 
-  stage.dataset.treeStage = String(activeStage);
+  // stage.dataset.treeStage는 app.js가 정한 동물 착지용 값이므로 덮어쓰지 않습니다.
+  stage.dataset.treeMotionStage = String(activeStage);
   stage.dataset.lifePeriod = activePeriod;
   treeWrap.dataset.treeStage = String(activeStage);
+  treeWrap.dataset.treeGrowthStage = String(state.atlasStage);
+  treeWrap.dataset.treeMotionStage = String(activeStage);
+  treeWrap.dataset.lifePeriod = activePeriod;
   scene.dataset.treeStage = String(activeStage);
+  scene.dataset.treeMotionStage = String(activeStage);
   scene.dataset.lifePeriod = activePeriod;
   scene.classList.toggle("is-rain", stage.classList.contains("weather-rain"));
   scene.classList.toggle("is-decorating", stage.classList.contains("is-garden-decorating"));
@@ -394,10 +424,10 @@ function initGardenLifeScene() {
   syncSceneState();
 
   treeObserver = new MutationObserver(syncSceneState);
-  treeObserver.observe(treeImage, { attributes: true, attributeFilter: ["src"] });
+  treeObserver.observe(treeImage, { attributes: true, attributeFilter: ["src", "data-tree-growth-stage", "data-tree-atlas-stage"] });
 
   stageObserver = new MutationObserver(syncSceneState);
-  stageObserver.observe(stage, { attributes: true, attributeFilter: ["class"] });
+  stageObserver.observe(stage, { attributes: true, attributeFilter: ["class", "data-time-of-day", "data-tree-growth-stage"] });
 
   if (foundItemsLayer) {
     foundItemsObserver = new MutationObserver(() => {

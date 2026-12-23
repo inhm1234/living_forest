@@ -636,7 +636,10 @@
       overlay.className = "forest-pet-hitbox";
       overlay.setAttribute("aria-label", "나무 쓰다듬기");
       overlay.title = "나무 쓰다듬기";
-      treeWrap.appendChild(overlay);
+      // 나무와 함께 숨 쉬는 .tree-sway-body 안에서 편지·열매보다 아래 층으로 둡니다.
+      var host = treeWrap.querySelector(".tree-sway-body") || treeWrap;
+      var letters = host.querySelector("#branchLetters");
+      host.insertBefore(overlay, letters && letters.parentElement === host ? letters : null);
     } else if (!needsOverlay && existing) {
       existing.remove();
     }

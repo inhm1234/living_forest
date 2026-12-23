@@ -535,8 +535,10 @@ function createTreeCallSurface() {
   statusBubble.hidden = true;
 
   const branchLetters = treeWrap.querySelector("#branchLetters");
-  treeWrap.insertBefore(hitbox, branchLetters || null);
-  treeWrap.insertBefore(effect, branchLetters || null);
+  // 나무와 함께 흔들리는 몸통(.tree-sway-body) 안에 넣어 자동으로 숨쉬는 움직임에 맞춥니다.
+  const callHost = branchLetters?.parentElement || treeWrap.querySelector(".tree-sway-body") || treeWrap;
+  callHost.insertBefore(hitbox, branchLetters && branchLetters.parentElement === callHost ? branchLetters : null);
+  callHost.insertBefore(effect, branchLetters && branchLetters.parentElement === callHost ? branchLetters : null);
   // 상태 문구는 나무 내부에 두면 줄기·꽃·장식에 가려지므로 정원 카드의 최상위 토스트로 둡니다.
   const gardenStage = document.querySelector("#gardenStage");
   (gardenStage || treeWrap).appendChild(statusBubble);

@@ -114,7 +114,7 @@ if (!isSpecialFriendPreview) {
         <i class="special-friend-call-bud"></i>
         <span class="special-friend-call-motes"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
       `;
-      treeWrap.appendChild(callLayer);
+      (treeWrap.querySelector(".tree-sway-body") || treeWrap).appendChild(callLayer);
     }
     return true;
   }
