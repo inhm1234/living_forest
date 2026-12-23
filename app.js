@@ -223,32 +223,32 @@ const foundItemCatalog = {
   pink_wildflower: {
     name: "분홍 들꽃",
     detail: "작은 들꽃이 나무 가까이에 피었어요.",
-    asset: "assets/decorations/pink-wildflower.webp",
+    asset: "assets/decorations/pink-wildflower-wc.webp",
   },
   white_daisies: {
     name: "하얀 데이지",
     detail: "하얀 데이지가 풀밭에 조용히 머물러요.",
-    asset: "assets/decorations/white-daisies.webp",
+    asset: "assets/decorations/white-daisies-wc.webp",
   },
   mushroom_pair: {
     name: "작은 버섯 두 개",
     detail: "작은 버섯 두 개가 나무 아래에 자랐어요.",
-    asset: "assets/decorations/mushroom-pair.webp",
+    asset: "assets/decorations/mushroom-pair-wc.webp",
   },
   mossy_round_rock: {
     name: "이끼 낀 둥근 돌",
     detail: "이끼 낀 둥근 돌이 숲길 곁에 놓였어요.",
-    asset: "assets/decorations/mossy-round-rock.webp",
+    asset: "assets/decorations/mossy-round-rock-wc.webp",
   },
   amber_mushroom: {
     name: "주황 버섯",
     detail: "햇살빛 주황 버섯이 풀숲에서 고개를 내밀었어요.",
-    asset: "assets/decorations/amber-mushroom.webp",
+    asset: "assets/decorations/amber-mushroom-wc.webp",
   },
   leafy_pile: {
     name: "낙엽 더미",
     detail: "바람이 모아둔 낙엽이 포근하게 쌓였어요.",
-    asset: "assets/decorations/leafy-pile.webp",
+    asset: "assets/decorations/leafy-pile-wc.webp",
   },
   tiny_hedgehog: {
     name: "작은 고슴도치",
@@ -263,22 +263,22 @@ const foundItemCatalog = {
   branch_letter: {
     name: "낮은 가지의 봉투",
     detail: "낮은 가지에 작은 봉투 하나가 살며시 걸렸어요.",
-    asset: "assets/decorations/branch-letter.webp",
+    asset: "assets/decorations/branch-letter-wc.webp",
   },
   forest_ribbon: {
     name: "숲 리본",
     detail: "바람에 살랑이는 리본이 정원을 꾸며줘요.",
-    asset: "assets/decorations/forest-ribbon.webp",
+    asset: "assets/decorations/forest-ribbon-wc.webp",
   },
   firefly_jar: {
     name: "반딧불 병",
     detail: "작은 빛들이 유리병 안에서 조용히 반짝여요.",
-    asset: "assets/decorations/firefly-jar.webp",
+    asset: "assets/decorations/firefly-jar-wc.webp",
   },
   little_sign: {
     name: "작은 표지판",
     detail: "숲길을 가리키는 작은 표지판이 세워졌어요.",
-    asset: "assets/decorations/little-sign.webp",
+    asset: "assets/decorations/little-sign-wc.webp",
   },
   // 레시피 결과물도 일반 장식과 같은 배치·보관 흐름을 사용합니다.
   // 결과 메타데이터는 decoration-recipes.js에서 관리해 레시피 추가 시 앱 본체 수정을 줄입니다.
@@ -14495,7 +14495,7 @@ function claimWelcomeSandboxDiscovery() {
   const itemId = "welcome-sandbox-pink-wildflower";
   els.foundItemsLayer.innerHTML = `
     <div class="found-item found-item-front_bed_left welcome-sandbox-found-item" data-found-item-id="${itemId}" aria-label="분홍 들꽃">
-      <img src="assets/decorations/pink-wildflower.webp" alt="" />
+      <img src="assets/decorations/pink-wildflower-wc.webp" alt="" />
     </div>`;
   showFirstWalkCompletion({ foundItemId: itemId });
 }

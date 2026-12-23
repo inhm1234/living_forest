@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://xdcsppaptcmgpvnzgoab.supabase.co" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
-  <link rel="modulepreload" href="app.js?v=forest-refresh-v1" />
+  <link rel="modulepreload" href="app.js?v=forest-refresh-v2" />
   <link rel="modulepreload" href="decoration-recipes.js?v=decoration-recipes-v1-4" />
   <meta name="theme-color" content="#eef1ff" />
   <meta name="color-scheme" content="light" />
@@ -73,8 +73,9 @@
   <link rel="stylesheet" href="forest-album-card.css?v=forest-album-card-v1-0" />
   <link rel="stylesheet" href="forest-world.css?v=forest-world-v6-1" />
   <link rel="stylesheet" href="garden-b1-ui.css?v=garden-b1-ui-v1" />
-  <link rel="stylesheet" href="garden-alive.css?v=garden-alive-v3" />
+  <link rel="stylesheet" href="garden-alive.css?v=garden-alive-v4" />
   <link rel="stylesheet" href="garden-base-watercolor.css?v=garden-base-watercolor-v1" />
+  <link rel="stylesheet" href="pwa-update.css?v=pwa-update-v1" />
   <script>
     // DEV 주소에서는 실제 GA4로 전송하지 않아 운영 통계를 섞지 않습니다.
     // 운영 루트(/)에 같은 파일을 반영하면 G-YC872G7MH1로 자동 전송됩니다.
@@ -189,7 +190,7 @@
       </div>
       <div class="welcome-first-flower" id="welcomeFirstFlower" aria-hidden="true">
         <span class="welcome-first-flower-aura"></span>
-        <img src="assets/decorations/pink-wildflower.webp" alt="" />
+        <img src="assets/decorations/pink-wildflower-wc.webp" alt="" />
       </div>
       <p class="welcome-tree-birth-copy" id="welcomeTreeBirthCopy" aria-live="polite">첫 마음이 작은 나무가 되었어요.</p>
     </div>
@@ -1710,9 +1711,10 @@
   <script src="assets/garden/tree_growth_v2/tree-growth-stage-map.js?v=tree-growth-14-v1" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v2" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v2" defer></script>
-  <script type="module" src="app.js?v=forest-refresh-v1"></script>
+  <script type="module" src="app.js?v=forest-refresh-v2"></script>
+  <script src="pwa-update.js?v=pwa-update-v1" defer></script>
   <script src="blog-points-link.js?v=blog-points-v2" defer></script>
-  <script src="forest-letter-friend.js?v=forest-letter-friend-v1-0" defer></script>
+  <script src="forest-letter-friend.js?v=forest-letter-friend-v1-1" defer></script>
   <script src="forest-ambience-sfx.js?v=forest-ambience-sfx-v1-1" defer></script>
   <script src="forest-daily-activities.js?v=forest-daily-activities-v1-0" defer></script>
   <script src="garden-b1-ui.js?v=garden-b1-ui-v2" defer></script>
@@ -1724,7 +1726,7 @@
     // 초기 렌더 블로킹과 불필요한 선행 요청을 줄입니다.
     (function () {
       var lateModules = [
-        "forest-codex.js?v=forest-codex-v1-5",
+        "forest-codex.js?v=forest-codex-v1-6",
         "friend-connection-safety.js?v=first-day-qa-v1-0",
         "forest-unicorn-preview.js?v=animal-preview-clean-v0-5",
         "forest-friend-cinematic.js?v=operation-special-friend-v1-1",
@@ -1732,7 +1734,7 @@
         "oot-notifications.js?v=first-day-qa-v1-0",
         "garden-life-motion.js?v=garden-life-motion-v0-5-1",
         "shared-tree-v2-motion.js?v=shared-tree-v2-motion-prod-v1-2",
-        "forest-world.js?v=forest-world-v6-1",
+        "forest-world.js?v=forest-world-v6-2",
         "garden-alive.js?v=garden-alive-v3"
       ];
       function loadNext(index) {

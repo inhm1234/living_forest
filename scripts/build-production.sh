@@ -53,4 +53,8 @@ rsync -a --delete \
 cp "$ROOT_DIR/ads.txt" "$DIST_DIR/ads.txt"
 cp "$ROOT_DIR/robots.txt" "$DIST_DIR/robots.txt"
 
+# PWA 업데이트 확인용 배포 버전(no-cache). 배포마다 달라져 pwa-update.js가 새 버전을 감지합니다.
+BUILD_VERSION="$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%s' "${GITHUB_SHA:-local}" | cut -c1-7)"
+printf '{"version":"%s"}\n' "$BUILD_VERSION" > "$DIST_DIR/version.json"
+
 printf 'Built production artifact: %s\n' "$DIST_DIR"

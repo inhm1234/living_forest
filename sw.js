@@ -1,11 +1,38 @@
-// 오늘의숲 운영 PWA + 원오브텐 웹 푸시 v0.5 · 중복 초대 알림 방지
+// 오늘의숲 운영 PWA + 원오브텐 웹 푸시 v0.6 · 새 버전 자동 업데이트 알림
 // 화면 파일은 캐시하지 않아 배포 직후 최신 코드를 읽습니다.
+const SW_VERSION = "todayforest-sw-2026-12-23-1";
+
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil((async () => {
+    await self.clients.claim();
+    // 이미 열려 있던 창이 있으면 새 배포가 활성화되었음을 알려 페이지가 업데이트 토스트를 띄웁니다.
+    // (첫 설치로 제어권을 처음 얻는 창은 페이지 쪽에서 initialController로 걸러냅니다.)
+    const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    windows.forEach((client) => {
+      try {
+        client.postMessage({ type: "todayforest:sw-activated", version: SW_VERSION });
+      } catch (error) {
+        // 알림 전송이 실패해도 서비스워커 동작에는 영향이 없습니다.
+      }
+    });
+  })());
+});
+
+self.addEventListener("message", (event) => {
+  const payload = event.data && typeof event.data === "object" ? event.data : {};
+  if (payload.type === "todayforest:get-sw-version") {
+    if (event.source && typeof event.source.postMessage === "function") {
+      event.source.postMessage({ type: "todayforest:sw-version", version: SW_VERSION });
+    }
+    return;
+  }
+  if (payload.type === "todayforest:skip-waiting") {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener("push", (event) => {

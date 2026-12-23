@@ -1,18 +1,18 @@
 import { DECORATION_RECIPE_CATALOG } from "./decoration-recipes.js?v=decoration-recipes-v1-4";
 
 const BASIC_DECORATIONS = Object.freeze([
-  { itemKey: "pink_wildflower", name: "분홍 들꽃", detail: "작은 들꽃이 나무 가까이에 피었어요.", asset: "assets/decorations/pink-wildflower.webp" },
-  { itemKey: "white_daisies", name: "하얀 데이지", detail: "하얀 데이지가 풀밭에 조용히 머물러요.", asset: "assets/decorations/white-daisies.webp" },
-  { itemKey: "mushroom_pair", name: "작은 버섯 두 개", detail: "작은 버섯 두 개가 나무 아래에 자랐어요.", asset: "assets/decorations/mushroom-pair.webp" },
-  { itemKey: "mossy_round_rock", name: "이끼 낀 둥근 돌", detail: "이끼 낀 둥근 돌이 숲길 곁에 놓였어요.", asset: "assets/decorations/mossy-round-rock.webp" },
-  { itemKey: "amber_mushroom", name: "주황 버섯", detail: "햇살빛 주황 버섯이 풀숲에서 고개를 내밀었어요.", asset: "assets/decorations/amber-mushroom.webp" },
-  { itemKey: "leafy_pile", name: "낙엽 더미", detail: "바람이 모아둔 낙엽이 포근하게 쌓였어요.", asset: "assets/decorations/leafy-pile.webp" },
+  { itemKey: "pink_wildflower", name: "분홍 들꽃", detail: "작은 들꽃이 나무 가까이에 피었어요.", asset: "assets/decorations/pink-wildflower-wc.webp" },
+  { itemKey: "white_daisies", name: "하얀 데이지", detail: "하얀 데이지가 풀밭에 조용히 머물러요.", asset: "assets/decorations/white-daisies-wc.webp" },
+  { itemKey: "mushroom_pair", name: "작은 버섯 두 개", detail: "작은 버섯 두 개가 나무 아래에 자랐어요.", asset: "assets/decorations/mushroom-pair-wc.webp" },
+  { itemKey: "mossy_round_rock", name: "이끼 낀 둥근 돌", detail: "이끼 낀 둥근 돌이 숲길 곁에 놓였어요.", asset: "assets/decorations/mossy-round-rock-wc.webp" },
+  { itemKey: "amber_mushroom", name: "주황 버섯", detail: "햇살빛 주황 버섯이 풀숲에서 고개를 내밀었어요.", asset: "assets/decorations/amber-mushroom-wc.webp" },
+  { itemKey: "leafy_pile", name: "낙엽 더미", detail: "바람이 모아둔 낙엽이 포근하게 쌓였어요.", asset: "assets/decorations/leafy-pile-wc.webp" },
   { itemKey: "tiny_hedgehog", name: "작은 고슴도치", detail: "작은 고슴도치가 잠시 정원 가장자리에 쉬어가요.", asset: "assets/decorations/tiny-hedgehog.webp" },
   { itemKey: "tiny_squirrel", name: "작은 다람쥐", detail: "작은 다람쥐가 도토리를 꼭 안고 앉았어요.", asset: "assets/decorations/tiny-squirrel.webp" },
-  { itemKey: "branch_letter", name: "낮은 가지의 봉투", detail: "낮은 가지에 작은 봉투 하나가 살며시 걸렸어요.", asset: "assets/decorations/branch-letter.webp" },
-  { itemKey: "forest_ribbon", name: "숲 리본", detail: "바람에 살랑이는 리본이 정원을 꾸며줘요.", asset: "assets/decorations/forest-ribbon.webp" },
-  { itemKey: "firefly_jar", name: "반딧불 병", detail: "작은 빛들이 유리병 안에서 조용히 반짝여요.", asset: "assets/decorations/firefly-jar.webp" },
-  { itemKey: "little_sign", name: "작은 표지판", detail: "숲길을 가리키는 작은 표지판이 세워졌어요.", asset: "assets/decorations/little-sign.webp" },
+  { itemKey: "branch_letter", name: "낮은 가지의 봉투", detail: "낮은 가지에 작은 봉투 하나가 살며시 걸렸어요.", asset: "assets/decorations/branch-letter-wc.webp" },
+  { itemKey: "forest_ribbon", name: "숲 리본", detail: "바람에 살랑이는 리본이 정원을 꾸며줘요.", asset: "assets/decorations/forest-ribbon-wc.webp" },
+  { itemKey: "firefly_jar", name: "반딧불 병", detail: "작은 빛들이 유리병 안에서 조용히 반짝여요.", asset: "assets/decorations/firefly-jar-wc.webp" },
+  { itemKey: "little_sign", name: "작은 표지판", detail: "숲길을 가리키는 작은 표지판이 세워졌어요.", asset: "assets/decorations/little-sign-wc.webp" },
 ]);
 
 const CRAFTED_DECORATIONS = Object.freeze(

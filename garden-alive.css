@@ -380,8 +380,12 @@
   animation: gaDecoHang var(--ga-dur, 4.2s) ease-in-out var(--ga-delay, 0s) infinite !important;
   will-change: transform;
 }
+/* 수채화 리본·가지 봉투(wc)는 그림이 캔버스 위쪽까지 차올라 매듭·가지 위치에 맞춰 기준점을 올립니다. */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="forest_ribbon"] img {
+  transform-origin: 50% 32%;
+}
 #gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="branch_letter"] img {
-  transform-origin: 50% 46%;
+  transform-origin: 50% 28%;
 }
 @keyframes gaDecoHang {
   0%   { transform: rotate(calc(var(--ga-amp, 1.8deg) * -1)) translateY(0); }
