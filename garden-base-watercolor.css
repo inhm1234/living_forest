@@ -1,0 +1,131 @@
+/* ==========================================================================
+   오늘의숲 · 기본 정원 바닥·풀·들꽃 수채화 레이어 v1 (garden-base-watercolor.css)
+   - 1일차 새싹(장식 0개)부터 70일차까지 누구나 보는 기본 배경 전용 레이어.
+   - 평면 벡터가 아닌 수채화 동화풍 원경 잔디 결(meadow-wash) + 풀·들꽃 클러스터.
+   - 모든 모션은 GPU transform(rotate·translate3d)만 사용, 클러스터마다 주기·위상·각도가 다름.
+   - prefers-reduced-motion: reduce 에서는 정지.
+   - z-index: 1 — #gardenWorld(장식·나무, z2)와 시간대 분위기(z1) 아래, 언덕(z-1) 위.
+   ========================================================================== */
+
+.garden-base-watercolor {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  --gbw-transition: opacity .6s ease;
+}
+
+/* 원경 잔디 수채화 텍스처 — 언덕 그라데이션 위에 아주 부드럽게 번집니다. */
+.gbw-wash {
+  position: absolute;
+  left: -2%;
+  bottom: -0.5%;
+  width: 104%;
+  height: 44%;
+  object-fit: cover;
+  object-position: 50% 100%;
+  opacity: .96;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+
+/* 언덕(.garden-stage::before)과 같은 기하의 좌표 상자 — 기기 비율이 달라도 풀이 언덕 표면에 붙습니다. */
+.gbw-ground {
+  position: absolute;
+  left: -4%;
+  right: -4%;
+  bottom: -18%;
+  height: 46%;
+  pointer-events: none;
+}
+.gbw-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* 뒤 레이어: 살짝 작고 여린 풀·들꽃 (장식과 나무 뒤) */
+.gbw-back { opacity: .88; }
+
+.gbw-sprig {
+  position: absolute;
+  left: var(--gbw-x, 50%);
+  bottom: var(--gbw-v, 40%);
+  width: var(--gbw-w, 12%);
+  max-width: none;
+  height: auto;
+  transform-origin: 50% 100%;
+  transform: rotate(calc(var(--gbw-amp, 2.4deg) * -1)) translate3d(calc(var(--gbw-drift, 1px) * -1), 0, 0) scaleX(var(--gbw-flip, 1));
+  animation: gbwSway var(--gbw-dur, 5.6s) ease-in-out var(--gbw-delay, 0s) infinite;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  will-change: transform;
+}
+.gbw-sprig[data-flip="1"] { --gbw-flip: -1; }
+
+@keyframes gbwSway {
+  0%, 100% {
+    transform: rotate(calc(var(--gbw-amp, 2.4deg) * -1)) translate3d(calc(var(--gbw-drift, 1px) * -1), 0, 0) scaleX(var(--gbw-flip, 1));
+  }
+  50% {
+    transform: rotate(var(--gbw-amp, 2.4deg)) translate3d(var(--gbw-drift, 1px), 0, 0) scaleX(var(--gbw-flip, 1));
+  }
+}
+
+/* ── 뒤 레이어 (작게, 은은하게) ─────────────────────────────────────────── */
+.gbw-back-fern-l   { --gbw-x: 1%;  --gbw-v: 64%; --gbw-w: 15%; --gbw-dur: 6.4s; --gbw-delay: -1.2s; --gbw-amp: 2.4deg; --gbw-drift: 1.2px; }
+.gbw-back-grass-r  { --gbw-x: 86%; --gbw-v: 62%; --gbw-w: 13%; --gbw-dur: 5.8s; --gbw-delay: -3.1s; --gbw-amp: 2.8deg; --gbw-drift: 1.4px; }
+.gbw-back-clover-l { --gbw-x: 8%;  --gbw-v: 50%; --gbw-w: 22%; --gbw-dur: 7.4s; --gbw-delay: -2.2s; --gbw-amp: 1.8deg; --gbw-drift: 1px; }
+.gbw-back-grass-m  { --gbw-x: 64%; --gbw-v: 54%; --gbw-w: 10%; --gbw-dur: 5.1s; --gbw-delay: -0.6s; --gbw-amp: 3.0deg; --gbw-drift: 1.2px; }
+.gbw-back-daisy-r  { --gbw-x: 77%; --gbw-v: 55%; --gbw-w: 11%; --gbw-dur: 6.9s; --gbw-delay: -4.4s; --gbw-amp: 2.2deg; --gbw-drift: 1px; }
+.gbw-back-grass-l  { --gbw-x: 30%; --gbw-v: 56%; --gbw-w: 9%;  --gbw-dur: 5.5s; --gbw-delay: -2.8s; --gbw-amp: 2.6deg; --gbw-drift: 1px; }
+.gbw-back-grass-c1 { --gbw-x: 21%; --gbw-v: 50%; --gbw-w: 8%;  --gbw-dur: 6.1s; --gbw-delay: -1.9s; --gbw-amp: 2.7deg; --gbw-drift: 1px; }
+.gbw-back-grass-c2 { --gbw-x: 67%; --gbw-v: 49%; --gbw-w: 8%;  --gbw-dur: 5.3s; --gbw-delay: -4.0s; --gbw-amp: 2.9deg; --gbw-drift: 1px; }
+
+/* ── 앞 레이어 (하단 풀숲·들꽃 프레임) ─────────────────────────────────── */
+/* 하단 풀숲 띠는 좌/우 두 조각을 살짝 겹쳐 각자 다른 박자로 흔들립니다. */
+.gbw-strip-l { --gbw-x: -1%; --gbw-v: 36%; --gbw-w: 66%; --gbw-dur: 7.8s; --gbw-delay: -0.8s; --gbw-amp: .5deg; --gbw-drift: 1px; }
+.gbw-strip-r { --gbw-x: 35%; --gbw-v: 35%; --gbw-w: 66%; --gbw-dur: 9.1s; --gbw-delay: -4.0s; --gbw-amp: .45deg; --gbw-drift: 1px; }
+
+.gbw-front-pink-l  { --gbw-x: -1%; --gbw-v: 37%; --gbw-w: 24%; --gbw-dur: 5.4s; --gbw-delay: -1.6s; --gbw-amp: 2.6deg; --gbw-drift: 1.4px; }
+.gbw-front-grass-l { --gbw-x: 30%; --gbw-v: 38%; --gbw-w: 11%; --gbw-dur: 4.9s; --gbw-delay: -3.0s; --gbw-amp: 3.0deg; --gbw-drift: 1.3px; }
+.gbw-front-clover  { --gbw-x: 53%; --gbw-v: 39%; --gbw-w: 22%; --gbw-dur: 7.1s; --gbw-delay: -5.2s; --gbw-amp: 1.9deg; --gbw-drift: 1px; }
+.gbw-front-daisy-r { --gbw-x: 76%; --gbw-v: 40%; --gbw-w: 12%; --gbw-dur: 6.2s; --gbw-delay: -2.3s; --gbw-amp: 2.4deg; --gbw-drift: 1.2px; }
+.gbw-front-grass-r { --gbw-x: 85%; --gbw-v: 39%; --gbw-w: 14%; --gbw-dur: 5.7s; --gbw-delay: -0.4s; --gbw-amp: 2.9deg; --gbw-drift: 1.4px; }
+
+/* ── 시간대 분위기 연동 (아침·낮·노을·밤) ──────────────────────────────── */
+.garden-base-watercolor::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: var(--gbw-transition);
+}
+.garden-stage[data-time-of-day="sunset"] .garden-base-watercolor {
+  filter: sepia(.14) saturate(1.05) hue-rotate(-8deg) brightness(.99);
+}
+.garden-stage[data-time-of-day="sunset"] .garden-base-watercolor::after {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(255, 190, 140, 0) 44%, rgba(255, 170, 112, .22) 100%);
+}
+.garden-stage[data-time-of-day="night"] .garden-base-watercolor {
+  filter: saturate(.72) brightness(.72) hue-rotate(12deg);
+}
+.garden-stage[data-time-of-day="night"] .garden-base-watercolor::after {
+  opacity: 1;
+  background: linear-gradient(180deg, rgba(30, 48, 96, 0) 36%, rgba(30, 48, 96, .34) 100%);
+}
+.garden-stage.weather-rain .garden-base-watercolor {
+  filter: saturate(.86) brightness(.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gbw-sprig {
+    animation: none !important;
+    transform: rotate(0deg) scaleX(var(--gbw-flip, 1)) !important;
+  }
+}

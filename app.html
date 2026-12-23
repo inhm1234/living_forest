@@ -74,6 +74,7 @@
   <link rel="stylesheet" href="forest-world.css?v=forest-world-v6-1" />
   <link rel="stylesheet" href="garden-b1-ui.css?v=garden-b1-ui-v1" />
   <link rel="stylesheet" href="garden-alive.css?v=garden-alive-v3" />
+  <link rel="stylesheet" href="garden-base-watercolor.css?v=garden-base-watercolor-v1" />
   <script>
     // DEV 주소에서는 실제 GA4로 전송하지 않아 운영 통계를 섞지 않습니다.
     // 운영 루트(/)에 같은 파일을 반영하면 G-YC872G7MH1로 자동 전송됩니다.
@@ -353,6 +354,32 @@
       <div class="cloud cloud-one"></div>
       <div class="cloud cloud-two"></div>
       <div class="rain-layer" id="rainLayer" aria-hidden="true"></div>
+
+      <!-- BASE WATERCOLOR v1: 1일차 새싹부터 70일차까지 누구나 보는 기본 바닥·풀·들꽃 수채화 레이어 -->
+      <div class="garden-base-watercolor" id="gardenBaseWatercolor" aria-hidden="true">
+        <img class="gbw-wash" src="assets/garden/base_watercolor/meadow-wash.webp" alt="" draggable="false" decoding="async" />
+        <div class="gbw-ground">
+          <div class="gbw-layer gbw-back">
+            <img class="gbw-sprig gbw-back-fern-l" src="assets/garden/base_watercolor/fern-clump.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-back-grass-r" data-flip="1" src="assets/garden/base_watercolor/grass-clump-b.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-back-clover-l" src="assets/garden/base_watercolor/clover-patch.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-back-grass-m" data-flip="1" src="assets/garden/base_watercolor/grass-clump-a.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-back-daisy-r" src="assets/garden/base_watercolor/wildflowers-daisy.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-back-grass-l" src="assets/garden/base_watercolor/grass-clump-a.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-back-grass-c1" data-flip="1" src="assets/garden/base_watercolor/grass-clump-a.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-back-grass-c2" src="assets/garden/base_watercolor/grass-clump-a.webp" alt="" draggable="false" decoding="async" />
+          </div>
+          <div class="gbw-layer gbw-front">
+            <img class="gbw-sprig gbw-strip-l" src="assets/garden/base_watercolor/grass-fringe.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-strip-r" data-flip="1" src="assets/garden/base_watercolor/grass-fringe.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-front-pink-l" src="assets/garden/base_watercolor/wildflowers-pink.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-front-grass-l" data-flip="1" src="assets/garden/base_watercolor/grass-clump-a.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-front-clover" src="assets/garden/base_watercolor/clover-patch.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-front-daisy-r" src="assets/garden/base_watercolor/wildflowers-daisy.webp" alt="" draggable="false" decoding="async" />
+            <img class="gbw-sprig gbw-front-grass-r" data-flip="1" src="assets/garden/base_watercolor/grass-clump-b.webp" alt="" draggable="false" decoding="async" />
+          </div>
+        </div>
+      </div>
 
       <!-- TIME ATMOSPHERE v1: KST 시간대에 따라 은은하게 바뀌는 정원 빛 (아침·낮·노을·밤) -->
       <div class="time-atmosphere" id="timeAtmosphere" aria-hidden="true">
