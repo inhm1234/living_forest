@@ -1,8 +1,13 @@
 /* ==========================================================================
-   오늘의숲 · 살아 숨 쉬는 메인 정원 (garden-alive.css)
+   오늘의숲 · 살아 숨 쉬는 메인 정원 (garden-alive.css) v2
    - #gardenWorld 안의 앞뒤 레이어를 밑동(발) Y좌표 기준으로 정리합니다.
-     (하늘·원경 → 그림자 → 뒤쪽 장식 → 나무 → 앞쪽 장식·다람쥐·방문 동물 → 공기·빛·꽃가루 → UI)
-   - 바람에 흔들리는 들꽃·클로버·풀, 빛내림, 눈송이·낙엽, 다람쥐 연출 스타일.
+     (하늘·원경 → 그림자 → 뒤쪽 장식 → 나무 → 앞쪽 장식 → 공기·빛·꽃가루 → UI)
+   - 형민님이 뽑아 배치한 장식(.found-item) 하나하나에 성격에 맞는 자연스러운
+     애니메이션을 줍니다: 꽃·들판(스웨이), 낙엽 더미·빵 바구니(온기), 버섯(호흡·포자),
+     반딧불 병·달빛 버섯등(발광·반딧불), 리본·봉투(진자), 동물(숨쉬기·갸웃·짧은 이동·탭 반응),
+     돌·표지판·숲길(움직이지 않고 햇빛 일렁임만).
+   - 장식 좌표(.found-item 컨테이너)는 절대 움직이지 않고 내부 img·가상요소·작은 광점만
+     움직입니다. 꾸미기(편집) 중에는 모든 장식 모션이 잠시 멈춥니다.
    - 모든 애니메이션은 transform/opacity만 사용하고 prefers-reduced-motion을 존중합니다.
    ========================================================================== */
 
@@ -77,34 +82,53 @@
   min-height: 7px;
   transform: translateX(-50%);
   border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 50%, rgba(54, 86, 60, .32) 0%, rgba(54, 86, 60, .14) 52%, transparent 74%);
-  filter: blur(1.5px);
+  background: radial-gradient(ellipse at 50% 50%, rgba(54, 86, 60, .30) 0%, rgba(54, 86, 60, .16) 40%, rgba(54, 86, 60, .06) 60%, transparent 76%);
   pointer-events: none;
 }
-/* 꽃·풀 장식은 접지 그림자를 아주 옅게(원래 잎 아래에 이미 풀이 있음) */
-#gardenWorld .found-items-layer:not(.is-decorating) .found-item.garden-life-item-flower::before,
-#gardenWorld .found-items-layer:not(.is-decorating) .found-item.garden-life-item-letter::before,
-#gardenWorld .found-items-layer:not(.is-decorating) .found-item.garden-life-item-ribbon::before,
-#gardenWorld .found-items-layer:not(.is-decorating) .found-item.garden-life-item-lantern::before {
+/* 꽃·매달린 소품·반딧불 병은 접지 그림자를 아주 옅게 */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-flower::before,
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-hang::before,
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-glow::before {
   opacity: .55;
 }
+/* 큰 풍경형 특별장식(버섯집·꽃 들판·이끼꽃 숲길)은 밑동이 넓어 그림자도 조금 넓게 */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item^="crafted_"]::before {
+  width: 86%;
+  height: 13%;
+  min-height: 10px;
+  bottom: -4px;
+  opacity: .95;
+}
+/* 자산마다 아래쪽 투명 여백이 달라서(4%~29%), 그림자가 실제 밑동에 닿도록
+   장식별로 그림자 위치·폭을 맞춥니다. (버섯집·빵 바구니·반딧불 병·동물 등) */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="firefly_jar"]::before { width: 60%; bottom: 10%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="leafy_pile"]::before { width: 66%; bottom: 11%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="amber_mushroom"]::before { width: 60%; bottom: 10%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="little_sign"]::before { width: 58%; bottom: 9%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="tiny_squirrel"]::before { width: 56%; bottom: 12%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="tiny_hedgehog"]::before { width: 58%; bottom: 12%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="forest_ribbon"]::before { width: 58%; bottom: 13%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="branch_letter"]::before { width: 62%; bottom: 22%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="mossy_round_rock"]::before { width: 68%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="mushroom_pair"]::before { width: 68%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="pink_wildflower"]::before { width: 54%; }
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="white_daisies"]::before { width: 64%; }
+
 /* 그림톤을 정원 파스텔 화풍에 맞춰 아주 살짝만 정돈합니다. */
 #gardenWorld .found-items-layer:not(.is-decorating) .found-item img {
   filter: saturate(1.05) contrast(1.02) brightness(1.01);
 }
 
-/* ── 2. 정원 안의 새 생명층 ──────────────────────────────────────────────── */
+/* ── 2. 정원의 공기·빛 (은은한 햇살·공기 입자·눈송이·바닥 그라데이션) ────── */
 #gardenWorld .garden-alive-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
   overflow: hidden;
 }
-#gardenWorld .garden-alive-flora-back { z-index: 20; }
 #gardenWorld .garden-alive-sunbeams { z-index: 1060; overflow: visible; }
 #gardenWorld .garden-alive-pollen { z-index: 1105; }
 #gardenWorld .garden-alive-weather { z-index: 1160; overflow: visible; }
-#gardenWorld .garden-alive-flora-front { z-index: 1170; overflow: visible; }
 
 /* 나뭇잎 색감을 아주 살짝만 정돈하고, 밑동 그림자를 부드럽게 다듬습니다. */
 #gardenWorld .tree-wrap .tree-image {
@@ -126,17 +150,15 @@
   width: 86px;
   height: 132%;
   transform-origin: 50% 0%;
-  background: linear-gradient(180deg, var(--ga-beam, rgba(255, 246, 205, .28)) 0%, rgba(255, 255, 255, .05) 55%, transparent 86%);
-  filter: blur(11px);
+  background: radial-gradient(ellipse 50% 58% at 50% 42%, var(--ga-beam, rgba(255, 246, 205, .28)) 0%, rgba(255, 255, 255, .07) 52%, rgba(255, 255, 255, 0) 78%);
   opacity: 0;
-  mix-blend-mode: soft-light;
   animation: gaBeamDrift 13s ease-in-out infinite;
   will-change: transform, opacity;
 }
 .ga-beam-one { left: 14%; --ga-beam-rot: 18deg; animation-duration: 13s; }
 .ga-beam-two { left: 40%; width: 64px; --ga-beam-rot: 21deg; animation-duration: 17s; animation-delay: -6s; }
 .ga-beam-three { left: 64%; width: 104px; --ga-beam-rot: 16deg; animation-duration: 21s; animation-delay: -11s; }
-.garden-alive-sunbeams[data-life-period="night"] .ga-beam { mix-blend-mode: screen; filter: blur(14px); }
+.garden-alive-sunbeams[data-life-period="night"] .ga-beam { opacity: .0; }
 
 @keyframes gaBeamDrift {
   0%, 100% { opacity: .08; transform: translateX(-8px) rotate(var(--ga-beam-rot, 18deg)) scaleX(.92); }
@@ -152,8 +174,7 @@
   width: var(--ga-size, 4px);
   height: var(--ga-size, 4px);
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 252, 214, .95) 0 35%, rgba(255, 244, 190, 0) 72%);
-  box-shadow: 0 0 7px 2px rgba(255, 244, 180, .32);
+  background: radial-gradient(circle, rgba(255, 252, 214, .95) 0 22%, rgba(255, 246, 196, .45) 48%, rgba(255, 244, 190, 0) 74%);
   opacity: 0;
   animation: gaPollenDrift var(--ga-dur, 12s) ease-in-out var(--ga-delay, 0s) infinite;
   will-change: transform, opacity;
@@ -165,48 +186,7 @@
   100% { opacity: 0; transform: translate3d(var(--ga-dx, 18px), var(--ga-dy, -46px), 0) scale(1.05); }
 }
 
-/* ── 3. 흔들리는 들꽃·클로버·풀 ─────────────────────────────────────────── */
-.ga-flora {
-  position: absolute;
-  display: block;
-  transform-origin: 50% 100%;
-  overflow: visible;
-  animation: gaFloraSway var(--ga-sway, 5.6s) ease-in-out var(--ga-delay, 0s) infinite alternate;
-  will-change: transform;
-  filter: drop-shadow(0 2px 1.5px rgba(52, 88, 58, .14));
-}
-.ga-flora svg { display: block; width: 100%; height: 100%; overflow: visible; }
-@keyframes gaFloraSway {
-  0% { transform: rotate(calc(var(--ga-amp, -3.4deg))) scaleY(1); }
-  50% { transform: rotate(0deg) scaleY(1.015); }
-  100% { transform: rotate(var(--ga-amp, 3.4deg)) scaleY(1.03); }
-}
-
-/* 정원 밖 하단 여백을 채우는 앞쪽 풀숲 실루엣 (모바일 긴 화면에서 자연스럽게 이어짐) */
-#gardenStage > .garden-alive-meadow {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 3;
-  height: clamp(58px, 13dvh, 118px);
-  overflow: hidden;
-  pointer-events: none;
-}
-.ga-meadow-blade {
-  position: absolute;
-  bottom: -2px;
-  left: var(--ga-x, 50%);
-  width: var(--ga-w, 34px);
-  height: var(--ga-h, 34px);
-  transform-origin: 50% 100%;
-  animation: gaFloraSway var(--ga-sway, 6.8s) ease-in-out var(--ga-delay, 0s) infinite alternate;
-  filter: drop-shadow(0 -1px 1px rgba(255, 255, 255, .35));
-  opacity: .92;
-}
-.ga-meadow-blade svg { display: block; width: 100%; height: 100%; overflow: visible; }
-
-/* ── 4. 날아가는 작은 것들 (꽃잎·낙엽·겨울 눈송이) ───────────────────────── */
+/* 날아가는 작은 것들 (겨울 눈송이 / 그 밖의 계절엔 아주 여린 빛 알갱이) */
 .ga-fall {
   position: absolute;
   top: -8%;
@@ -217,214 +197,341 @@
   animation: gaFall var(--ga-dur, 16s) linear var(--ga-delay, 0s) infinite;
   will-change: transform, opacity;
 }
-.ga-fall svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .ga-fall.is-snow {
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(255, 255, 255, .96) 0 46%, rgba(235, 246, 255, .4) 70%, transparent 100%);
-  box-shadow: 0 0 6px 1px rgba(255, 255, 255, .55);
+  background: radial-gradient(circle, rgba(255, 255, 255, .98) 0 34%, rgba(244, 250, 255, .62) 56%, rgba(235, 246, 255, 0) 78%);
 }
-.ga-fall.is-leaf svg { animation: gaLeafTumble var(--ga-dur, 16s) linear var(--ga-delay, 0s) infinite; }
+.ga-fall.is-mote {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 222, .9) 0 24%, rgba(255, 246, 208, .42) 48%, rgba(255, 244, 200, 0) 74%);
+}
 @keyframes gaFall {
-  0% { transform: translate3d(0, -40px, 0) rotate(0deg); opacity: 0; }
-  10% { opacity: var(--ga-opacity, .8); }
-  82% { opacity: var(--ga-opacity, .8); }
-  100% { transform: translate3d(var(--ga-drift, 40px), 590px, 0) rotate(var(--ga-spin, 220deg)); opacity: 0; }
-}
-@keyframes gaLeafTumble {
-  0% { transform: rotate(0deg) scaleX(1); }
-  25% { transform: rotate(90deg) scaleX(.72); }
-  50% { transform: rotate(180deg) scaleX(1); }
-  75% { transform: rotate(270deg) scaleX(.72); }
-  100% { transform: rotate(360deg) scaleX(1); }
+  0% { transform: translate3d(0, -40px, 0); opacity: 0; }
+  12% { opacity: var(--ga-opacity, .8); }
+  80% { opacity: var(--ga-opacity, .8); }
+  100% { transform: translate3d(var(--ga-drift, 40px), 590px, 0); opacity: 0; }
 }
 
-/* ── 5. 나무를 타고 노는 다람쥐 ───────────────────────────────────────────── */
-.garden-alive-squirrel {
+/* 정원 아래 남는 민트 바닥 — 굵은 풀 SVG 대신 극도로 은은한 풀빛 그라데이션과
+   느리게 숨 쉬는 빛무리만 깔아 시선을 방해하지 않습니다. */
+#gardenStage > .garden-alive-ground-veil {
   position: absolute;
   left: 0;
-  top: 0;
-  width: 60px;
-  height: 66px;
-  margin: -66px 0 0 -30px;
-  padding: 0;
-  border: 0;
-  background: transparent;
+  right: 0;
+  bottom: 0;
+  height: clamp(96px, 24dvh, 230px);
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 72% 86% at 50% 104%, rgba(178, 222, 186, .34) 0%, rgba(196, 232, 204, .16) 42%, transparent 72%),
+    linear-gradient(180deg, rgba(214, 238, 218, 0) 0%, rgba(210, 236, 214, .20) 58%, rgba(196, 228, 202, .34) 100%);
+}
+.ga-soft-glow {
+  position: absolute;
+  border-radius: 50%;
+  opacity: .3;
+  will-change: opacity, transform;
+}
+.ga-soft-glow.is-one {
+  left: 18%;
+  bottom: 8%;
+  width: 46%;
+  height: 70%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(255, 252, 220, .9) 0%, rgba(255, 250, 210, 0) 70%);
+  animation: gaSoftGlow 11s ease-in-out infinite;
+}
+.ga-soft-glow.is-two {
+  right: 12%;
+  bottom: 2%;
+  width: 40%;
+  height: 60%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(190, 236, 200, .9) 0%, rgba(190, 236, 200, 0) 72%);
+  animation: gaSoftGlow 15s ease-in-out -6s infinite;
+}
+@keyframes gaSoftGlow {
+  0%, 100% { opacity: .16; transform: translateX(-6px) scale(.96); }
+  50% { opacity: .44; transform: translateX(8px) scale(1.04); }
+}
+
+/* ── 3. 꾸미기(편집) 모드에서는 모든 장식 모션을 잠시 멈춥니다 ───────────── */
+#gardenStage.is-garden-decorating .found-items-layer .found-item img,
+#gardenWorld .found-items-layer.is-decorating .found-item img {
+  animation: none !important;
+  transform: none !important;
+  transition: none !important;
+}
+#gardenStage.is-garden-decorating .found-items-layer .found-item::before,
+#gardenStage.is-garden-decorating .found-items-layer .found-item::after,
+#gardenStage.is-garden-decorating .ga-deco-motes,
+#gardenStage.is-garden-decorating .ga-deco-burst {
+  animation: none !important;
+}
+#gardenStage.is-garden-decorating .ga-deco-motes,
+#gardenStage.is-garden-decorating .ga-deco-burst {
+  display: none !important;
+}
+
+/* ── 4. 배치한 장식 하나하나의 자연스러운 생명력 ──────────────────────────── */
+/* JS가 장식마다 --ga-dur(주기) · --ga-delay(위상) · --ga-amp(각도) ·
+   --ga-tilt(갸웃) · --ga-hop-x/y(이동 폭)를 서로 다르게 넣어 줍니다.
+   선택자는 garden-life-motion.css의 일반 규칙보다 우선하도록 !important를 씁니다. */
+
+/* 4-1. 꽃·꽃 들판 — 바람에 살랑살랑 (밑동 고정) */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-flower img {
+  transform-origin: 50% 92%;
+  animation: gaDecoFlowerSway var(--ga-dur, 5.2s) ease-in-out var(--ga-delay, 0s) infinite !important;
+  will-change: transform;
+}
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="crafted_flower_meadow"] img {
+  transform-origin: 50% 95%;
+}
+@keyframes gaDecoFlowerSway {
+  0%   { transform: rotate(calc(var(--ga-amp, 2deg) * -1)) scaleY(1); }
+  28%  { transform: rotate(calc(var(--ga-amp, 2deg) * .55)) scaleY(1.008); }
+  50%  { transform: rotate(var(--ga-amp, 2deg)) scaleY(1.016); }
+  72%  { transform: rotate(calc(var(--ga-amp, 2deg) * -.35)) scaleY(1.006); }
+  100% { transform: rotate(calc(var(--ga-amp, 2deg) * -1)) scaleY(1); }
+}
+
+/* 4-2. 낙엽 더미(빵 바구니) — 포근한 숨결 + 천천히 피어오르는 온기 */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-warm img {
+  transform-origin: 50% 80%;
+  animation: gaDecoWarmBreathe var(--ga-dur, 6.4s) ease-in-out var(--ga-delay, 0s) infinite !important;
+  will-change: transform;
+}
+@keyframes gaDecoWarmBreathe {
+  0%, 100% { transform: scale(1, 1) rotate(0deg); }
+  38% { transform: scale(1.012, 1.022) rotate(-.55deg); }
+  68% { transform: scale(1.006, 1.01) rotate(.5deg); }
+}
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-warm::after {
+  content: "";
+  position: absolute;
+  inset: 20% 10% 4% 10%;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 62%, rgba(255, 232, 190, .36) 0%, rgba(255, 222, 170, .16) 34%, rgba(255, 218, 164, .06) 56%, transparent 74%);
+  opacity: .22;
+  pointer-events: none;
+  animation: gaDecoGlowHalo calc(var(--ga-dur, 6.4s) * 1.2) ease-in-out var(--ga-delay, 0s) infinite;
+}
+
+/* 4-3. 버섯 — 은은한 호흡 + 가끔 미세한 갸웃 + 포자 반짝임 */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-mushroom img {
+  transform-origin: 50% 90%;
+  animation: gaDecoMushroomBreathe var(--ga-dur, 5.8s) ease-in-out var(--ga-delay, 0s) infinite !important;
+  will-change: transform;
+}
+@keyframes gaDecoMushroomBreathe {
+  0%, 100% { transform: scale(1, 1) rotate(0deg); }
+  26% { transform: scale(1.006, 1.026) rotate(0deg); }
+  46% { transform: scale(1.004, 1.016) rotate(calc(var(--ga-amp, 1deg) * -1)); }
+  60% { transform: scale(1.003, 1.01) rotate(var(--ga-amp, 1deg)); }
+  80% { transform: scale(1.006, 1.024) rotate(0deg); }
+}
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-mushroom::after {
+  content: "";
+  position: absolute;
+  inset: 12% 6% 8% 6%;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 46%, rgba(255, 226, 168, .36) 0%, rgba(255, 218, 156, .16) 32%, rgba(255, 214, 150, .06) 54%, rgba(255, 214, 150, 0) 72%);
+  opacity: .2;
+  pointer-events: none;
+  animation: gaDecoGlowHalo calc(var(--ga-dur, 5.8s) * 1.15) ease-in-out var(--ga-delay, 0s) infinite;
+}
+
+/* 4-4. 반딧불 병 · 달빛 버섯등 — 부드럽게 숨 쉬는 발광 + 떠다니는 반딧불 */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-glow img {
+  transform-origin: 50% 88%;
+  animation: gaDecoGlowBreathe var(--ga-dur, 4.6s) ease-in-out var(--ga-delay, 0s) infinite !important;
+  will-change: transform;
+}
+@keyframes gaDecoGlowBreathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.014); }
+}
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-glow::after {
+  content: "";
+  position: absolute;
+  inset: 5% 4% 3% 4%;
+  z-index: 1;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 55%, rgba(255, 240, 176, .52) 0%, rgba(255, 230, 156, .24) 30%, rgba(255, 224, 138, .09) 52%, rgba(255, 214, 120, 0) 72%);
+  opacity: .38;
+  pointer-events: none;
+  animation: gaDecoGlowHalo calc(var(--ga-dur, 4.6s) * .9) ease-in-out var(--ga-delay, 0s) infinite;
+}
+/* 달빛 버섯등은 보랏빛·푸른빛이 섞인 은은한 달빛 무리 */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="crafted_moonlit_mushroom_lamp"]::after {
+  inset: 0 2% 10% 2%;
+  background: radial-gradient(ellipse at 50% 42%, rgba(255, 244, 198, .50) 0%, rgba(226, 212, 255, .24) 30%, rgba(196, 184, 255, .09) 52%, rgba(170, 160, 255, 0) 72%);
+}
+@keyframes gaDecoGlowHalo {
+  0%, 100% { opacity: .30; transform: scale(.96); }
+  45% { opacity: .78; transform: scale(1.045); }
+  70% { opacity: .5; transform: scale(1); }
+}
+
+/* 4-5. 매달린 리본·가지의 봉투 — 위쪽 고정점 기준으로 바람에 찰랑 (진자) */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-hang img {
+  transform-origin: 50% 42%;
+  animation: gaDecoHang var(--ga-dur, 4.2s) ease-in-out var(--ga-delay, 0s) infinite !important;
+  will-change: transform;
+}
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item[data-found-item="branch_letter"] img {
+  transform-origin: 50% 46%;
+}
+@keyframes gaDecoHang {
+  0%   { transform: rotate(calc(var(--ga-amp, 1.8deg) * -1)) translateY(0); }
+  30%  { transform: rotate(calc(var(--ga-amp, 1.8deg) * .35)) translateY(.4px); }
+  55%  { transform: rotate(var(--ga-amp, 1.8deg)) translateY(.8px); }
+  78%  { transform: rotate(calc(var(--ga-amp, 1.8deg) * -.25)) translateY(.3px); }
+  100% { transform: rotate(calc(var(--ga-amp, 1.8deg) * -1)) translateY(0); }
+}
+
+/* 4-6. 동물 장식(작은 다람쥐·작은 고슴도치) — 숨쉬기 + 갸웃 + 짧은 이동 후 제자리 */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-animal {
   pointer-events: auto;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
+}
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-animal img {
+  transform-origin: 50% 86%;
+  animation: gaDecoAnimalIdle var(--ga-dur, 14s) ease-in-out var(--ga-delay, 0s) infinite !important;
   will-change: transform;
-  z-index: 700;
-  --ga-z: 700;
 }
-.garden-alive-squirrel:focus-visible {
-  outline: none;
+@keyframes gaDecoAnimalIdle {
+  0%   { transform: translate(0, 0) rotate(0deg) scale(1, 1); }
+  6%   { transform: translate(0, 0) rotate(0deg) scale(1, 1.028); }
+  12%  { transform: translate(0, 0) rotate(0deg) scale(1, 1); }
+  18%  { transform: translate(0, 0) rotate(calc(var(--ga-tilt, 2deg) * -1)) scale(1.004, 1.01); }
+  24%  { transform: translate(0, 0) rotate(calc(var(--ga-tilt, 2deg) * .5)) scale(1, 1.006); }
+  30%  { transform: translate(0, 0) rotate(0deg) scale(1, 1); }
+  36%  { transform: translate(calc(var(--ga-hop-x, 10px) * .35), calc(var(--ga-hop-y, 4px) * -1)) rotate(calc(var(--ga-tilt, 2deg) * -.4)) scale(1.015, .975); }
+  42%  { transform: translate(var(--ga-hop-x, 10px), 0) rotate(0deg) scale(1, 1); }
+  48%  { transform: translate(var(--ga-hop-x, 10px), 0) rotate(0deg) scale(1, 1.026); }
+  54%  { transform: translate(var(--ga-hop-x, 10px), 0) rotate(calc(var(--ga-tilt, 2deg) * .9)) scale(1, 1); }
+  60%  { transform: translate(var(--ga-hop-x, 10px), 0) rotate(0deg) scale(1, 1.02); }
+  66%  { transform: translate(var(--ga-hop-x, 10px), 0) rotate(0deg) scale(1, 1); }
+  74%  { transform: translate(calc(var(--ga-hop-x, 10px) * .5), calc(var(--ga-hop-y, 4px) * -1)) rotate(calc(var(--ga-tilt, 2deg) * .35)) scale(1.012, .982); }
+  80%  { transform: translate(0, 0) rotate(0deg) scale(1, 1.02); }
+  86%  { transform: translate(0, 0) rotate(0deg) scale(1, 1); }
+  100% { transform: translate(0, 0) rotate(0deg) scale(1, 1); }
 }
-.garden-alive-squirrel:focus-visible .ga-sq-svg {
-  filter: drop-shadow(0 0 3px rgba(255, 255, 255, .95)) drop-shadow(0 3px 3px rgba(70, 70, 50, .25));
+/* 이동하는 만큼 밑 그림자도 따라가고, 뛰는 순간엔 아주 조금 옅어집니다. */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-animal::before {
+  animation: gaDecoAnimalShadow var(--ga-dur, 14s) ease-in-out var(--ga-delay, 0s) infinite;
 }
-.garden-alive-squirrel .ga-sq-shadow {
-  position: absolute;
-  left: 50%;
-  bottom: -2px;
-  width: 38px;
-  height: 9px;
-  transform: translateX(-50%);
-  border-radius: 50%;
-  background: radial-gradient(ellipse at 50% 50%, rgba(44, 74, 52, .34) 0%, rgba(44, 74, 52, .12) 55%, transparent 76%);
-  filter: blur(1px);
-  opacity: 0;
-  transition: opacity .35s ease;
-  pointer-events: none;
+@keyframes gaDecoAnimalShadow {
+  0%, 30%, 86%, 100% { transform: translateX(-50%) translate(0, 0) scaleX(1); opacity: 1; }
+  36% { transform: translateX(-50%) translate(calc(var(--ga-hop-x, 10px) * .35), 0) scaleX(.9); opacity: .72; }
+  42%, 66% { transform: translateX(-50%) translate(var(--ga-hop-x, 10px), 0) scaleX(1); opacity: 1; }
+  74% { transform: translateX(-50%) translate(calc(var(--ga-hop-x, 10px) * .5), 0) scaleX(.92); opacity: .76; }
 }
-.garden-alive-squirrel.is-ground .ga-sq-shadow { opacity: 1; }
-.garden-alive-squirrel .ga-sq-turn,
-.garden-alive-squirrel .ga-sq-bounce {
-  position: absolute;
-  inset: 0;
-  display: block;
+/* 동물 장식을 탭하면 살짝 튕기며 반응합니다 (꾸미기 모드에서는 적용되지 않음). */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-animal.is-ga-happy img {
+  animation: gaDecoTap .95s cubic-bezier(.3, 1.25, .45, 1) both !important;
 }
-.garden-alive-squirrel .ga-sq-turn { transform-origin: 50% 80%; }
-.garden-alive-squirrel .ga-sq-bounce { transform-origin: 50% 96%; }
-.garden-alive-squirrel .ga-sq-svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  filter: drop-shadow(0 4px 3px rgba(70, 74, 50, .20));
-}
-.garden-alive-squirrel .ga-sq-tail {
-  transform-box: view-box;
-  transform-origin: 62px 100px;
-  animation: gaSqTail 2.6s ease-in-out infinite;
-}
-.garden-alive-squirrel .ga-sq-head {
-  transform-box: view-box;
-  transform-origin: 44px 56px;
-}
-.garden-alive-squirrel .ga-sq-arm {
-  transform-box: view-box;
-  transition: transform .25s ease;
-}
-.garden-alive-squirrel .ga-sq-arm-front { transform-origin: 40px 72px; }
-.garden-alive-squirrel .ga-sq-arm-back { transform-origin: 44px 82px; }
-.garden-alive-squirrel .ga-sq-acorn {
-  opacity: 0;
-  transform-box: view-box;
-  transform-origin: 24px 74px;
-  transition: opacity .25s ease;
-}
-.garden-alive-squirrel.is-ground .ga-sq-acorn { opacity: 1; animation: gaSqNibble .42s ease-in-out infinite alternate; }
-
-.garden-alive-squirrel.is-run .ga-sq-bounce { animation: gaSqRunBob .36s ease-in-out infinite; }
-.garden-alive-squirrel.is-climb .ga-sq-bounce { animation: gaSqClimb .4s ease-in-out infinite; }
-.garden-alive-squirrel.is-climb .ga-sq-arm-front { transform: rotate(-26deg) translateY(-2px); }
-.garden-alive-squirrel.is-climb .ga-sq-arm-back { transform: rotate(-16deg) translateY(-1px); }
-.garden-alive-squirrel.is-climb .ga-sq-head { transform: rotate(6deg); }
-.garden-alive-squirrel.is-perch .ga-sq-bounce { animation: gaSqBreathe 3.4s ease-in-out infinite; }
-.garden-alive-squirrel.is-perch .ga-sq-head { animation: gaSqLook 5.6s ease-in-out infinite; }
-.garden-alive-squirrel.is-ground .ga-sq-bounce { animation: gaSqBreathe 3s ease-in-out infinite; }
-.garden-alive-squirrel.is-climb .ga-sq-tail { animation-duration: 1.7s; }
-.garden-alive-squirrel.is-happy .ga-sq-tail { animation: gaSqTailFast .26s ease-in-out infinite; }
-.garden-alive-squirrel.is-happy .ga-sq-bounce { animation: gaSqHappy .46s cubic-bezier(.3, 1.5, .5, 1) 3; }
-.garden-alive-squirrel.is-happy .ga-sq-acorn { animation: none; }
-
-@keyframes gaSqTail {
-  0%, 100% { transform: rotate(3deg); }
-  50% { transform: rotate(-9deg); }
-}
-@keyframes gaSqTailFast {
-  0%, 100% { transform: rotate(8deg); }
-  50% { transform: rotate(-14deg); }
-}
-@keyframes gaSqRunBob {
-  0%, 100% { transform: translateY(0) scaleY(.97) scaleX(1.02); }
-  50% { transform: translateY(-5px) scaleY(1.04) scaleX(.98); }
-}
-@keyframes gaSqClimb {
-  0%, 100% { transform: translateY(0) rotate(-3deg); }
-  50% { transform: translateY(-3px) rotate(3deg); }
-}
-@keyframes gaSqBreathe {
-  0%, 100% { transform: translateY(0) scaleY(1); }
-  50% { transform: translateY(-1px) scaleY(1.025); }
-}
-@keyframes gaSqLook {
-  0%, 28%, 100% { transform: rotate(0deg); }
-  38%, 52% { transform: rotate(-9deg); }
-  62%, 76% { transform: rotate(7deg); }
-  86% { transform: rotate(0deg); }
-}
-@keyframes gaSqNibble {
-  0% { transform: rotate(0deg) translateY(0); }
-  100% { transform: rotate(-10deg) translateY(-1.5px); }
-}
-@keyframes gaSqHappy {
-  0% { transform: translateY(0) rotate(0deg); }
-  40% { transform: translateY(-15px) rotate(-7deg); }
-  70% { transform: translateY(-3px) rotate(3deg); }
-  100% { transform: translateY(0) rotate(0deg); }
+@keyframes gaDecoTap {
+  0%   { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
+  18%  { transform: translate(0, -7px) scale(.96, 1.06) rotate(calc(var(--ga-tilt, 2deg) * -1.4)); }
+  42%  { transform: translate(0, 0) scale(1.045, .955) rotate(calc(var(--ga-tilt, 2deg) * .9)); }
+  62%  { transform: translate(0, -3px) scale(.99, 1.03) rotate(calc(var(--ga-tilt, 2deg) * -.45)); }
+  82%  { transform: translate(0, 0) scale(1.012, .988) rotate(0deg); }
+  100% { transform: translate(0, 0) scale(1, 1) rotate(0deg); }
 }
 
-/* 다람쥐 말풍선 */
-.ga-sq-bubble {
-  position: absolute;
-  left: 50%;
-  bottom: 100%;
-  margin-bottom: 6px;
-  padding: 5px 9px;
-  border: 1px solid rgba(255, 255, 255, .95);
-  border-radius: 13px;
-  background: rgba(255, 255, 250, .96);
-  color: #5d6f5c;
-  font-size: 10px;
-  font-weight: 800;
-  line-height: 1.3;
-  letter-spacing: -.01em;
-  white-space: nowrap;
-  box-shadow: 0 6px 14px rgba(80, 104, 82, .18);
-  transform: translate(-50%, 6px) scale(.92);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity .22s ease, transform .28s cubic-bezier(.2, .9, .3, 1.2);
-}
-.ga-sq-bubble::after {
+/* 4-7. 돌·표지판·이끼꽃 숲길 — 억지로 움직이지 않고, 햇빛만 은은하게 일렁입니다. */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-static::after {
   content: "";
   position: absolute;
-  left: 50%;
-  bottom: -5px;
-  width: 9px;
-  height: 9px;
-  background: rgba(255, 255, 250, .96);
-  transform: translateX(-50%) rotate(45deg);
-  border-right: 1px solid rgba(255, 255, 255, .95);
-  border-bottom: 1px solid rgba(255, 255, 255, .95);
-}
-.garden-alive-squirrel.is-talking .ga-sq-bubble {
-  opacity: 1;
-  transform: translate(-50%, 0) scale(1);
-}
-.garden-alive-squirrel.is-talking { z-index: 1300 !important; }
-
-/* 다람쥐를 눌렀을 때 튀는 작은 마음·도토리 */
-.ga-sq-particle {
-  position: absolute;
-  left: 50%;
-  top: 34%;
-  font-size: 13px;
-  line-height: 1;
+  inset: 8% 6%;
+  z-index: 1;
+  border-radius: 40%;
+  background: radial-gradient(ellipse at 38% 28%, rgba(255, 252, 232, .42) 0%, rgba(255, 250, 224, .18) 26%, rgba(255, 250, 224, .05) 48%, transparent 64%);
+  opacity: .08;
   pointer-events: none;
+  animation: gaDecoShimmer var(--ga-dur, 10s) ease-in-out var(--ga-delay, 0s) infinite;
+  will-change: opacity;
+}
+@keyframes gaDecoShimmer {
+  0%, 100% { opacity: .05; }
+  40% { opacity: .30; }
+  66% { opacity: .12; }
+  82% { opacity: .26; }
+}
+
+/* 4-8. 반딧불·포자·온기 빛 점 (장식 주변에 몽글몽글 떠다님) */
+.ga-deco-motes {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: block;
+  pointer-events: none;
+}
+.ga-deco-motes i {
+  position: absolute;
+  left: var(--mx, 50%);
+  top: var(--my, 50%);
+  width: var(--msize, 3.6px);
+  height: var(--msize, 3.6px);
+  margin: calc(var(--msize, 3.6px) / -2) 0 0 calc(var(--msize, 3.6px) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 212, .98) 0 24%, rgba(255, 234, 150, .62) 44%, rgba(255, 224, 130, 0) 72%);
   opacity: 0;
-  animation: gaSqParticle 1.1s ease-out var(--ga-pdelay, 0s) forwards;
+  animation: gaDecoMoteFloat var(--mdur, 6s) ease-in-out var(--mdelay, 0s) infinite;
   will-change: transform, opacity;
 }
-@keyframes gaSqParticle {
-  0% { opacity: 0; transform: translate(-50%, 0) scale(.5); }
-  20% { opacity: 1; transform: translate(calc(-50% + var(--ga-px, 0px) * .4), -14px) scale(1.1); }
-  100% { opacity: 0; transform: translate(calc(-50% + var(--ga-px, 0px)), -46px) scale(.85) rotate(var(--ga-prot, 12deg)); }
+@keyframes gaDecoMoteFloat {
+  0%   { opacity: 0; transform: translate(0, 6px) scale(.6); }
+  18%  { opacity: var(--mpeak, .85); }
+  50%  { opacity: calc(var(--mpeak, .85) * .5); transform: translate(var(--mdx, 6px), calc(var(--mdy, -10px) * .55)) scale(1.06); }
+  82%  { opacity: var(--mpeak, .85); }
+  100% { opacity: 0; transform: translate(calc(var(--mdx, 6px) * .4), var(--mdy, -10px)) scale(.7); }
+}
+/* 낙엽 더미(빵 바구니)의 온기 — 아주 여린 김처럼 위로 사라짐 */
+.ga-deco-motes.is-steam i {
+  background: radial-gradient(circle, rgba(255, 251, 238, .72) 0 20%, rgba(255, 248, 230, .30) 46%, rgba(255, 246, 225, 0) 74%);
+  animation-name: gaDecoSteamRise;
+}
+@keyframes gaDecoSteamRise {
+  0%   { opacity: 0; transform: translate(0, 4px) scale(.7); }
+  24%  { opacity: calc(var(--mpeak, .6) * .85); }
+  60%  { opacity: calc(var(--mpeak, .6) * .45); transform: translate(var(--mdx, 4px), calc(var(--mdy, -14px) * .6)) scale(1); }
+  100% { opacity: 0; transform: translate(calc(var(--mdx, 4px) * .5), var(--mdy, -14px)) scale(1.15); }
 }
 
-/* ── 6. 소리 안내 칩 (처음 방문·음소거 상태에서만) ───────────────────────── */
+/* 4-9. 동물 탭 반응의 작은 반짝임 */
+.ga-deco-burst {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: block;
+  pointer-events: none;
+}
+.ga-deco-burst i {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: var(--bsize, 6px);
+  height: var(--bsize, 6px);
+  margin: calc(var(--bsize, 6px) / -2) 0 0 calc(var(--bsize, 6px) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 250, 215, .98) 0 22%, rgba(255, 236, 160, .55) 46%, rgba(255, 226, 150, 0) 72%);
+  opacity: 0;
+  animation: gaDecoSpark 1.15s ease-out var(--bdelay, 0s) forwards;
+  will-change: transform, opacity;
+}
+@keyframes gaDecoSpark {
+  0%   { opacity: 0; transform: translate(0, 0) scale(.4); }
+  18%  { opacity: 1; transform: translate(calc(var(--bpx, 10px) * .45), calc(var(--bpy, -12px) * .45)) scale(1.15); }
+  100% { opacity: 0; transform: translate(var(--bpx, 10px), var(--bpy, -12px)) scale(.7); }
+}
+
+/* ── 5. 소리 안내 칩 (처음 방문·음소거 상태에서만) ───────────────────────── */
 #gardenStage > .ga-sound-chip {
   position: absolute;
   right: 12px;
@@ -489,28 +596,33 @@ body.is-garden-decorating #gardenStage > .ga-sound-chip {
 #gardenApp.hidden ~ * #gardenStage > .ga-sound-chip,
 #gardenStage.ga-sound-on > .ga-sound-chip { opacity: 0; pointer-events: none; }
 
-/* 비 오는 날에는 빛내림과 날파리·낙엽을 잠시 가라앉힙니다. */
+/* 비 오는 날에는 빛내림과 날아다니는 입자를 잠시 가라앉힙니다. */
 .garden-stage.weather-rain .garden-alive-sunbeams { opacity: .25; }
-.garden-stage.weather-rain .garden-alive-weather .ga-fall.is-leaf { display: none; }
-.garden-stage.weather-rain .garden-alive-weather { opacity: .35; }
+.garden-stage.weather-rain .garden-alive-weather { opacity: .4; }
+.garden-stage.weather-rain .garden-alive-weather .ga-fall.is-mote { display: none; }
 
-/* ── 7. 감소된 동작 설정 ─────────────────────────────────────────────────── */
+/* ── 6. 감소된 동작 설정 ─────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-  .ga-flora,
-  .ga-meadow-blade,
-  .ga-beam,
-  .ga-pollen,
-  .ga-fall,
-  .ga-fall.is-leaf svg,
-  .garden-alive-squirrel .ga-sq-tail,
-  .garden-alive-squirrel .ga-sq-bounce,
-  .garden-alive-squirrel .ga-sq-head,
+  #gardenStage #gardenWorld .found-items-layer .found-item.ga-deco img,
+  #gardenStage #gardenWorld .found-items-layer .found-item.ga-deco::before,
+  #gardenStage #gardenWorld .found-items-layer .found-item.ga-deco::after,
+  #gardenStage #gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-animal.is-ga-happy img,
+  #gardenStage .ga-deco-motes i,
+  #gardenStage #gardenWorld .ga-beam,
+  #gardenStage #gardenWorld .ga-pollen,
+  #gardenStage #gardenWorld .ga-fall,
+  #gardenStage .ga-soft-glow,
   #gardenStage > .ga-sound-chip {
     animation: none !important;
   }
-  .ga-beam { opacity: .26; }
-  .ga-fall { display: none; }
-  .ga-pollen { opacity: .5; }
-  .garden-alive-squirrel .ga-sq-acorn { animation: none !important; }
-  .garden-alive-squirrel.is-happy .ga-sq-bounce { animation: none !important; }
+  #gardenStage .ga-deco-motes,
+  #gardenStage .ga-deco-burst { display: none !important; }
+  #gardenStage #gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-glow::after,
+  #gardenStage #gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-warm::after,
+  #gardenStage #gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-mushroom::after { opacity: .45; }
+  #gardenStage #gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-static::after { opacity: .18; }
+  #gardenStage #gardenWorld .ga-beam { opacity: .26; }
+  #gardenStage #gardenWorld .ga-fall { display: none; }
+  #gardenStage #gardenWorld .ga-pollen { opacity: .5; }
+  #gardenStage .ga-soft-glow { opacity: .26; }
 }
