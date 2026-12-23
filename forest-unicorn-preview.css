@@ -10,9 +10,10 @@ body.forest-unicorn-preview-enabled .forest-unicorn-arrival { display: block; }
 
 .forest-unicorn-preview {
   position: absolute;
-  /* tree(z-index:2)와 decoration(z-index:3)의 사이에서 시작합니다.
-     앞쪽 산책길에서는 data-depth=front로만 위에 올라옵니다. */
-  z-index: 2;
+  /* garden-alive v2 계층: 나무 z=500, 앞쪽 장식·방문 동물 z=500+발밑Y+1(최대 1042),
+     공기 연출 1050+, 꾸미기 레이어 2000. 유니콘은 나무(500) 바로 위에서 시작해
+     앞쪽 장식 뒤(Y정렬)에 서고, 앞쪽 산책길(data-depth=front)에서만 장식·동물 위로 올라옵니다. */
+  z-index: 501;
   width: 104px;
   height: 104px;
   margin-left: -52px;
@@ -24,9 +25,9 @@ body.forest-unicorn-preview-enabled .forest-unicorn-arrival { display: block; }
   -webkit-tap-highlight-color: transparent;
 }
 .forest-unicorn-preview.is-visible { opacity: 1; }
-.forest-unicorn-preview[data-depth="front"] { z-index: 4; }
+.forest-unicorn-preview[data-depth="front"] { z-index: 1045; }
 .forest-unicorn-preview[data-depth="middle"],
-.forest-unicorn-preview[data-depth="back"] { z-index: 2; }
+.forest-unicorn-preview[data-depth="back"] { z-index: 501; }
 .forest-unicorn-preview.is-departed { opacity: 0; pointer-events: none; }
 .forest-unicorn-preview:focus-visible { outline: 3px solid rgba(255,255,255,.95); outline-offset: 5px; border-radius: 50%; }
 
@@ -539,7 +540,8 @@ body.forest-unicorn-live-enabled .header-actions > .quiet-pill span:last-child {
    시각 요소는 기존 깊이를 유지하고, 클릭 영역만 앞에 둡니다. */
 .forest-unicorn-hit {
   position: absolute;
-  z-index: 7;
+  /* 클릭 영역은 나무(z=500)·장식(500+Y)·힌트(1220) 위에 둬야 유니콘을 누를 수 있습니다. */
+  z-index: 1230;
   width: 94px;
   height: 94px;
   margin-left: -47px;
@@ -556,7 +558,7 @@ body.forest-unicorn-live-enabled .header-actions > .quiet-pill span:last-child {
 .forest-unicorn-hit:focus-visible { outline: 3px solid rgba(255,255,255,.95); outline-offset: 4px; }
 
 /* 말풍선은 반응 중에만 장식보다 위로 올려, 클릭 피드백이 묻히지 않게 합니다. */
-.forest-unicorn-preview[data-interacting="true"] { z-index: 10; }
+.forest-unicorn-preview[data-interacting="true"] { z-index: 1300; }
 .forest-unicorn-preview[data-interacting="true"] .forest-unicorn-shadow { width: 56px; opacity: .92; }
 .forest-unicorn-preview[data-interacting="true"] .forest-unicorn-bubble { z-index: 12; }
 
