@@ -4,7 +4,7 @@
      (하늘·원경 → 그림자 → 뒤쪽 장식 → 나무 → 앞쪽 장식 → 공기·빛·꽃가루 → UI)
    - 형민님이 뽑아 배치한 장식(.found-item) 하나하나에 성격에 맞는 자연스러운
      애니메이션을 줍니다: 꽃·들판(스웨이), 낙엽 더미·빵 바구니(온기), 버섯(호흡·포자),
-     반딧불 병·달빛 버섯등(발광·반딧불), 리본·봉투(진자), 동물(숨쉬기·갸웃·짧은 이동·탭 반응),
+     반딧불 병·달빛 버섯등(발광·반딧불), 리본·봉투(진자), 동물(수채화 6프레임 스프라이트·탭 반응),
      돌·표지판·숲길(움직이지 않고 햇빛 일렁임만).
    - 장식 좌표(.found-item 컨테이너)는 절대 움직이지 않고 내부 img·가상요소·작은 광점만
      움직입니다. 꾸미기(편집) 중에는 모든 장식 모션이 잠시 멈춥니다.
@@ -531,6 +531,67 @@
   100% { opacity: 0; transform: translate(var(--bpx, 10px), var(--bpy, -12px)) scale(.7); }
 }
 
+/* 4-10. 수채화 6프레임 동작 스프라이트 (다람쥐·고슴도치) ─────────────────────
+   · 192px 셀 시트(1152×192, 6칸)를 발밑 기준선(셀 y=178/192)에 맞춰 얹고,
+     원본 정적 img는 opacity:0으로 시각적으로만 숨깁니다 — 컨테이너 크기·
+     드래그/탭 히트박스·Y정렬 좌표는 그대로입니다.
+   · 프레임 전환은 garden-alive.js가 JSON 지속시간대로 --ga-frame을 갱신하며,
+     꾸미기 중이거나 prefers-reduced-motion이면 1번 기본 프레임에서 멈춥니다.
+   · 시트를 불러오지 못하면 .ga-has-sprite가 붙지 않아 기존 img 모션이 fallback으로 남습니다. */
+#gardenWorld .found-items-layer .found-item[data-found-item="tiny_squirrel"],
+#gardenWorld .found-items-layer .found-item[data-found-item="tiny_hedgehog"] {
+  --ga-sprite-size: 56px;
+}
+#gardenWorld .found-items-layer .found-item[data-found-item="tiny_hedgehog"] {
+  --ga-sprite-size: 46px;
+}
+/* 정적 img는 숨기되 레이아웃(높이)은 그대로 유지해 히트박스·발밑 Y좌표를 보존합니다. */
+#gardenWorld .found-items-layer .found-item.ga-has-sprite > img {
+  opacity: 0;
+}
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-has-sprite > img {
+  animation: none !important; /* 프레임 애니메이션이 기존 숨쉬기·이동 모션을 대신합니다. */
+}
+#gardenWorld .found-items-layer .found-item.ga-has-sprite > .ga-sprite {
+  position: absolute;
+  z-index: 1;
+  left: calc(50% - var(--ga-sprite-size) / 2);
+  /* 원본 자산 발밑(아래 19%)에 시트의 발밑 기준선(셀 아래 14/192)을 맞춥니다. */
+  bottom: calc(19% - var(--ga-sprite-size) * 0.0729);
+  width: var(--ga-sprite-size);
+  height: var(--ga-sprite-size);
+  overflow: hidden;
+  pointer-events: none;
+}
+#gardenWorld .found-items-layer .found-item.ga-has-sprite > .ga-sprite > .ga-sprite-strip {
+  display: block;
+  width: 600%;
+  height: 100%;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  transform: translate3d(calc(var(--ga-frame, 0) * -16.6667%), 0, 0);
+  will-change: transform;
+}
+#gardenWorld .found-items-layer .found-item.ga-has-sprite[data-found-item="tiny_squirrel"] > .ga-sprite > .ga-sprite-strip {
+  background-image: url("assets/decorations/sprites/tiny-squirrel-sheet-v1.webp");
+}
+#gardenWorld .found-items-layer .found-item.ga-has-sprite[data-found-item="tiny_hedgehog"] > .ga-sprite > .ga-sprite-strip {
+  background-image: url("assets/decorations/sprites/tiny-hedgehog-sheet-v1.webp");
+}
+/* 스프라이트가 제자리에서 동작하므로 접지 그림자도 이동 애니메이션 없이 제자리에 둡니다. */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-has-sprite::before {
+  animation: none !important;
+}
+/* 탭 반응 — 기존과 같은 가벼운 튕김을 스프라이트 레이어에 그대로 적용합니다. */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-has-sprite.is-ga-happy > .ga-sprite {
+  animation: gaDecoTap .95s cubic-bezier(.3, 1.25, .45, 1) both !important;
+}
+/* 꾸미기(편집) 중에는 1번 기본 프레임에서 정지 */
+#gardenStage.is-garden-decorating .found-item.ga-has-sprite > .ga-sprite > .ga-sprite-strip,
+#gardenWorld .found-items-layer.is-decorating .found-item.ga-has-sprite > .ga-sprite > .ga-sprite-strip {
+  transform: none !important;
+}
+
 /* ── 5. 소리 안내 칩 (처음 방문·음소거 상태에서만) ───────────────────────── */
 #gardenStage > .ga-sound-chip {
   position: absolute;
@@ -604,6 +665,8 @@ body.is-garden-decorating #gardenStage > .ga-sound-chip {
 /* ── 6. 감소된 동작 설정 ─────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   #gardenStage #gardenWorld .found-items-layer .found-item.ga-deco img,
+  #gardenStage #gardenWorld .found-items-layer .found-item.ga-has-sprite > .ga-sprite,
+  #gardenStage #gardenWorld .found-items-layer .found-item.ga-has-sprite > .ga-sprite > .ga-sprite-strip,
   #gardenStage #gardenWorld .found-items-layer .found-item.ga-deco::before,
   #gardenStage #gardenWorld .found-items-layer .found-item.ga-deco::after,
   #gardenStage #gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-animal.is-ga-happy img,
@@ -617,6 +680,10 @@ body.is-garden-decorating #gardenStage > .ga-sound-chip {
   }
   #gardenStage .ga-deco-motes,
   #gardenStage .ga-deco-burst { display: none !important; }
+  /* 감소된 동작에서는 스프라이트도 1번 기본 프레임에서 정지합니다. */
+  #gardenStage #gardenWorld .found-items-layer .found-item.ga-has-sprite > .ga-sprite > .ga-sprite-strip {
+    transform: none !important;
+  }
   #gardenStage #gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-glow::after,
   #gardenStage #gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-warm::after,
   #gardenStage #gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-mushroom::after { opacity: .45; }

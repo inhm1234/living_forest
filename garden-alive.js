@@ -5,7 +5,7 @@
  * 2) 배치한 장식(.found-item) 하나하나에 성격에 맞는 자연스러운 애니메이션 부여
  *    - 꽃·꽃 들판: 바람에 살랑 스웨이        - 낙엽 더미(빵 바구니): 포근한 숨결 + 온기
  *    - 버섯: 은은한 호흡 + 포자 반짝임        - 반딧불 병·달빛 버섯등: 발광 + 반딧불
- *    - 리본·가지 봉투: 위쪽 고정 진자 흔들림  - 작은 다람쥐·고슴도치: 숨쉬기·갸웃·짧은 이동, 탭 반응
+ *    - 리본·가지 봉투: 위쪽 고정 진자 흔들림  - 작은 다람쥐·고슴도치: 수채화 6프레임 동작 스프라이트(JSON 지속시간 루프) + 탭 반응
  *    - 돌·표지판·이끼꽃 숲길: 정지 + 햇빛 일렁임
  * 3) 은은한 빛내림·공기 입자·겨울 눈송이·바닥 풀빛 그라데이션
  * 4) 소리 안내 칩 (기본 음소거 상태에서 한 번에 켜기)
@@ -226,6 +226,131 @@
     "ga-deco-hang", "ga-deco-animal", "ga-deco-static",
   ];
 
+  /* ── 2-b. 수채화 6프레임 동작 스프라이트 (다람쥐·고슴도치) ─────────────────
+   * tiny_squirrel · tiny_hedgehog 자리에만 적용합니다. 192px 셀 시트(1152×192, 6칸)를
+   * JSON(squirrel-sheet.json · hedgehog-sheet.json)의 프레임 지속시간 그대로 재생하고,
+   * 원본 정적 img는 opacity:0으로 시각적으로만 숨겨 레이아웃 크기·드래그/탭 히트박스는
+   * 그대로 둡니다. 시트 로드에 실패하면 기존 img·모션이 fallback으로 그대로 보입니다. */
+  var SPRITE_SPECS = {
+    tiny_squirrel: {
+      sheet: "assets/decorations/sprites/tiny-squirrel-sheet-v1.webp",
+      durations: [560, 340, 400, 260, 260, 460],
+      total: 2280,
+    },
+    tiny_hedgehog: {
+      sheet: "assets/decorations/sprites/tiny-hedgehog-sheet-v1.webp",
+      durations: [560, 360, 340, 380, 520, 440],
+      total: 2600,
+    },
+  };
+  var spriteLoad = {}; // key -> "loading" | "ok" | "error"
+  var spriteLoop = { raf: 0 };
+
+  function createSpriteNode(item) {
+    if (item.querySelector(".ga-sprite")) return;
+    var sprite = document.createElement("span");
+    sprite.className = "ga-sprite";
+    sprite.setAttribute("aria-hidden", "true");
+    var strip = document.createElement("i");
+    strip.className = "ga-sprite-strip";
+    sprite.appendChild(strip);
+    item.appendChild(sprite);
+  }
+
+  function loadSpriteSheet(key) {
+    var spec = SPRITE_SPECS[key];
+    if (!spec || spriteLoad[key]) return;
+    spriteLoad[key] = "loading";
+    var probe = new Image();
+    probe.onload = function () {
+      spriteLoad[key] = "ok";
+      syncAllSprites();
+    };
+    probe.onerror = function () {
+      spriteLoad[key] = "error"; // 원본 img + 기존 모션 fallback 유지
+      syncAllSprites();
+    };
+    probe.src = spec.sheet;
+  }
+
+  function setSpriteFrame(item, frame) {
+    var spec = SPRITE_SPECS[item.getAttribute("data-found-item")];
+    var f = spec ? clamp(frame, 0, spec.durations.length - 1) : 0;
+    if (item.dataset.gaFrame !== String(f)) {
+      item.dataset.gaFrame = String(f);
+      item.style.setProperty("--ga-frame", String(f));
+    }
+  }
+
+  function syncSprite(item) {
+    var key = item.getAttribute("data-found-item") || "";
+    var spec = SPRITE_SPECS[key];
+    if (!spec) return;
+    if (!spriteLoad[key]) loadSpriteSheet(key);
+    if (spriteLoad[key] === "error") return;
+    createSpriteNode(item);
+    if (spriteLoad[key] !== "ok" || item.classList.contains("ga-has-sprite")) return;
+    item.classList.add("ga-has-sprite");
+    var seed = hashString(String(item.dataset.foundItemId || "") + "|sprite|" + key);
+    item._gaSpritePhase = seed % spec.total; // 장식마다 다른 위상에서 시작
+    item._gaSpriteStart = 0;
+    setSpriteFrame(item, 0);
+  }
+
+  function syncAllSprites() {
+    var layer = els.foundItemsLayer;
+    if (!layer) return;
+    layer.querySelectorAll(".found-item[data-found-item]").forEach(syncSprite);
+    startSpriteLoop();
+  }
+
+  function pauseAllSprites() {
+    var layer = els.foundItemsLayer;
+    if (!layer) return;
+    layer.querySelectorAll(".found-item.ga-has-sprite").forEach(function (item) {
+      setSpriteFrame(item, 0); // 1번 기본 프레임 정지
+      item._gaSpriteStart = 0; // 다시 재생할 때 1번 프레임부터
+    });
+  }
+
+  function spriteLoopTick(now) {
+    spriteLoop.raf = 0;
+    if (!isGardenVisible()) return; // 다음 레이아웃·가시성 이벤트에서 재시작
+    var layer = els.foundItemsLayer;
+    if (!layer) return;
+    var items = layer.querySelectorAll(".found-item.ga-has-sprite");
+    if (!items.length) return;
+    if (isDecorating() || state.reduced) {
+      pauseAllSprites();
+      return; // 꾸미기 종료·모션 설정 변경 이벤트에서 재시작
+    }
+    for (var i = 0; i < items.length; i += 1) {
+      var item = items[i];
+      var spec = SPRITE_SPECS[item.getAttribute("data-found-item")];
+      if (!spec) continue;
+      if (!item._gaSpriteStart) item._gaSpriteStart = now - (item._gaSpritePhase || 0);
+      var elapsed = (now - item._gaSpriteStart) % spec.total;
+      if (elapsed < 0) elapsed += spec.total;
+      var acc = 0;
+      var frame = spec.durations.length - 1;
+      for (var f = 0; f < spec.durations.length; f += 1) {
+        acc += spec.durations[f];
+        if (elapsed < acc) { frame = f; break; }
+      }
+      setSpriteFrame(item, frame);
+    }
+    spriteLoop.raf = window.requestAnimationFrame(spriteLoopTick);
+  }
+
+  function startSpriteLoop() {
+    if (spriteLoop.raf) return;
+    if (!isGardenVisible() || isDecorating() || state.reduced) {
+      pauseAllSprites();
+      return;
+    }
+    spriteLoop.raf = window.requestAnimationFrame(spriteLoopTick);
+  }
+
   function buildMotes(item, key, spec, kind, rng) {
     var want = spec.motes || 0;
     var existing = item.querySelector(".ga-deco-motes");
@@ -294,7 +419,9 @@
       }
 
       buildMotes(item, key, spec, kind, rng);
+      syncSprite(item);
     }
+    startSpriteLoop();
   }
 
   function spawnBurst(item) {
@@ -407,6 +534,7 @@
     });
 
     syncAtmosphere();
+    startSpriteLoop();
   }
 
   /* ── 4. 소리 안내 칩 ──────────────────────────────────────────────────── */
@@ -484,7 +612,7 @@
       new MutationObserver(function () {
         applyDecorationLife();
         scheduleLayout();
-      }).observe(els.foundItemsLayer, { childList: true });
+      }).observe(els.foundItemsLayer, { childList: true, attributes: true, attributeFilter: ["class"] });
     }
     if (els.stage) {
       new MutationObserver(function () {
@@ -530,7 +658,11 @@
       var mq = window.matchMedia("(prefers-reduced-motion: reduce)");
       state.reduced = mq.matches;
       if (mq.addEventListener) {
-        mq.addEventListener("change", function (e) { state.reduced = e.matches; });
+        mq.addEventListener("change", function (e) {
+          state.reduced = e.matches;
+          if (state.reduced) pauseAllSprites();
+          else startSpriteLoop();
+        });
       }
     } catch (e) { state.reduced = false; }
 
@@ -595,6 +727,12 @@
         lite: state.lite,
         decorating: isDecorating(),
         decorations: { total: items.length, categories: categories, motes: motes },
+        sprites: items.filter(function (el) { return el.classList.contains("ga-has-sprite"); }).map(function (el) {
+          var key = el.getAttribute("data-found-item") || "";
+          var spec = SPRITE_SPECS[key];
+          return { key: key, frame: Number(el.dataset.gaFrame || 0), frames: spec ? spec.durations.length : 0 };
+        }),
+        spriteSheets: spriteLoad,
         soundChip: els.soundChip ? { hidden: els.soundChip.hidden, text: (els.soundChip.textContent || "").trim() } : null,
         atmosphere: {
           beams: els.sunbeams ? els.sunbeams.children.length : 0,
