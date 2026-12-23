@@ -32,6 +32,7 @@
   var state = {
     enabled: false,
     slot: "day",
+    worldMode: false,
     noteIndex: 0,
     lineIndex: 0,
     lastClickNoteAt: 0,
@@ -293,6 +294,23 @@
     voiceTone(NOTES[5], { duration: 0.5, gain: 0.06, overtone: true, delay: 0.2 });
   }
 
+  /* ---------- 다람쥐·마음 효과음 ---------- */
+  function playSquirrelChirp() {
+    if (!state.enabled) return;
+    // 통통 튀는 혀 굴림 같은 두 번의 짧은 지저귐 + 포근한 목금 한 음
+    voiceTone(1480, { type: "triangle", duration: 0.07, gain: 0.06, sweepTo: 1820 });
+    voiceTone(1740, { type: "triangle", duration: 0.085, gain: 0.075, sweepTo: 2320, delay: 0.085 });
+    voiceTone(NOTES[4], { duration: 0.42, gain: 0.07, overtone: true, delay: 0.19 });
+  }
+
+  function playHeartChime() {
+    if (!state.enabled) return;
+    // 마음을 남기거나 열매가 도착했을 때 울리는 따뜻한 세 음
+    voiceTone(NOTES[0], { duration: 0.62, gain: 0.075, overtone: true, delay: 0 });
+    voiceTone(NOTES[2], { duration: 0.66, gain: 0.07, overtone: true, delay: 0.11 });
+    voiceTone(NOTES[4], { duration: 0.74, gain: 0.06, overtone: true, delay: 0.22 });
+  }
+
   /* ---------- 시간대별 은은한 숲 환경음 ---------- */
   function randomBetween(min, max) {
     return min + Math.random() * (max - min);
@@ -327,19 +345,69 @@
       for (var p = 0; p < pulses; p += 1) {
         voiceTone(cricketFreq, { ambience: true, type: "sine", duration: 0.055, gain: 0.017, delay: p * 0.085 });
       }
+    } else if (kind === "gust") {
+      // 겨울·모두의 숲의 잔잔한 바람 한 줄기: 낮은 여과음을 통과한 숨결이 천천히 지나갑니다.
+      var now = ctx.currentTime;
+      var src = ctx.createBufferSource();
+      src.buffer = createNoiseBuffer(ctx);
+      var band = ctx.createBiquadFilter();
+      band.type = "bandpass";
+      band.frequency.value = randomBetween(420, 900);
+      band.Q.value = 0.55;
+      var sw = ctx.createGain();
+      sw.gain.setValueAtTime(0.0001, now);
+      sw.gain.linearRampToValueAtTime(0.05, now + 0.9);
+      sw.gain.exponentialRampToValueAtTime(0.0001, now + 2.5);
+      src.connect(band);
+      band.connect(sw);
+      sw.connect(audio.ambienceBus);
+      try { src.start(now); src.stop(now + 2.6); } catch (e) {}
+    } else if (kind === "shimmer") {
+      // 반딧불·별이 반짝이는 밤/겨울의 아주 여린 종소리
+      voiceTone(randomBetween(1560, 2100), { ambience: true, duration: 0.5, gain: 0.022, overtone: true });
+      voiceTone(randomBetween(1560, 2100), { ambience: true, duration: 0.6, gain: 0.014, delay: 0.22, overtone: true });
+    }
+  }
+
+  function isWinterSeason() {
+    try {
+      var month = new Date().toLocaleString("en-US", { timeZone: "Asia/Seoul", month: "numeric" });
+      var m = Number(month);
+      return m === 12 || m === 1 || m === 2;
+    } catch (e) {
+      var mm = new Date().getMonth() + 1;
+      return mm === 12 || mm === 1 || mm === 2;
     }
   }
 
   function queueAmbienceTimers() {
     clearAmbienceTimers();
     var slot = state.slot;
+    var winter = isWinterSeason();
     var kinds = [];
     var minGap = 5200;
     var maxGap = 9400;
-    if (slot === "morning") { kinds = ["chirp", "chirp", "drop", "chirp"]; minGap = 4200; maxGap = 8200; }
-    else if (slot === "day") { kinds = ["drop", "chirp", "drop", "chime"]; minGap = 5000; maxGap = 9000; }
-    else if (slot === "sunset") { kinds = ["chime", "drop", "chime"]; minGap = 5600; maxGap = 9800; }
-    else { kinds = ["cricket", "drop", "cricket"]; minGap = 4200; maxGap = 8000; }
+    if (state.worldMode) {
+      // 모두의 숲: 바람결·멀리서 들리는 종소리·작은 새소리가 어우러지는 넓은 숲 공기
+      kinds = slot === "night"
+        ? ["cricket", "gust", "shimmer", "chime", "cricket"]
+        : ["chime", "gust", "chirp", "shimmer", "gust"];
+      minGap = 3800;
+      maxGap = 7600;
+      if (winter && slot !== "night") kinds.splice(3, 0, "gust");
+    } else if (slot === "morning") {
+      kinds = winter ? ["chirp", "gust", "chirp", "chime"] : ["chirp", "chirp", "drop", "chirp"];
+      minGap = 4200; maxGap = 8200;
+    } else if (slot === "day") {
+      kinds = winter ? ["gust", "chirp", "chime", "drop"] : ["drop", "chirp", "drop", "chime"];
+      minGap = 5000; maxGap = 9000;
+    } else if (slot === "sunset") {
+      kinds = winter ? ["chime", "gust", "chime", "shimmer"] : ["chime", "drop", "chime"];
+      minGap = 5600; maxGap = 9800;
+    } else {
+      kinds = winter ? ["cricket", "gust", "shimmer", "cricket"] : ["cricket", "drop", "cricket"];
+      minGap = 4200; maxGap = 8000;
+    }
     var counter = 0;
     function next() {
       if (!state.enabled || !audio.ctx) return;
@@ -635,6 +703,23 @@
         }
       });
     }
+    if (!document.body.dataset.forestSfxWorldBound) {
+      document.body.dataset.forestSfxWorldBound = "1";
+      window.addEventListener("todayforest:world-opened", function () {
+        state.worldMode = true;
+        if (state.enabled) queueAmbienceTimers();
+      });
+      window.addEventListener("todayforest:world-closed", function () {
+        state.worldMode = false;
+        if (state.enabled) queueAmbienceTimers();
+      });
+      window.addEventListener("todayforest:garden-record-saved", function () {
+        playHeartChime();
+      });
+      window.addEventListener("todayforest:garden-letter-sent", function () {
+        if (state.enabled) playSparkle();
+      });
+    }
     document.addEventListener("visibilitychange", function () {
       if (!audio.ctx) return;
       if (document.hidden) {
@@ -682,6 +767,8 @@
     playClickNote: playClickNote,
     playSparkle: playSparkle,
     playPetChime: playPetChime,
+    playSquirrelChirp: playSquirrelChirp,
+    playHeartChime: playHeartChime,
     petTree: petTree,
     showPetHint: showPetHint,
     getTimeSlot: currentTimeSlot,

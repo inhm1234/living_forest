@@ -1,0 +1,516 @@
+/* ==========================================================================
+   오늘의숲 · 살아 숨 쉬는 메인 정원 (garden-alive.css)
+   - #gardenWorld 안의 앞뒤 레이어를 밑동(발) Y좌표 기준으로 정리합니다.
+     (하늘·원경 → 그림자 → 뒤쪽 장식 → 나무 → 앞쪽 장식·다람쥐·방문 동물 → 공기·빛·꽃가루 → UI)
+   - 바람에 흔들리는 들꽃·클로버·풀, 빛내림, 눈송이·낙엽, 다람쥐 연출 스타일.
+   - 모든 애니메이션은 transform/opacity만 사용하고 prefers-reduced-motion을 존중합니다.
+   ========================================================================== */
+
+/* ── 1. 레이어 계층 정리 ─────────────────────────────────────────────────── */
+/* 장식 레이어 자체는 스태킹 컨텍스트를 만들지 않고, 각 장식이 발 위치에 따라
+   나무 뒤(z<500) 또는 나무 앞(z>500)에 놓이도록 garden-alive.js가 z-index를 배정합니다. */
+#gardenWorld .found-items-layer {
+  z-index: auto;
+}
+#gardenWorld .found-items-layer.is-decorating {
+  z-index: 2000;
+}
+#gardenWorld .found-items-layer.is-decorating .found-item {
+  z-index: 1000 !important;
+}
+#gardenWorld .found-items-layer.is-decorating .found-item.is-moving,
+#gardenWorld .found-items-layer.is-decorating .found-item.is-selected {
+  z-index: 1002 !important;
+}
+#gardenWorld .tree-wrap {
+  z-index: 500;
+}
+#gardenWorld .ground-shadow {
+  z-index: 5;
+}
+#gardenWorld .sparkle-layer {
+  z-index: 1150;
+}
+#gardenWorld .found-item-sparkle {
+  z-index: 1210;
+}
+#gardenWorld .found-item-hint {
+  z-index: 1220;
+}
+/* 방문 동물/흔적도 각자의 발밑 Y좌표로 앞뒤를 정합니다. */
+#gardenWorld .animal-v2-layer,
+#gardenWorld .animal-v2-trace-layer {
+  z-index: auto;
+}
+#gardenWorld .animal-v2-visitor,
+#gardenWorld .animal-v2-trace {
+  z-index: var(--ga-z, 700);
+}
+#gardenWorld .animal-v2-approach {
+  z-index: 640;
+}
+
+/* 기존 살아 있는 장면(garden-life-motion)의 공기·곤충·이벤트 레이어를 새 계층에 맞춥니다. */
+#gardenWorld .garden-life-scene {
+  z-index: auto;
+}
+#gardenWorld .garden-life-sunwash { z-index: 2; }
+#gardenWorld .garden-life-star-field { z-index: 3; }
+#gardenWorld .garden-life-ground-current { z-index: 4; }
+#gardenWorld .garden-life-cloud-shadow { z-index: 6; }
+#gardenWorld .garden-life-dew-field { z-index: 1050; }
+#gardenWorld .garden-life-mote-field { z-index: 1100; }
+#gardenWorld .garden-life-bee-field { z-index: 1112; }
+#gardenWorld .garden-life-butterfly-field { z-index: 1116; }
+#gardenWorld .garden-life-firefly-field { z-index: 1130; }
+#gardenWorld .garden-life-event-layer { z-index: 1140; }
+
+/* 장식 발밑 접지 그림자 — 바닥에 붙어 있다는 느낌을 줍니다. (꾸미기 중에는 숨김) */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  left: 50%;
+  bottom: -3px;
+  width: 76%;
+  height: 12%;
+  min-height: 7px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(54, 86, 60, .32) 0%, rgba(54, 86, 60, .14) 52%, transparent 74%);
+  filter: blur(1.5px);
+  pointer-events: none;
+}
+/* 꽃·풀 장식은 접지 그림자를 아주 옅게(원래 잎 아래에 이미 풀이 있음) */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.garden-life-item-flower::before,
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.garden-life-item-letter::before,
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.garden-life-item-ribbon::before,
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item.garden-life-item-lantern::before {
+  opacity: .55;
+}
+/* 그림톤을 정원 파스텔 화풍에 맞춰 아주 살짝만 정돈합니다. */
+#gardenWorld .found-items-layer:not(.is-decorating) .found-item img {
+  filter: saturate(1.05) contrast(1.02) brightness(1.01);
+}
+
+/* ── 2. 정원 안의 새 생명층 ──────────────────────────────────────────────── */
+#gardenWorld .garden-alive-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+#gardenWorld .garden-alive-flora-back { z-index: 20; }
+#gardenWorld .garden-alive-sunbeams { z-index: 1060; overflow: visible; }
+#gardenWorld .garden-alive-pollen { z-index: 1105; }
+#gardenWorld .garden-alive-weather { z-index: 1160; overflow: visible; }
+#gardenWorld .garden-alive-flora-front { z-index: 1170; overflow: visible; }
+
+/* 나뭇잎 색감을 아주 살짝만 정돈하고, 밑동 그림자를 부드럽게 다듬습니다. */
+#gardenWorld .tree-wrap .tree-image {
+  filter: drop-shadow(0 24px 17px rgba(73, 112, 83, .19)) saturate(1.03);
+}
+
+/* 빛내림(햇살/노을/달빛) */
+#gardenWorld .garden-alive-sunbeams {
+  --ga-beam: rgba(255, 243, 190, .40);
+}
+#gardenWorld .garden-alive-sunbeams[data-life-period="morning"] { --ga-beam: rgba(255, 240, 184, .42); }
+#gardenWorld .garden-alive-sunbeams[data-life-period="day"] { --ga-beam: rgba(255, 250, 216, .38); }
+#gardenWorld .garden-alive-sunbeams[data-life-period="sunset"] { --ga-beam: rgba(255, 186, 128, .42); }
+#gardenWorld .garden-alive-sunbeams[data-life-period="night"] { --ga-beam: rgba(184, 212, 255, .30); }
+
+.ga-beam {
+  position: absolute;
+  top: -18%;
+  width: 86px;
+  height: 132%;
+  transform-origin: 50% 0%;
+  background: linear-gradient(180deg, var(--ga-beam, rgba(255, 246, 205, .28)) 0%, rgba(255, 255, 255, .05) 55%, transparent 86%);
+  filter: blur(11px);
+  opacity: 0;
+  mix-blend-mode: soft-light;
+  animation: gaBeamDrift 13s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.ga-beam-one { left: 14%; --ga-beam-rot: 18deg; animation-duration: 13s; }
+.ga-beam-two { left: 40%; width: 64px; --ga-beam-rot: 21deg; animation-duration: 17s; animation-delay: -6s; }
+.ga-beam-three { left: 64%; width: 104px; --ga-beam-rot: 16deg; animation-duration: 21s; animation-delay: -11s; }
+.garden-alive-sunbeams[data-life-period="night"] .ga-beam { mix-blend-mode: screen; filter: blur(14px); }
+
+@keyframes gaBeamDrift {
+  0%, 100% { opacity: .08; transform: translateX(-8px) rotate(var(--ga-beam-rot, 18deg)) scaleX(.92); }
+  45% { opacity: .78; transform: translateX(10px) rotate(var(--ga-beam-rot, 18deg)) scaleX(1.06); }
+  70% { opacity: .46; transform: translateX(3px) rotate(var(--ga-beam-rot, 18deg)) scaleX(1); }
+}
+
+/* 꽃가루·미세한 빛 알갱이 */
+.ga-pollen {
+  position: absolute;
+  left: var(--ga-x, 50%);
+  top: var(--ga-y, 50%);
+  width: var(--ga-size, 4px);
+  height: var(--ga-size, 4px);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 252, 214, .95) 0 35%, rgba(255, 244, 190, 0) 72%);
+  box-shadow: 0 0 7px 2px rgba(255, 244, 180, .32);
+  opacity: 0;
+  animation: gaPollenDrift var(--ga-dur, 12s) ease-in-out var(--ga-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+@keyframes gaPollenDrift {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(.8); }
+  22% { opacity: .85; }
+  60% { opacity: .55; }
+  100% { opacity: 0; transform: translate3d(var(--ga-dx, 18px), var(--ga-dy, -46px), 0) scale(1.05); }
+}
+
+/* ── 3. 흔들리는 들꽃·클로버·풀 ─────────────────────────────────────────── */
+.ga-flora {
+  position: absolute;
+  display: block;
+  transform-origin: 50% 100%;
+  overflow: visible;
+  animation: gaFloraSway var(--ga-sway, 5.6s) ease-in-out var(--ga-delay, 0s) infinite alternate;
+  will-change: transform;
+  filter: drop-shadow(0 2px 1.5px rgba(52, 88, 58, .14));
+}
+.ga-flora svg { display: block; width: 100%; height: 100%; overflow: visible; }
+@keyframes gaFloraSway {
+  0% { transform: rotate(calc(var(--ga-amp, -3.4deg))) scaleY(1); }
+  50% { transform: rotate(0deg) scaleY(1.015); }
+  100% { transform: rotate(var(--ga-amp, 3.4deg)) scaleY(1.03); }
+}
+
+/* 정원 밖 하단 여백을 채우는 앞쪽 풀숲 실루엣 (모바일 긴 화면에서 자연스럽게 이어짐) */
+#gardenStage > .garden-alive-meadow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  height: clamp(58px, 13dvh, 118px);
+  overflow: hidden;
+  pointer-events: none;
+}
+.ga-meadow-blade {
+  position: absolute;
+  bottom: -2px;
+  left: var(--ga-x, 50%);
+  width: var(--ga-w, 34px);
+  height: var(--ga-h, 34px);
+  transform-origin: 50% 100%;
+  animation: gaFloraSway var(--ga-sway, 6.8s) ease-in-out var(--ga-delay, 0s) infinite alternate;
+  filter: drop-shadow(0 -1px 1px rgba(255, 255, 255, .35));
+  opacity: .92;
+}
+.ga-meadow-blade svg { display: block; width: 100%; height: 100%; overflow: visible; }
+
+/* ── 4. 날아가는 작은 것들 (꽃잎·낙엽·겨울 눈송이) ───────────────────────── */
+.ga-fall {
+  position: absolute;
+  top: -8%;
+  left: var(--ga-x, 50%);
+  width: var(--ga-size, 10px);
+  height: var(--ga-size, 10px);
+  opacity: 0;
+  animation: gaFall var(--ga-dur, 16s) linear var(--ga-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+.ga-fall svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.ga-fall.is-snow {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 255, .96) 0 46%, rgba(235, 246, 255, .4) 70%, transparent 100%);
+  box-shadow: 0 0 6px 1px rgba(255, 255, 255, .55);
+}
+.ga-fall.is-leaf svg { animation: gaLeafTumble var(--ga-dur, 16s) linear var(--ga-delay, 0s) infinite; }
+@keyframes gaFall {
+  0% { transform: translate3d(0, -40px, 0) rotate(0deg); opacity: 0; }
+  10% { opacity: var(--ga-opacity, .8); }
+  82% { opacity: var(--ga-opacity, .8); }
+  100% { transform: translate3d(var(--ga-drift, 40px), 590px, 0) rotate(var(--ga-spin, 220deg)); opacity: 0; }
+}
+@keyframes gaLeafTumble {
+  0% { transform: rotate(0deg) scaleX(1); }
+  25% { transform: rotate(90deg) scaleX(.72); }
+  50% { transform: rotate(180deg) scaleX(1); }
+  75% { transform: rotate(270deg) scaleX(.72); }
+  100% { transform: rotate(360deg) scaleX(1); }
+}
+
+/* ── 5. 나무를 타고 노는 다람쥐 ───────────────────────────────────────────── */
+.garden-alive-squirrel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 60px;
+  height: 66px;
+  margin: -66px 0 0 -30px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  will-change: transform;
+  z-index: 700;
+  --ga-z: 700;
+}
+.garden-alive-squirrel:focus-visible {
+  outline: none;
+}
+.garden-alive-squirrel:focus-visible .ga-sq-svg {
+  filter: drop-shadow(0 0 3px rgba(255, 255, 255, .95)) drop-shadow(0 3px 3px rgba(70, 70, 50, .25));
+}
+.garden-alive-squirrel .ga-sq-shadow {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  width: 38px;
+  height: 9px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(44, 74, 52, .34) 0%, rgba(44, 74, 52, .12) 55%, transparent 76%);
+  filter: blur(1px);
+  opacity: 0;
+  transition: opacity .35s ease;
+  pointer-events: none;
+}
+.garden-alive-squirrel.is-ground .ga-sq-shadow { opacity: 1; }
+.garden-alive-squirrel .ga-sq-turn,
+.garden-alive-squirrel .ga-sq-bounce {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+.garden-alive-squirrel .ga-sq-turn { transform-origin: 50% 80%; }
+.garden-alive-squirrel .ga-sq-bounce { transform-origin: 50% 96%; }
+.garden-alive-squirrel .ga-sq-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(0 4px 3px rgba(70, 74, 50, .20));
+}
+.garden-alive-squirrel .ga-sq-tail {
+  transform-box: view-box;
+  transform-origin: 62px 100px;
+  animation: gaSqTail 2.6s ease-in-out infinite;
+}
+.garden-alive-squirrel .ga-sq-head {
+  transform-box: view-box;
+  transform-origin: 44px 56px;
+}
+.garden-alive-squirrel .ga-sq-arm {
+  transform-box: view-box;
+  transition: transform .25s ease;
+}
+.garden-alive-squirrel .ga-sq-arm-front { transform-origin: 40px 72px; }
+.garden-alive-squirrel .ga-sq-arm-back { transform-origin: 44px 82px; }
+.garden-alive-squirrel .ga-sq-acorn {
+  opacity: 0;
+  transform-box: view-box;
+  transform-origin: 24px 74px;
+  transition: opacity .25s ease;
+}
+.garden-alive-squirrel.is-ground .ga-sq-acorn { opacity: 1; animation: gaSqNibble .42s ease-in-out infinite alternate; }
+
+.garden-alive-squirrel.is-run .ga-sq-bounce { animation: gaSqRunBob .36s ease-in-out infinite; }
+.garden-alive-squirrel.is-climb .ga-sq-bounce { animation: gaSqClimb .4s ease-in-out infinite; }
+.garden-alive-squirrel.is-climb .ga-sq-arm-front { transform: rotate(-26deg) translateY(-2px); }
+.garden-alive-squirrel.is-climb .ga-sq-arm-back { transform: rotate(-16deg) translateY(-1px); }
+.garden-alive-squirrel.is-climb .ga-sq-head { transform: rotate(6deg); }
+.garden-alive-squirrel.is-perch .ga-sq-bounce { animation: gaSqBreathe 3.4s ease-in-out infinite; }
+.garden-alive-squirrel.is-perch .ga-sq-head { animation: gaSqLook 5.6s ease-in-out infinite; }
+.garden-alive-squirrel.is-ground .ga-sq-bounce { animation: gaSqBreathe 3s ease-in-out infinite; }
+.garden-alive-squirrel.is-climb .ga-sq-tail { animation-duration: 1.7s; }
+.garden-alive-squirrel.is-happy .ga-sq-tail { animation: gaSqTailFast .26s ease-in-out infinite; }
+.garden-alive-squirrel.is-happy .ga-sq-bounce { animation: gaSqHappy .46s cubic-bezier(.3, 1.5, .5, 1) 3; }
+.garden-alive-squirrel.is-happy .ga-sq-acorn { animation: none; }
+
+@keyframes gaSqTail {
+  0%, 100% { transform: rotate(3deg); }
+  50% { transform: rotate(-9deg); }
+}
+@keyframes gaSqTailFast {
+  0%, 100% { transform: rotate(8deg); }
+  50% { transform: rotate(-14deg); }
+}
+@keyframes gaSqRunBob {
+  0%, 100% { transform: translateY(0) scaleY(.97) scaleX(1.02); }
+  50% { transform: translateY(-5px) scaleY(1.04) scaleX(.98); }
+}
+@keyframes gaSqClimb {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-3px) rotate(3deg); }
+}
+@keyframes gaSqBreathe {
+  0%, 100% { transform: translateY(0) scaleY(1); }
+  50% { transform: translateY(-1px) scaleY(1.025); }
+}
+@keyframes gaSqLook {
+  0%, 28%, 100% { transform: rotate(0deg); }
+  38%, 52% { transform: rotate(-9deg); }
+  62%, 76% { transform: rotate(7deg); }
+  86% { transform: rotate(0deg); }
+}
+@keyframes gaSqNibble {
+  0% { transform: rotate(0deg) translateY(0); }
+  100% { transform: rotate(-10deg) translateY(-1.5px); }
+}
+@keyframes gaSqHappy {
+  0% { transform: translateY(0) rotate(0deg); }
+  40% { transform: translateY(-15px) rotate(-7deg); }
+  70% { transform: translateY(-3px) rotate(3deg); }
+  100% { transform: translateY(0) rotate(0deg); }
+}
+
+/* 다람쥐 말풍선 */
+.ga-sq-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  margin-bottom: 6px;
+  padding: 5px 9px;
+  border: 1px solid rgba(255, 255, 255, .95);
+  border-radius: 13px;
+  background: rgba(255, 255, 250, .96);
+  color: #5d6f5c;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1.3;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  box-shadow: 0 6px 14px rgba(80, 104, 82, .18);
+  transform: translate(-50%, 6px) scale(.92);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .22s ease, transform .28s cubic-bezier(.2, .9, .3, 1.2);
+}
+.ga-sq-bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  background: rgba(255, 255, 250, .96);
+  transform: translateX(-50%) rotate(45deg);
+  border-right: 1px solid rgba(255, 255, 255, .95);
+  border-bottom: 1px solid rgba(255, 255, 255, .95);
+}
+.garden-alive-squirrel.is-talking .ga-sq-bubble {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+.garden-alive-squirrel.is-talking { z-index: 1300 !important; }
+
+/* 다람쥐를 눌렀을 때 튀는 작은 마음·도토리 */
+.ga-sq-particle {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  font-size: 13px;
+  line-height: 1;
+  pointer-events: none;
+  opacity: 0;
+  animation: gaSqParticle 1.1s ease-out var(--ga-pdelay, 0s) forwards;
+  will-change: transform, opacity;
+}
+@keyframes gaSqParticle {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(.5); }
+  20% { opacity: 1; transform: translate(calc(-50% + var(--ga-px, 0px) * .4), -14px) scale(1.1); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--ga-px, 0px)), -46px) scale(.85) rotate(var(--ga-prot, 12deg)); }
+}
+
+/* ── 6. 소리 안내 칩 (처음 방문·음소거 상태에서만) ───────────────────────── */
+#gardenStage > .ga-sound-chip {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  z-index: 37;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0 12px 0 9px;
+  border: 1px solid rgba(255, 255, 255, .92);
+  border-radius: 999px;
+  background: linear-gradient(145deg, rgba(255, 255, 248, .94), rgba(236, 250, 238, .92));
+  color: #2c6a4c;
+  font-size: 11.5px;
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: -.01em;
+  white-space: nowrap;
+  box-shadow: 0 5px 14px rgba(48, 92, 70, .18), inset 0 1px 0 rgba(255, 255, 255, .9);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: opacity .25s ease, transform .12s ease;
+  animation: gaChipFloat 3.4s ease-in-out infinite;
+}
+#gardenStage > .ga-sound-chip:active { transform: scale(.95); }
+#gardenStage > .ga-sound-chip:focus-visible { outline: 2px solid rgba(44, 151, 96, .72); outline-offset: 2px; }
+#gardenStage > .ga-sound-chip .ga-sound-chip-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(63, 158, 108, .14);
+  font-size: 12px;
+  line-height: 1;
+}
+#gardenStage > .ga-sound-chip.is-on {
+  color: #1f6144;
+  background: linear-gradient(145deg, rgba(238, 255, 240, .96), rgba(213, 246, 222, .94));
+  animation: none;
+}
+#gardenStage > .ga-sound-chip[hidden] { display: none; }
+#gardenStage > .ga-sound-chip.is-hiding {
+  opacity: 0;
+  transform: translateY(6px);
+  pointer-events: none;
+}
+@keyframes gaChipFloat {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+/* 감상 모드·꾸미기 중에는 방해하지 않도록 숨깁니다. */
+body.garden-b1-appr #gardenStage > .ga-sound-chip,
+body.is-garden-decorating #gardenStage > .ga-sound-chip {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+/* 이전 소리 토글 버튼이 켜져 있으면 칩을 숨깁니다(JS가 is-hiding 처리). */
+#gardenApp.hidden ~ * #gardenStage > .ga-sound-chip,
+#gardenStage.ga-sound-on > .ga-sound-chip { opacity: 0; pointer-events: none; }
+
+/* 비 오는 날에는 빛내림과 날파리·낙엽을 잠시 가라앉힙니다. */
+.garden-stage.weather-rain .garden-alive-sunbeams { opacity: .25; }
+.garden-stage.weather-rain .garden-alive-weather .ga-fall.is-leaf { display: none; }
+.garden-stage.weather-rain .garden-alive-weather { opacity: .35; }
+
+/* ── 7. 감소된 동작 설정 ─────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .ga-flora,
+  .ga-meadow-blade,
+  .ga-beam,
+  .ga-pollen,
+  .ga-fall,
+  .ga-fall.is-leaf svg,
+  .garden-alive-squirrel .ga-sq-tail,
+  .garden-alive-squirrel .ga-sq-bounce,
+  .garden-alive-squirrel .ga-sq-head,
+  #gardenStage > .ga-sound-chip {
+    animation: none !important;
+  }
+  .ga-beam { opacity: .26; }
+  .ga-fall { display: none; }
+  .ga-pollen { opacity: .5; }
+  .garden-alive-squirrel .ga-sq-acorn { animation: none !important; }
+  .garden-alive-squirrel.is-happy .ga-sq-bounce { animation: none !important; }
+}
