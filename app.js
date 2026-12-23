@@ -12883,7 +12883,7 @@ function bindGuestPreviewControls() {
   // 캡처 단계에서 막고, '마음 남기기'만 맛보기 기록 시트로 연결합니다.
   els.gardenApp?.addEventListener("click", (event) => {
     if (!guestPreviewActive) return;
-    if (event.target?.closest?.("#guestPreviewBanner, #guestRecordSheet, #foundItemRewardReveal, #gardenGoalChip, #animalLetterCarrier, #forestSoundToggle, #forestDailyChip, #treeCallHitbox, #treeImage, #forestPetHitbox")) return;
+    if (event.target?.closest?.("#guestPreviewBanner, #guestRecordSheet, #foundItemRewardReveal, #gardenGoalChip, #animalLetterCarrier, #forestSoundToggle, #forestDailyChip, #treeCallHitbox, #treeImage, #forestPetHitbox, #b1ApprToggle")) return;
     if (event.target?.closest?.("#openRecord")) {
       event.preventDefault();
       event.stopImmediatePropagation();

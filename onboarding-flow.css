@@ -1,0 +1,255 @@
+/* ==========================================================================
+   오늘의숲 · 첫 방문 30초 온보딩 보조 (onboarding-flow.css)
+   - 로그인 전 '숲 맛보기'(guestPreview) 첫 방문자만 대상으로 합니다.
+   - B-1 유리 질감·수채화 팔레트를 그대로 따라가며, 화면을 가리지 않는
+     얇은 칩 하나와 짧은 안내 카드 하나만 씁니다.
+   - 레이어 순서: 하단 버튼(z20) 위 · 바텀시트(z30) 아래 · 토스트(z80) 아래
+   ========================================================================== */
+
+#ofGuestLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+}
+
+#ofGuestLayer [hidden] {
+  display: none !important;
+}
+
+/* ── ① 첫 기록 유도: '오늘 마음 남기기'에 은은한 1회 펄스 ─────────────── */
+body.of-guest-nudge #b1Actions > #openRecord {
+  animation: ofGuestNudge 2.6s ease-in-out 3;
+}
+
+@keyframes ofGuestNudge {
+  0%, 100% {
+    box-shadow: 0 0 0 3px rgba(129, 183, 147, .22), 0 12px 22px rgba(86, 150, 105, .20);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(170, 226, 180, .44), 0 16px 28px rgba(86, 150, 105, .30);
+  }
+}
+
+/* 짧은 힌트 칩: 하단 '오늘 마음 남기기' 바로 위 */
+.of-hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 12px 6px 9px;
+  border: 1px solid rgba(255, 255, 255, .92);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .88);
+  color: #3d6a52;
+  font-size: 11.5px;
+  font-weight: 850;
+  letter-spacing: -.01em;
+  line-height: 1.3;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(45, 90, 70, .16), inset 0 1px 0 rgba(255, 255, 255, .95);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, 6px);
+  transition: opacity .28s ease, transform .28s ease, visibility .28s ease;
+  pointer-events: none;
+}
+
+body.of-guest-nudge .of-hint {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.of-hint-icon {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.of-hint-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 좁은 화면에서는 오른쪽 '숲 소리 켜기' 칩과 겹치지 않게 왼쪽에 붙입니다. */
+@media (max-width: 560px) {
+  .of-hint {
+    left: 14px;
+    transform: translateY(6px);
+  }
+  body.of-guest-nudge .of-hint {
+    transform: translateY(0);
+  }
+}
+
+/* ── ② 첫 기록 보상 카드: '내일의 기대' 한 줄 ─────────────────────────── */
+.found-item-reward-card .of-next-line {
+  margin: 10px 0 0;
+  padding: 7px 10px;
+  border: 1px solid rgba(244, 226, 164, .82);
+  border-radius: 12px;
+  background: rgba(255, 249, 222, .86);
+  color: #6c6a45;
+  font-size: 10.5px;
+  font-weight: 850;
+  line-height: 1.45;
+  letter-spacing: -.01em;
+  text-align: center;
+  word-break: keep-all;
+}
+
+/* ── ③ 보상 카드가 사라진 뒤: '내일의 숲' 가벼운 안내 ─────────────────── */
+.of-note {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  width: min(310px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 10px 10px 9px 12px;
+  border: 1px solid rgba(255, 255, 255, .94);
+  border-radius: 20px;
+  background: linear-gradient(150deg, rgba(255, 255, 250, .95), rgba(238, 250, 240, .94));
+  box-shadow: 0 14px 30px rgba(45, 82, 64, .20), inset 0 1px 0 rgba(255, 255, 255, .95);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+  color: #3f6350;
+  pointer-events: auto;
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition: opacity .28s ease, transform .28s ease;
+}
+
+.of-note.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.of-note-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.of-note-icon {
+  flex: 0 0 auto;
+  font-size: 14px;
+  line-height: 18px;
+}
+
+.of-note-text {
+  flex: 1 1 auto;
+  margin: 0;
+  color: #4a6a58;
+  font-size: 11.5px;
+  font-weight: 750;
+  line-height: 1.45;
+  letter-spacing: -.01em;
+  word-break: keep-all;
+}
+
+.of-note-text b {
+  color: #2f6b4b;
+  font-weight: 900;
+}
+
+.of-note-close {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin: -3px -2px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(120, 150, 130, .12);
+  color: #6f8a7a;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.of-note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 0 20px;
+}
+
+.of-note-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 11px 0 8px;
+  border: 1px solid rgba(201, 224, 208, .95);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .82);
+  color: #33644a;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: -.01em;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform .08s ease, background .15s ease, border-color .15s ease;
+}
+
+.of-note-chip:active {
+  transform: scale(.96);
+}
+
+.of-note-chip.is-on {
+  border-color: rgba(140, 200, 160, .95);
+  background: rgba(224, 246, 230, .92);
+}
+
+.of-note-chip:focus-visible,
+.of-note-close:focus-visible {
+  outline: 2px solid rgba(44, 151, 96, .72);
+  outline-offset: 2px;
+}
+
+.of-note-chip-ic {
+  font-size: 12px;
+  line-height: 1;
+}
+
+/* 안내 카드가 떠 있는 동안에는 정원 안의 '숲 소리 켜기' 칩을 잠시 숨깁니다.
+   (안내 카드가 같은 역할의 칩을 가지고 있어 뒤에 겹쳐 비치지 않게) */
+body.of-note-open #gardenStage > .ga-sound-chip {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* ── 감상·꾸미기 모드에서는 조용히 숨김 ──────────────────────────────── */
+body.garden-b1-appr .of-hint,
+body.garden-b1-appr .of-note,
+body.is-garden-decorating .of-hint,
+body.is-garden-decorating .of-note {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* 손님 맛보기의 감상 모드에서도 정원이 화면을 가득 채우도록 배너를 접습니다. */
+body.is-guest-preview.garden-b1-appr .guest-preview-banner {
+  display: none;
+}
+
+/* ── 모션 줄이기 설정: 펄스·전환 없이 정적인 안내만 ─────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  body.of-guest-nudge #b1Actions > #openRecord {
+    animation: none;
+  }
+  .of-hint,
+  .of-note,
+  .of-note-chip {
+    transition: none;
+  }
+}
