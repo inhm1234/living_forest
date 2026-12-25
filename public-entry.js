@@ -2,7 +2,7 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-c
 const APP_URL = "/app.html";
 const APP_QUERY_KEYS = new Set([
   "code", "invite", "sharedMemory", "sharedTree", "togetherForest",
-  "qa", "firstDayQa", "welcomePreview", "tutorialPreview", "adPreview", "guestPreview",
+  "qa", "firstDayQa", "welcomePreview", "tutorialPreview", "adPreview", "guestPreview", "world",
   "animalPreview", "interactionPreview", "statusPreview", "growthPreview",
   "heartFruitCountPreview", "heartFruitReveal", "receivedPreview",
   "retentionTest", "retentionReset", "retentionCleanup", "visitorKind",

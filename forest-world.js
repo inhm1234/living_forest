@@ -28,7 +28,7 @@
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v6-1";
+const WORLD_MODULE_VERSION = "forest-world-v6-3";
 const SECTOR_W = 3200;
 const WORLD_H = 1700;
 const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
@@ -1575,7 +1575,7 @@ function updateMyTreeButton() {
   if (!els.myTreeButton) return;
   const mine = myTreeRow();
   const label = els.myTreeButton.querySelector("b");
-  if (label) label.textContent = mine ? "내 나무로" : "내 자리";
+  if (label) label.textContent = mine ? "내 나무로" : (state.me.loggedIn ? "내 자리" : "내 나무 심기");
   els.myTreeButton.classList.toggle("is-placing", state.placementMode);
 }
 
@@ -1583,7 +1583,7 @@ function updateSubtitle() {
   const count = state.summary.totalTrees || state.trees.length;
   let text;
   if (!state.me.loggedIn) {
-    text = `맛보기로 구경 중이에요 · 지금 ${count}그루의 나무가 자라고 있어요`;
+    text = `맛보기 구경 중 · 지금 ${count}그루`;
   } else if (myTreeRow()) {
     text = `지금 ${count}그루의 나무가 함께 자라고 있어요`;
   } else {
@@ -2562,6 +2562,10 @@ async function loadWorld({ focus = "auto" } = {}) {
       const mine = myTreeRow();
       if (mine) {
         focusOnTree(mine, { animate: false, anchorY: 0.55 });
+      } else if (!state.me.loggedIn) {
+        // 게스트: 다른 사람 나무(예힁·10년뒤스페이스10배)와 개울가 빈 자리(s0_stream_1)가
+        // 첫 화면에 들어오도록 최소 줌으로 개울가 쪽을 비춥니다.
+        focusOnWorldPx(0.21 * SECTOR_W, 0.74 * WORLD_H, { zoom: state.minZoom, animate: false, anchorY: 0.5, zoneKey: "stream", sector: 0 });
       } else {
         focusOnWorldPx(0.15 * SECTOR_W, 0.74 * WORLD_H, { animate: false, anchorY: 0.5, zoneKey: "stone", sector: 0 });
       }
@@ -3859,12 +3863,33 @@ function exitPlacementMode() {
   syncPlacementClasses();
 }
 
+/* 게스트가 심기 유도 버튼을 누르면 app.html에 이미 있는 카카오 시작 버튼의
+   기존 리스너(app.js: stopGuestPreview → beginKakaoLogin)를 그대로 탑니다. */
+function startGuestSignIn() {
+  const kakao = document.querySelector("#guestPreviewKakao");
+  if (kakao) { kakao.click(); return; }
+  window.location.assign("/app.html");
+}
+
 function askAboutSlot(slotId) {
   const parsed = parseSlotId(slotId);
   if (!parsed) return;
   const canonical = parsed.slotId;
   if (!state.me.loggedIn) {
-    toast("맛보기로 구경 중이에요. 로그인하면 이 자리에 내 나무를 심을 수 있어요 🌱");
+    // 게스트: 토스트 대신 심기 유도 프롬프트(#worldPrompt 재사용) → '카카오로 시작하고 심기'
+    if (state.trees.some((t) => t.slot_id === canonical)) return;
+    const zone = ZONES.find((z) => z.key === parsed.zone);
+    state.pendingSlotId = canonical;
+    els.promptText.textContent = `${parsed.sector + 1}번 숲 ${zone?.label || "숲"}의 이 빈 자리에 내 나무를 심어볼까요?`;
+    els.promptOk.textContent = "카카오로 시작하고 심기";
+    if (els.promptCancel) els.promptCancel.textContent = "구경 더 하기";
+    els.prompt.classList.remove("hidden");
+    syncPlacementClasses();
+    const { vw, vh } = viewportSize();
+    const px = (parsed.sector + parsed.x / 100) * SECTOR_W;
+    const py = (parsed.y / 100) * WORLD_H;
+    moveCameraTo(vw * 0.5 - px * state.zoom, vh * 0.45 - py * state.zoom, state.zoom, { animate: true, duration: 360 });
+    updateActiveZone(nearestZoneKey(parsed.x), parsed.sector);
     return;
   }
   if (state.placementMode) {
@@ -3881,6 +3906,7 @@ function askAboutSlot(slotId) {
     ? `${placeLabel}의 이 빈 자리로 “${mine.garden_name}”${josaFor(mine.garden_name, "object")} 옮겨 심을까요?`
     : `${placeLabel}의 이 빈 자리에 “${state.me.name}”${josaFor(state.me.name, "object")} 심을까요?`;
   els.promptOk.textContent = mine ? "여기로 옮기기" : "여기에 심기";
+  if (els.promptCancel) els.promptCancel.textContent = "취소";
   els.prompt.classList.remove("hidden");
   syncPlacementClasses();
   const { vw, vh } = viewportSize();
@@ -3957,7 +3983,7 @@ async function placeMyTree(slotId) {
 
 function goToMyTree() {
   if (!state.me.loggedIn) {
-    toast("맛보기로 구경 중이에요. 로그인하면 나만의 나무를 키울 수 있어요 🌱");
+    startGuestSignIn();
     return;
   }
   const mine = myTreeRow();
@@ -4407,7 +4433,11 @@ function bindControls() {
     if (els.heartCompose && !els.heartCompose.hidden) void handleCheer();
   });
   els.placeCancel?.addEventListener("click", exitPlacementMode);
-  els.promptOk?.addEventListener("click", () => { if (state.pendingSlotId) void placeMyTree(state.pendingSlotId); });
+  els.promptOk?.addEventListener("click", () => {
+    if (!state.pendingSlotId) return;
+    if (!state.me.loggedIn) { startGuestSignIn(); return; }
+    void placeMyTree(state.pendingSlotId);
+  });
   els.promptCancel?.addEventListener("click", cancelSlotPrompt);
   els.hint?.addEventListener("click", () => els.hint?.classList.add("is-hidden"));
 
