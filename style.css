@@ -1,5 +1,7 @@
 /* Production mirror of dev/garden-login-test/garden.css v19. */
+/* 브라우저 강제 다크(Android Chrome Auto Dark · Samsung Internet) 색 반전 차단 — 항상 밝은 파스텔 낮 화면만 사용합니다. */
 :root {
+  color-scheme: light only;
   --ink: #324657;
   --soft-ink: #6e7f91;
   --line: rgba(89, 111, 132, 0.15);
@@ -15,11 +17,13 @@
 
 * { box-sizing: border-box; }
 
-html { min-height: 100%; background: #edf0ff; }
+html { min-height: 100%; background: #edf0ff; background-color: #edf0ff; color-scheme: light only; }
 
 body {
   min-height: 100%;
   margin: 0;
+  color-scheme: light only;
+  background-color: #f4f6ff;
   background:
     radial-gradient(circle at 12% 8%, rgba(255,255,255,0.96) 0 5%, transparent 25%),
     linear-gradient(145deg, #e9eaff 0%, #f4f6ff 52%, #e8f6ef 100%);

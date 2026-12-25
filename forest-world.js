@@ -28,7 +28,7 @@
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v6-3";
+const WORLD_MODULE_VERSION = "forest-world-v6-4";
 const SECTOR_W = 3200;
 const WORLD_H = 1700;
 const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
@@ -123,7 +123,8 @@ const LOCAL_SLOTS = [
   { key: "stone_3", zone: "stone", idx: 2, x: 22, y: 68 },
   { key: "stream_1", zone: "stream", idx: 3, x: 29, y: 69 },
   { key: "stream_2", zone: "stream", idx: 4, x: 43, y: 80 },
-  { key: "stream_3", zone: "stream", idx: 5, x: 36, y: 65 },
+  /* 2단계: 시냇물(개울) 물줄기 한가운데(36,65)에서 개울 왼쪽 따뜻한 잔디 위로 이동 */
+  { key: "stream_3", zone: "stream", idx: 5, x: 31, y: 62 },
   { key: "hill_1", zone: "hill", idx: 6, x: 55, y: 65 },
   { key: "hill_2", zone: "hill", idx: 7, x: 63, y: 77 },
   { key: "hill_3", zone: "hill", idx: 8, x: 70, y: 67 },
@@ -133,6 +134,17 @@ const LOCAL_SLOTS = [
 ];
 
 const LOCAL_SLOT_BY_KEY = new Map(LOCAL_SLOTS.map((slot) => [slot.key, slot]));
+
+/* 나무 스프라이트(500×500) 안에서 실제 잎이 시작되는 위쪽 여백 비율 (tree_growth_v2 알파 실측).
+   이웃 뱃지를 고정 크기(--art) 판 위가 아니라 나무의 진짜 꼭대기에 딱 붙이기 위해 씁니다. */
+const TREE_CROWN_TOP = {
+  1: 0.60, 2: 0.65, 3: 0.26, 4: 0.33, 5: 0.21, 6: 0.20, 7: 0.04,
+  8: 0.05, 9: 0.07, 10: 0.05, 11: 0.09, 12: 0.10, 13: 0.10, 14: 0.07,
+};
+function crownTopFraction(stage) {
+  const n = clamp(Math.round(Number(stage) || 1), 1, 14);
+  return TREE_CROWN_TOP[n] ?? 0.06;
+}
 
 /* 6가지 마음 스탬프 (서버 허용 키와 1:1) — 'warm'은 기존 기록 호환용 기본값 */
 const HEART_STAMPS = [
@@ -842,9 +854,16 @@ function buildMidMarkup(sfx) {
   stonePts.forEach((p, i) => {
     stones += `<ellipse cx="${p[0]}" cy="${p[1]}" rx="${(46 - (i % 3) * 8)}" ry="${(18 - (i % 2) * 4)}" fill="var(--wf-stepping)" opacity="0.82"/>`;
   });
+  // 2단계: 시냇물·흙길을 타일 아래 끝까지 이어(아래쪽 둥근 캡이 화면 안에 보이지 않게)
+  const STREAM_D = "M1008 836 C 1120 940 1250 1022 1150 1162 C 1062 1290 1220 1420 1120 1760";
+  const PATH_D = "M420 856 C 248 966 566 1086 358 1236 C 198 1358 362 1506 118 1760";
   return `
     <svg class="world-svg world-mid-svg" viewBox="0 0 3200 1700" preserveAspectRatio="none" aria-hidden="true">
       <defs>
+        <linearGradient id="wfHillSoft${sfx}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--wf-hill-soft)"/>
+          <stop offset="1" stop-color="var(--wf-ground-1)"/>
+        </linearGradient>
         <linearGradient id="wfGroundGrad${sfx}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="var(--wf-ground-1)"/>
           <stop offset="0.55" stop-color="var(--wf-ground-2)"/>
@@ -852,8 +871,16 @@ function buildMidMarkup(sfx) {
         </linearGradient>
         <linearGradient id="wfStreamGrad${sfx}" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stop-color="var(--wf-stream-1)"/>
-          <stop offset="1" stop-color="var(--wf-stream-2)"/>
+          <stop offset="0.55" stop-color="var(--wf-stream-2)"/>
+          <stop offset="1" stop-color="var(--wf-stream-1)"/>
         </linearGradient>
+        <linearGradient id="wfBankGrad${sfx}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--wf-bank)" stop-opacity="0.9"/>
+          <stop offset="1" stop-color="var(--wf-bank)" stop-opacity="0.55"/>
+        </linearGradient>
+        <pattern id="wfStreamTex${sfx}" patternUnits="userSpaceOnUse" width="880" height="880">
+          <image href="assets/world/wc-water-wash.webp" x="0" y="0" width="880" height="880" preserveAspectRatio="xMidYMid slice"/>
+        </pattern>
         <linearGradient id="wfPathGrad${sfx}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="var(--wf-path-1)"/>
           <stop offset="1" stop-color="var(--wf-path-2)"/>
@@ -866,22 +893,39 @@ function buildMidMarkup(sfx) {
           <stop offset="0" stop-color="var(--wf-moonpool)" stop-opacity="0.8"/>
           <stop offset="1" stop-color="var(--wf-moonpool)" stop-opacity="0"/>
         </radialGradient>
+        <radialGradient id="wfBushGrad${sfx}" cx="50%" cy="42%" r="62%">
+          <stop offset="0" stop-color="var(--wf-bush)" stop-opacity="0.9"/>
+          <stop offset="0.6" stop-color="var(--wf-bush)" stop-opacity="0.58"/>
+          <stop offset="1" stop-color="var(--wf-bush)" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="wfCrownGrad${sfx}" cx="50%" cy="44%" r="60%">
+          <stop offset="0" stop-color="var(--wf-hill-crown)" stop-opacity="0.95"/>
+          <stop offset="0.68" stop-color="var(--wf-hill-crown)" stop-opacity="0.46"/>
+          <stop offset="1" stop-color="var(--wf-hill-crown)" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="wfGroveGrad${sfx}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--wf-grove)" stop-opacity="0.78"/>
+          <stop offset="1" stop-color="var(--wf-grove)" stop-opacity="0.34"/>
+        </linearGradient>
         <linearGradient id="wfFrontShade${sfx}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="var(--wf-shade)" stop-opacity="0"/>
-          <stop offset="1" stop-color="var(--wf-shade)" stop-opacity="0.34"/>
+          <stop offset="1" stop-color="var(--wf-shade)" stop-opacity="0.24"/>
         </linearGradient>
       </defs>
 
       <!-- 중경 앞쪽 언덕 능선 (섹터 경계 y·접선이 이어지는 주기 곡선) -->
-      <path class="wf-hill-soft" d="M0 880 C 340 836 700 890 1070 862 C 1460 832 1820 884 2240 854 C 2600 834 2860 924 3200 880 L3200 1700 L0 1700 Z"/>
+      <path class="wf-hill-soft" fill="url(#wfHillSoft${sfx})" d="M0 880 C 340 836 700 890 1070 862 C 1460 832 1820 884 2240 854 C 2600 834 2860 924 3200 880 L3200 1700 L0 1700 Z"/>
       <path fill="url(#wfGroundGrad${sfx})" d="M0 950 C 380 902 720 950 1080 930 C 1460 908 1820 946 2240 922 C 2620 900 2820 998 3200 950 L3200 1700 L0 1700 Z"/>
 
-      <!-- 뒤쪽 덤불 실루엣 (양끝 반쪽 덤불이 섹터 경계에서 하나로 이어짐) -->
-      <g class="wf-bushes" opacity="0.72">
-        <ellipse cx="0" cy="900" rx="150" ry="50"/><ellipse cx="430" cy="884" rx="130" ry="44"/>
-        <ellipse cx="760" cy="912" rx="190" ry="50"/><ellipse cx="1440" cy="900" rx="210" ry="54"/>
-        <ellipse cx="1930" cy="884" rx="170" ry="48"/><ellipse cx="2300" cy="906" rx="150" ry="44"/>
-        <ellipse cx="2680" cy="890" rx="190" ry="52"/><ellipse cx="3200" cy="900" rx="150" ry="50"/>
+      <!-- 2단계: 수채화 언덕 워시 (초록·연노랑 파스텔 번짐 — 잔디 바닥에만 얉게, 좌우·위 알파 페이드로 이음새 0) -->
+      <image class="wf-hill-wash-img" href="assets/world/wc-hill-wash.webp" x="0" y="900" width="3200" height="800" preserveAspectRatio="none" opacity="0.42"/>
+
+      <!-- 뒤쪽 덤불 실루엣 (딱딱한 단색 타원 → 부드러운 방사형 그라데이션) -->
+      <g class="wf-bushes" fill="url(#wfBushGrad${sfx})">
+        <ellipse cx="0" cy="900" rx="170" ry="62"/><ellipse cx="430" cy="884" rx="150" ry="56"/>
+        <ellipse cx="760" cy="912" rx="215" ry="62"/><ellipse cx="1440" cy="900" rx="235" ry="66"/>
+        <ellipse cx="1930" cy="884" rx="195" ry="60"/><ellipse cx="2300" cy="906" rx="170" ry="56"/>
+        <ellipse cx="2680" cy="890" rx="215" ry="64"/><ellipse cx="3200" cy="900" rx="170" ry="62"/>
       </g>
 
       <!-- 햇살 언덕 빛무리 -->
@@ -889,27 +933,31 @@ function buildMidMarkup(sfx) {
       <!-- 달빛 숲 빛무리 -->
       <ellipse cx="2840" cy="1030" rx="360" ry="200" fill="url(#wfMoonPool${sfx})"/>
 
-      <!-- 달빛 숲 뒤편 나무 그늘 (둥근 수채화 실루엣) -->
-      <g class="wf-moon-grove">
+      <!-- 달빛 숲 뒤편 나무 그늘 (부드러운 수채화 실루엣) -->
+      <g class="wf-moon-grove" fill="url(#wfGroveGrad${sfx})">
         <ellipse cx="2660" cy="846" rx="88" ry="70"/><rect x="2650" y="846" width="18" height="70" rx="8"/>
         <ellipse cx="2850" cy="812" rx="110" ry="84"/><rect x="2838" y="820" width="22" height="86" rx="9"/>
         <ellipse cx="3040" cy="838" rx="96" ry="76"/><rect x="3028" y="838" width="20" height="78" rx="8"/>
         <ellipse cx="3120" cy="870" rx="64" ry="56"/><rect x="3110" y="862" width="16" height="66" rx="7"/>
       </g>
 
-      <!-- 개울가: 물길 + 반짝임 -->
-      <path d="M1008 836 C 1120 940 1250 1022 1150 1162 C 1062 1290 1220 1420 1120 1700" fill="none" stroke="var(--wf-bank)" stroke-width="164" stroke-linecap="round" opacity="0.5"/>
-      <path d="M1008 836 C 1120 940 1250 1022 1150 1162 C 1062 1290 1220 1420 1120 1700" fill="none" stroke="url(#wfStreamGrad${sfx})" stroke-width="112" stroke-linecap="round"/>
-      <path class="wf-stream-shine" d="M1008 836 C 1120 940 1250 1022 1150 1162 C 1062 1290 1220 1420 1120 1700" fill="none" stroke="rgba(255,255,255,0.62)" stroke-width="10" stroke-linecap="round" stroke-dasharray="36 120"/>
+      <!-- 개울가: 수채화 물길 — 부드러운 물가 띠 · 물빛 그라데이션 · 물결 워시 · 흰 하이라이트 -->
+      <ellipse class="wf-stream-source" cx="1006" cy="850" rx="76" ry="36" fill="var(--wf-stream-1)" opacity="0.95"/>
+      <path d="${STREAM_D}" fill="none" stroke="url(#wfBankGrad${sfx})" stroke-width="180" stroke-linecap="round" opacity="0.5"/>
+      <path d="${STREAM_D}" fill="none" stroke="url(#wfStreamGrad${sfx})" stroke-width="112" stroke-linecap="round"/>
+      <path class="wf-stream-texture" d="${STREAM_D}" fill="none" stroke="url(#wfStreamTex${sfx})" stroke-width="108" stroke-linecap="round" opacity="0.86"/>
+      <path class="wf-stream-glow" d="${STREAM_D}" fill="none" stroke="rgba(255,255,255,0.20)" stroke-width="40" stroke-linecap="round"/>
+      <path class="wf-stream-shine" d="${STREAM_D}" fill="none" stroke="rgba(255,255,255,0.58)" stroke-width="7" stroke-linecap="round" stroke-dasharray="30 126"/>
       <g class="wf-sparkles">${sparkles}</g>
 
       <!-- 돌길 뜰: 구불구불한 흙길과 디딤돌 -->
-      <path d="M420 856 C 248 966 566 1086 358 1236 C 198 1358 362 1506 118 1700" fill="none" stroke="var(--wf-bank)" stroke-width="168" stroke-linecap="round" opacity="0.42"/>
-      <path d="M420 856 C 248 966 566 1086 358 1236 C 198 1358 362 1506 118 1700" fill="none" stroke="url(#wfPathGrad${sfx})" stroke-width="128" stroke-linecap="round"/>
+      <path d="${PATH_D}" fill="none" stroke="url(#wfBankGrad${sfx})" stroke-width="180" stroke-linecap="round" opacity="0.34"/>
+      <path d="${PATH_D}" fill="none" stroke="url(#wfPathGrad${sfx})" stroke-width="128" stroke-linecap="round"/>
+      <path d="${PATH_D}" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="72" stroke-linecap="round"/>
       <g class="wf-stepping-stones">${stones}</g>
 
-      <!-- 햇살 언덕 둥근 능선 -->
-      <path class="wf-hill-crown" d="M1610 1030 C 1760 906 2190 900 2360 1008 C 2230 1090 1730 1098 1610 1030 Z"/>
+      <!-- 햇살 언덕 둥근 능선 (부드러운 빛무리) -->
+      <path class="wf-hill-crown" fill="url(#wfCrownGrad${sfx})" d="M1610 1030 C 1760 906 2190 900 2360 1008 C 2230 1090 1730 1098 1610 1030 Z"/>
 
       <!-- 풀 숨결과 들꽃 -->
       <g class="wf-tufts">${tufts}</g>
@@ -955,6 +1003,26 @@ function buildPropsMarkup(sfx) {
         </g>
         <circle fill="var(--wf-flower-core)" cx="0" cy="-29" r="3.2"/>
       </g>`;
+
+  // 2단계: 수채화 들꽃 스프라이트 (정원 base_watercolor 자산 재사용 — 나무와 같은 붓터치)
+  const wcFlower = (href, cx, baseY, h, ratio) => {
+    const w = Math.round(h * ratio);
+    return `<image href="assets/garden/base_watercolor/${href}" x="${(cx - w / 2).toFixed(0)}" y="${(baseY - h).toFixed(0)}" width="${w}" height="${h}" preserveAspectRatio="xMidYMax meet"/>`;
+  };
+  const DAISY_RATIO = 250 / 320, PINK_RATIO = 360 / 258;
+  const wcFlowers = [
+    wcFlower("wildflowers-daisy.webp", 1690, 1300, 122, DAISY_RATIO),
+    wcFlower("wildflowers-daisy.webp", 2115, 1335, 112, DAISY_RATIO),
+    wcFlower("wildflowers-daisy.webp", 1955, 1500, 132, DAISY_RATIO),
+    wcFlower("wildflowers-daisy.webp", 2948, 1430, 108, DAISY_RATIO),
+    wcFlower("wildflowers-daisy.webp", 636, 1128, 100, DAISY_RATIO),
+    wcFlower("wildflowers-pink.webp", 2300, 1490, 112, PINK_RATIO),
+    wcFlower("wildflowers-pink.webp", 1668, 1490, 116, PINK_RATIO),
+    wcFlower("wildflowers-pink.webp", 2200, 1300, 96, PINK_RATIO),
+    wcFlower("wildflowers-pink.webp", 1318, 1152, 96, PINK_RATIO),
+    wcFlower("wildflowers-pink.webp", 2510, 1240, 96, PINK_RATIO),
+    wcFlower("wildflowers-daisy.webp", 884, 1318, 100, DAISY_RATIO),
+  ].join("");
 
   // 개울 위 징검다리
   const streamStones = [[1036, 1238, 26, 13], [1078, 1252, 28, 14], [1122, 1258, 30, 15], [1166, 1250, 28, 14], [1206, 1234, 25, 12]];
@@ -1059,6 +1127,7 @@ function buildPropsMarkup(sfx) {
 
       <!-- ===== 햇살 언덕: 꽃밭 · 나무 벤치 ===== -->
       <g class="wf-flower-field">${flowerUses.join("")}</g>
+      <g class="wf-wc-flowers">${wcFlowers}</g>
       <use href="#wfBench${sfx}" transform="translate(1775 1300)"/>
 
       <!-- ===== 달빛 숲: 버섯등 ===== -->
@@ -1071,27 +1140,12 @@ function buildPropsMarkup(sfx) {
 }
 
 function buildForegroundMarkup() {
-  const rnd = seeded(5541);
-  let clusters = "";
-  const clusterCount = 26;
-  for (let i = 0; i < clusterCount; i += 1) {
-    const baseX = 120 + (i / clusterCount) * 2960 + rnd() * 40;
-    const blades = 5 + Math.floor(rnd() * 4);
-    let paths = "";
-    for (let b = 0; b < blades; b += 1) {
-      const dx = (b - blades / 2) * (16 + rnd() * 8);
-      const h = 96 + rnd() * 120;
-      const sway = 22 + rnd() * 34;
-      const x0 = baseX + dx;
-      paths += `<path d="M${x0.toFixed(0)} 300 C ${(x0 - 8).toFixed(0)} ${(300 - h * 0.45).toFixed(0)}, ${(x0 + sway * 0.3).toFixed(0)} ${(300 - h * 0.8).toFixed(0)}, ${(x0 + sway).toFixed(0)} ${(300 - h).toFixed(0)}" />`;
-    }
-    clusters += `<g class="wf-blade-cluster" style="animation-delay:-${(rnd() * 4).toFixed(2)}s;animation-duration:${(4.2 + rnd() * 2.6).toFixed(2)}s">${paths}</g>`;
-  }
+  /* 2단계: 딱딱한 진녹색 톱니 풀잎 SVG → 수채화 풀숲 띠(assets/world/wc-grass-strip.webp).
+     좌우 미러 이음새 이미지라 repeat-x로 이어도 경계가 없고, CSS로 아주 약하게 바람에 흔들립니다. */
   return `
-    <svg class="world-svg world-foreground-svg" viewBox="0 0 3200 300" preserveAspectRatio="none" aria-hidden="true">
-      <g class="wf-blades">${clusters}</g>
-      <path class="wf-foreground-band" d="M0 300 L0 236 C 180 214 320 262 520 240 C 760 214 960 258 1220 234 C 1480 212 1700 258 1960 230 C 2240 206 2460 252 2720 228 C 2860 218 3020 258 3200 236 L3200 300 Z"/>
-    </svg>`;
+    <span class="wf-fg-veil" aria-hidden="true"></span>
+    <span class="wf-fg-strip wf-fg-strip-back" aria-hidden="true"></span>
+    <span class="wf-fg-strip wf-fg-strip-front" aria-hidden="true"></span>`;
 }
 
 function crittersMarkup() {
@@ -1442,6 +1496,8 @@ function buildTreeElement(tree) {
   el.style.zIndex = String(Math.round(tree.y_pct * 10));
   el.style.setProperty("--art", `${art}px`);
   el.style.setProperty("--crown-y", `${Math.round(-art * crownFactor)}px`);
+  /* 2단계: 이웃 뱃지는 스프라이트의 투명 여백을 건너뛰고 나무의 실제 잎 꼭대기(위에서 2%)에 붙습니다. */
+  el.style.setProperty("--badge-y", `${-Math.round(art * (0.964 - crownTopFraction(tree.tree_stage) + 0.02))}px`);
   el.style.setProperty("--sway-dur", `${swayDur}s`);
   el.style.setProperty("--sway-delay", `${swayDelay}s`);
   const propMeta = SIDE_PROP_MAP.get(tree.side_prop);
@@ -1579,13 +1635,20 @@ function updateMyTreeButton() {
   els.myTreeButton.classList.toggle("is-placing", state.placementMode);
 }
 
+function syncGuestHud() {
+  const guest = !state.me.loggedIn;
+  els.overlay?.classList.toggle("is-guest", guest);
+  els.shell?.classList.toggle("is-guest", guest);
+}
+
 function updateSubtitle() {
+  syncGuestHud();
   const count = state.summary.totalTrees || state.trees.length;
   let text;
   if (!state.me.loggedIn) {
     text = `맛보기 구경 중 · 지금 ${count}그루`;
   } else if (myTreeRow()) {
-    text = `지금 ${count}그루의 나무가 함께 자라고 있어요`;
+    text = `지금 ${count}그루 · 함께 자라는 숲`;
   } else {
     text = `빈 자리를 눌러 첫 나무가 되어 보세요 · 지금 ${count}그루`;
   }
@@ -2500,6 +2563,7 @@ async function loadWorld({ focus = "auto" } = {}) {
   showLoading();
   try {
     state.me = readMe();
+    syncGuestHud();
     state.treeMap.clear();
     state.treasures = [];
     state.treasuresLoaded = false;
@@ -4062,6 +4126,7 @@ async function openWorld(trigger = null) {
   if (state.open) return;
   state.lastTrigger = trigger || document.activeElement;
   state.me = readMe();
+  syncGuestHud();
   state.open = true;
   state.selectedUserId = "";
   state.pendingSlotId = "";
@@ -4493,6 +4558,7 @@ function bindControls() {
   });
   window.addEventListener("todayforest:garden-session-ready", () => {
     state.me = readMe();
+    syncGuestHud();
     if (state.open) {
       updateSubtitle();
       syncPlacementClasses();

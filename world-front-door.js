@@ -1,4 +1,4 @@
-/* 오늘의숲 · 🌳 '모두의 숲 앞문'(?guestPreview=1&world=1) 게스트 전용 도우미 (world-front-door-v1)
+/* 오늘의숲 · 🌳 '모두의 숲 앞문'(?guestPreview=1&world=1) 게스트 전용 도우미 (world-front-door-v2)
    대문의 「모두의 숲 먼저 구경하기」로 들어온 비로그인 게스트만 해당합니다.
    1) 650ms 뒤 자동으로 뜨는 맛보기 기록 시트를 건너뛰고
    2) 모두의 숲(TodayForestWorld)이 준비되면 자동으로 열고
@@ -97,15 +97,12 @@
     syncCtaVisibility();
   }
 
-  /* ---------- 3) 게스트 CTA 바 ---------- */
+  /* ---------- 3) 게스트 CTA 알약 바 ---------- */
+  /* 2단계: 2줄 카드(~141px) → 한 줄 알약(~52px). [🌱 내 나무 심기] + [30초 맛보기] */
   var CTA_HTML =
-    '<div class="world-guest-cta" id="' + CTA_ID + '" role="region" aria-label="내 나무 심기 안내">' +
-      '<div class="world-guest-cta-copy">' +
-        '<b>이 숲의 빈 자리에 내 나무를 심어볼까요?</b>' +
-        '<small>카카오로 시작 · 한 줄 남기면 나무가 돼요</small>' +
-      '</div>' +
-      '<button type="button" class="world-guest-cta-primary" id="worldGuestStart">🌱 내 나무도 여기에 심기</button>' +
-      '<button type="button" class="world-guest-cta-quiet" id="worldGuestRecord">한 줄 남기고 30초 맛보기</button>' +
+    '<div class="world-guest-cta" id="' + CTA_ID + '" role="region" aria-label="내 나무 심기 · 30초 맛보기 안내">' +
+      '<button type="button" class="world-guest-cta-primary" id="worldGuestStart">🌱 내 나무 심기</button>' +
+      '<button type="button" class="world-guest-cta-quiet" id="worldGuestRecord">30초 맛보기</button>' +
     '</div>';
 
   function injectCta() {
