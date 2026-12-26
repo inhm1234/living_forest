@@ -89,6 +89,11 @@ if missing:
     raise SystemExit(1)
 PY
 
+# 모두의 숲 3D 빌보드(1단계 ?world3d=1 숨김 모드) 번들이 배포 산출물에 함께 실렸는지 확인합니다.
+for f in world3d-boot.js forest-world-3d.js forest-world-3d-anchors.js forest-world-3d.css assets/world3d/v1/three.min.js assets/world3d/v1/tree_01.webp assets/world3d/v1/tree_14.webp; do
+  [[ -f "$DIST_DIR/$f" ]] || fail "world3d bundle missing: $f"
+done
+
 printf 'Production artifact verification passed.\n'
 
 # Browser error monitoring must ship on core pages with privacy-first settings.

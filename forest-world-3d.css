@@ -1,0 +1,66 @@
+/* =========================================================
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 — forest-world-3d.css (world3d-v1)
+ *  · 3D 모드(?world3d=1)로 실제 진입할 때만 world3d-boot.js 가 <link> 로 불러옵니다.
+ *  · 2D 사용자는 이 파일을 내려받지 않습니다. 다크 미디어쿼리 없음(color-scheme: only light 유지).
+ * ========================================================= */
+
+.world3d-host,
+.world3d-canvas { color-scheme: only light; }
+
+/* #worldViewport 안, 2D 레이어와 같은 자리. 월드가 3D로 확정되기 전에는 투명하게 숨겨 둡니다. */
+.world3d-host {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: #e6f1e2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.28s ease;
+  contain: strict;
+}
+.world-shell.is-world3d .world3d-host { opacity: 1; pointer-events: auto; }
+
+.world3d-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.world3d-canvas.is-dragging { cursor: grabbing; }
+
+/* 3D가 그려지는 동안에는 2D 레이어만 display:none 으로 잠급니다(삭제하지 않음 → 2D 상태·핸들러 그대로). */
+.world-shell.is-world3d .world-backdrop,
+.world-shell.is-world3d .world-stage,
+.world-shell.is-world3d .world-tint,
+.world-shell.is-world3d .world-weather { display: none !important; }
+
+/* 3D 모드에서 2D 뷰포트의 드래그 커서가 겹치지 않게 */
+.world-shell.is-world3d .world-viewport { cursor: default; }
+
+/* 디버그 패널(?world3d=1&debug=1 일 때만 JS가 주입) */
+#world3dDebug {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 30;
+  max-width: min(380px, calc(100% - 16px));
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(14, 28, 36, 0.74);
+  color: #eafff4;
+  font: 600 10.5px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  letter-spacing: 0;
+  pointer-events: none;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+#world3dDebug pre { margin: 0; font: inherit; white-space: pre-wrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .world3d-host { transition: none; }
+}
