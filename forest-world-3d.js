@@ -686,10 +686,12 @@ export async function create({ host, api, flags = {} }) {
       col += uWarm * a * uWarmAmt * smoothstep(0.40, 1.0, vUv.y) * (0.55 + 0.45 * vUv.x);
       float fogF = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
       col = mix(col, uFogColor * a, fogF);
-      /* 반투명(앞 나무 비치기): premultiplied 알파이므로 rgb·a 를 같은 비율로 줄입니다 */
-      float f = clamp(uFade, 0.0, 1.0);
-      gl_FragColor = vec4(col * f, a * f);
+      gl_FragColor = vec4(col, a);
       #include <colorspace_fragment>
+      /* 반투명(앞 나무 비치기): 표시 색공간으로 바꾼 뒤 premultiplied rgb·a 를 같은 비율로 줄입니다.
+         (색공간 변환 전에 rgb 만 줄이면 감마 때문에 뿌옇게 밝아져 '비치는' 느낌이 사라집니다) */
+      float f = clamp(uFade, 0.0, 1.0);
+      gl_FragColor = vec4(gl_FragColor.rgb * f, gl_FragColor.a * f);
     }`;
   const treeMaterials = [];   // 모든 나무 빌보드 재질(공통 유니폼 갱신용)
 
@@ -1725,6 +1727,7 @@ export async function create({ host, api, flags = {} }) {
       }
     }
     for (const t of realTrees) {
+      if (t.lockedFade !== undefined) { t.fadeTarget = t.lockedFade; if (t.mat) t.mat.uniforms.uFade.value = clamp(t.fade, 0.0001, 1); }
       if (instant || reducedMotion) t.fade = t.fadeTarget;
       else t.fade += (t.fadeTarget - t.fade) * Math.min(1, (dt || 0.016) * 7.5);
       if (t.fade < 0.999 || t.fadeTarget < 1) anyFading = true;
@@ -2154,6 +2157,8 @@ export async function create({ host, api, flags = {} }) {
       },
       tapAt(x, y) { handleTap(x, y); return true; },
       pickAt,
+      lockFade(name, v) { const t = realTrees.find((x) => x.garden_name === name); if (!t) return false; t.lockedFade = v; t.fade = v; t.fadeTarget = v; t.mat.uniforms.uFade.value = v; updateScene(T, 0.016); render(); return true; },
+      runtime() { return { frame: renderer.info.render.frame, running, firstFrameDone, locked: document.hidden, uFade: realTrees.map((t) => [t.garden_name, t.mat && t.mat.uniforms.uFade.value]), vis: realTrees.filter((t) => t.mesh && t.mesh.visible).length }; },
       occlusion() {
         if (!focusTree) return { focus: null };
         projectTreeRect(focusTree, _rectT);

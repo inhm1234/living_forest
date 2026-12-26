@@ -52,7 +52,7 @@ test.describe("world3d anchors", () => {
     const a = W.resolveSectorAnchors(0);
     const snap = Object.fromEntries(W.SLOT_KEYS.map((k) => [k, [a[k].x, a[k].z]]));
     expect(snap).toEqual({
-      stone_1: [-8, -12], stone_2: [-6.8, 1.5], stone_3: [-7.8, -3.5],
+      stone_1: [-8, -12], stone_2: [-5.6, 2], stone_3: [-7.8, -3],
       stream_1: [-2.2, 5.5], stream_2: [17.05, -0.42], stream_3: [-3.09, -14.86],
       hill_1: [-2.85, 10.98], hill_2: [14.23, -5.79], hill_3: [12.5, -14.5],
       moon_1: [19.12, 6.36], moon_2: [17.5, -11.5], moon_3: [21.52, 1.58],

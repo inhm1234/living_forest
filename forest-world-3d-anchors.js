@@ -123,8 +123,8 @@ export const SLOT_ZONES = {
    고정된 '앞줄 명당' 없이 각 구역 안에서 깊이가 섞여 있어 시선을 조금만 돌리면 누구든 앞뒤로 겹칩니다. */
 export const SLOT_HOMES = {
   stone_1: [-8.0, -12.0],
-  stone_2: [-6.8, 1.5],
-  stone_3: [-7.8, -3.5],
+  stone_2: [-5.6, 2.0],
+  stone_3: [-7.8, -3.0],
   stream_1: [-2.2, 5.5],
   stream_2: [14.5, 0.5],
   stream_3: [-3.2, -13.5],
