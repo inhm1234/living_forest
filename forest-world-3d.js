@@ -8,7 +8,10 @@
  *    좌/우 드래그는 길 진행 방향 기준 ±90°(±π/2) 자유 시선(yawOffset)으로 고개를 돌립니다.
  *    카메라 높이는 실제 지형 높이(getTerrainHeight) + 눈높이(EYE_H)이며 개울/징검다리에서도 물 위입니다.
  *  · 나무 배치: Supabase get_world_trees 의 실제 나무(현재 섹터)를
- *    forest-world-3d-anchors.js 의 결정론 앵커(2D 지형 X·Z 유기적 군락)에 세웁니다.
+ *    forest-world-3d-anchors.js 의 결정론 앵커(2D 지형 X·Z 유기적 군락)에 세우고,
+ *    그 뒤·옆과 오솔길 양옆·테두리 능선은 장식 숲(배경 나무, resolveDecoForest)이 채웁니다.
+ *    장식 나무는 realTrees 가 아니라 InstancedMesh 풀(decoPools)로만 그리므로 픽·관찰 카드 대상이 아니고,
+ *    이용자 나무·빈 자리(보호 상자)를 가리지 않는 자리에만 결정론적으로 놓입니다(하트·리본 스프라이트 7~10단계는 이용자 전용).
  *  · 앞 나무 반투명: 나무를 탭하거나 '내 나무로'로 선택되면 카메라가 그 나무로 다가가고,
  *    카메라–대상 나무 시야를 가로막는 앞쪽 나무만 alpha 0.32 로 부드럽게 비칩니다.
  *  · 쓰기 0: 새 RPC·테이블 없음. 읽기(get_world_trees)만. 마음 남기기·관찰 카드·이웃·답장은
@@ -20,6 +23,7 @@ import {
   riverX, riverSlope, distRiver, baseHills, getTerrainHeight, PATH, PATH_MAIN_RAW, distPath, catmull,
   SLOT_KEYS, SLOT_ZONES, WALK_Z_MAX, WALK_Z_MIN, WALK_X_MIN, WALK_X_MAX,
   resolveSectorAnchors, slotIdFor, parseSlotId, heightForStage, SECTOR3D, HALF, WATER_Y,
+  resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
 export const VERSION = "world3d-v1";
@@ -31,6 +35,20 @@ const TREE_META = {
   1: [226, 158], 2: [180, 148], 3: [291, 346], 4: [291, 291], 5: [341, 340], 6: [448, 361], 7: [408, 433],
   8: [420, 421], 9: [435, 406], 10: [432, 411], 11: [438, 401], 12: [434, 406], 13: [463, 411], 14: [449, 405],
 };
+const TREE_ASPECT = {}; for (const s in TREE_META) TREE_ASPECT[s] = TREE_META[s][0] / TREE_META[s][1];
+/* 장식(배경) 나무 색조 — 이용자 나무(곱셈 1,1,1 = 가장 밝고 따뜻함)보다 짙고 차갑게:
+   숲 배경으로 읽히고, 이용자 나무가 그 사이에서 밝게 도드라집니다. 나무마다 색이 조금씩 다릅니다. */
+const DECO_TINTS = [
+  [0.72, 0.86, 0.76],   // 깊은 숲 그늘(청록)
+  [0.78, 0.90, 0.74],   // 이끼빛 초록
+  [0.66, 0.82, 0.80],   // 서늘한 물빛 청록
+  [0.88, 0.94, 0.76],   // 햇살 든 연녹
+  [0.80, 0.88, 0.90],   // 안개빛 회청
+  [0.96, 0.92, 0.74],   // 따스한 크림(드물게)
+  [0.74, 0.80, 0.66],   // 짙은 올리브
+  [0.84, 0.92, 0.84],   // 연한 이끼
+];
+const DECO_RIDGE_TINTS = [[0.74, 0.86, 0.86], [0.80, 0.90, 0.88], [0.72, 0.84, 0.84], [0.86, 0.92, 0.84]];
 const PROP_TEX = {
   tuft: "tuft_a.webp", gcA: "grass-clump-a.webp", gcB: "grass-clump-b.webp", fern: "fern-clump.webp",
   clover: "clover-patch.webp", wdaisy: "wildflowers-daisy.webp", wpink: "wildflowers-pink.webp",
@@ -611,11 +629,11 @@ export async function create({ host, api, flags = {} }) {
      2. Billboards — instanced pools (props / 안개 숲 나무) + 개별 나무 빌보드(반투명 페이드용)
      ============================================================ */
   const BILL_VS = `
-    attribute vec3 aPos; attribute vec2 aScale; attribute float aPhase; attribute float aSway; attribute float aBounce;
+    attribute vec3 aPos; attribute vec2 aScale; attribute vec3 aTint; attribute float aPhase; attribute float aSway; attribute float aBounce;
     uniform vec3 uCam; uniform float uTime; uniform float uWind;
-    varying vec2 vUv; varying float vFogDepth;
+    varying vec2 vUv; varying float vFogDepth; varying vec3 vTint;
     void main(){
-      vUv = uv;
+      vUv = uv; vTint = aTint;
       float t = uTime;
       float bend = uv.y * uv.y;
       float w1 = sin(t*1.15 + aPos.x*0.33 + aPos.z*0.27 + aPhase);
@@ -639,13 +657,13 @@ export async function create({ host, api, flags = {} }) {
   const BILL_FS = `
     precision highp float;
     uniform sampler2D uMap; uniform vec3 uTint, uWarm, uFogColor; uniform float uFogDensity, uAlphaTest, uShadeBottom, uShadeTop, uWarmAmt;
-    varying vec2 vUv; varying float vFogDepth;
+    varying vec2 vUv; varying float vFogDepth; varying vec3 vTint;
     void main(){
       vec4 tx = texture2D(uMap, vUv);
       float a = tx.a;
       if (a < uAlphaTest) discard;
       float sh = mix(uShadeBottom, uShadeTop, smoothstep(0.0, 0.78, vUv.y));
-      vec3 col = tx.rgb * uTint * sh;
+      vec3 col = tx.rgb * uTint * sh * vTint;
       col += uWarm * a * uWarmAmt * smoothstep(0.40, 1.0, vUv.y) * (0.55 + 0.45 * vUv.x);
       float fogF = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
       col = mix(col, uFogColor * a, fogF);
@@ -688,13 +706,15 @@ export async function create({ host, api, flags = {} }) {
       geo.setAttribute("position", billBaseGeo.attributes.position);
       geo.setAttribute("uv", billBaseGeo.attributes.uv);
       const aPos = new Float32Array(capacity * 3), aScale = new Float32Array(capacity * 2), aPhase = new Float32Array(capacity), aSway = new Float32Array(capacity), aBounce = new Float32Array(capacity);
+      const aTint = new Float32Array(capacity * 3); aTint.fill(1);
       geo.setAttribute("aPos", new THREE.InstancedBufferAttribute(aPos, 3));
       geo.setAttribute("aScale", new THREE.InstancedBufferAttribute(aScale, 2));
+      geo.setAttribute("aTint", new THREE.InstancedBufferAttribute(aTint, 3));
       geo.setAttribute("aPhase", new THREE.InstancedBufferAttribute(aPhase, 1));
       geo.setAttribute("aSway", new THREE.InstancedBufferAttribute(aSway, 1));
       geo.setAttribute("aBounce", new THREE.InstancedBufferAttribute(aBounce, 1));
       mesh.geometry = geo;
-      attrs = { aPos, aScale, aPhase, aSway, aBounce, nPos: geo.attributes.aPos, nScale: geo.attributes.aScale, nPhase: geo.attributes.aPhase, nSway: geo.attributes.aSway, nBounce: geo.attributes.aBounce };
+      attrs = { aPos, aScale, aTint, aPhase, aSway, aBounce, nPos: geo.attributes.aPos, nScale: geo.attributes.aScale, nTint: geo.attributes.aTint, nPhase: geo.attributes.aPhase, nSway: geo.attributes.aSway, nBounce: geo.attributes.aBounce };
     }
     return {
       mat, mesh,
@@ -708,11 +728,13 @@ export async function create({ host, api, flags = {} }) {
           attrs.aPos[i * 3 + 1] = (it.y !== undefined ? it.y : getTerrainHeight(it.x, it.z)) + (it.yOff || 0);
           attrs.aPos[i * 3 + 2] = it.z;
           attrs.aScale[i * 2] = it.w; attrs.aScale[i * 2 + 1] = it.h;
+          const tn = it.tint;
+          attrs.aTint[i * 3] = tn ? tn[0] : 1; attrs.aTint[i * 3 + 1] = tn ? tn[1] : 1; attrs.aTint[i * 3 + 2] = tn ? tn[2] : 1;
           attrs.aPhase[i] = it.phase || 0; attrs.aSway[i] = it.sway || 0; attrs.aBounce[i] = 0;
         }
         count = len;
         geo.instanceCount = len;
-        attrs.nPos.needsUpdate = true; attrs.nScale.needsUpdate = true; attrs.nPhase.needsUpdate = true; attrs.nSway.needsUpdate = true; attrs.nBounce.needsUpdate = true;
+        attrs.nPos.needsUpdate = true; attrs.nScale.needsUpdate = true; attrs.nTint.needsUpdate = true; attrs.nPhase.needsUpdate = true; attrs.nSway.needsUpdate = true; attrs.nBounce.needsUpdate = true;
         mesh.visible = true;
       },
       get count() { return count; },
@@ -772,7 +794,7 @@ export async function create({ host, api, flags = {} }) {
   /* ============================================================
      3. Shadows (instanced soft ellipses)
      ============================================================ */
-  const SHADOW_CAP = 420;
+  const SHADOW_CAP = 820;
   const shadowTex = (function makeShadowTexture() {
     const S = 128, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
     const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
@@ -1087,7 +1109,10 @@ export async function create({ host, api, flags = {} }) {
   const propTextures = {};
   for (const k in PROP_TEX) propTextures[k] = tex(PROP_TEX[k]);
   const propPools = {};
-  const ambientPools = {};
+  const decoPools = {};   // 장식 숲(배경 나무) 스테이지별 InstancedMesh 풀 — 스테이지당 드로우콜 1
+  let decoItems = [];     // 현재 섹터 장식 나무(배경) — realTrees 가 아님(픽·관찰 카드 대상 아님)
+  let decoLayers = { lane: 0, vista: 0, cluster: 0, scatter: 0, ridge: 0 };
+  let decoWalkCache = null;
   const treeGeo = new THREE.PlaneGeometry(1, 1); treeGeo.translate(0, 0.5, 0);
 
   let currentSector = 0;
@@ -1291,43 +1316,44 @@ export async function create({ host, api, flags = {} }) {
     return out;
   }
 
-  /* ---- Ambient fog-forest (테두리 능선의 안개 숲 나무들 — 장식용, 픽 불가) ---- */
-  function buildAmbient(sector) {
-    const rng = mulberry32(hashString(`ambient:${sector}`));
-    const byStage = {};
-    const shadowLike = [];
-    const want = tier === "low" ? 20 : 34;
-    let placed = 0, tries = 0;
-    const pts = [];
-    /* low/모바일: 테두리 안개 숲 나무의 수종 풀을 6종으로 줄여 인스턴스 드로우콜을 아낍니다(멀리 안개 속 실루엣) */
-    const stagePool = tier === "low" ? [8, 9, 10, 10, 11, 12, 12, 13] : [6, 7, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 12, 12, 13];
-    while (placed < want && tries < 900) {
-      tries += 1;
-      const a = rng() * TWO_PI, r = 28.5 + rng() * 13.5;
-      const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      if (Math.abs(x) > 42.5 || Math.abs(z) > 42.5) continue;
-      if (distRiver(x, z) < 6.8 || distPath(x, z) < 2.2) continue;
-      if (x > WALK_X_MIN - 2 && x < WALK_X_MAX + 2 && z > WALK_Z_MIN - 3 && z < WALK_Z_MAX + 2) continue;
-      if (z > 14 && x > -13 && x < 14) continue;      // 남쪽 입구 길목(카메라 시작 자리)은 비워 둠
-      let ok = true;
-      for (const p of pts) if ((p.x - x) ** 2 + (p.z - z) ** 2 < 4.6 * 4.6) { ok = false; break; }
-      for (const t of realTrees) if ((t.x - x) ** 2 + (t.z - z) ** 2 < 5.5 * 5.5) { ok = false; break; }
-      if (!ok) continue;
-      const stage = stagePool[Math.floor(rng() * stagePool.length)];
-      const h = heightForStage(stage) * (0.86 + rng() * 0.28);
-      const meta = TREE_META[stage];
-      const w = h * meta[0] / meta[1];
-      pts.push({ x, z });
-      (byStage[stage] = byStage[stage] || []).push({ x, z, w, h, phase: rng() * 6.28, sway: 0.12 + h * 0.028 });
-      placed += 1;
+  /* ---- Decorative forest (장식 숲 — 배경 나무) ------------------------------------------------------------------
+     이용자 나무 12자리(앵커) 뒤·옆과 오솔길 양옆·테두리 능선을 채우는 결정론적 배경 나무입니다.
+     · 배치: forest-world-3d-anchors.js resolveDecoForest (앵커 3.5m 밖 · 빈 자리/이용자 나무 시야 가림 금지 · 결정론)
+     · realTrees 에 넣지 않고 decoPools(스테이지별 InstancedMesh)로만 그립니다 → pickAt 대상이 아니라 탭해도 관찰 카드가 열리지 않음
+     · 색: 인스턴스별 aTint 곱셈으로 짙고 차갑게(숲 배경) → 이용자 나무(1,1,1, 밝고 따뜻함)가 도드라집니다
+     · 이용자 나무 표식인 하트·리본 스프라이트(7~10단계)는 장식에 쓰지 않습니다
+     · 성능: 스테이지당 드로우콜 1 — low 는 4·5·6·11·12·13 6풀(기존 안개 숲 6풀을 그대로 대체 → 추가 드로우콜 0) · 인스턴스당 삼각형 2개 */
+  function getDecoWalk() {
+    if (!decoWalkCache) {
+      const pts = [];
+      for (let k = 0; k < WALK_N; k += 4) pts.push({ x: walkPath.X[k], z: walkPath.Z[k], y: walkPath.Y[k] });
+      decoWalkCache = pts;
     }
+    return decoWalkCache;
+  }
+  function buildDecoForest(sector) {
+    /* 보호 상자: 이용자 나무(실제 캐노피 크기) · 빈 자리(링 반지름 1.15m + 「＋ 빈 자리」 이름표 중심) */
+    const protect = SLOT_KEYS.map((k) => {
+      const a = anchorsNow[k];
+      const tr = realTrees.find((t) => t.slotKey === k);
+      if (tr) return { x: tr.x, z: tr.z, y: tr.y, w: tr.w * 0.80, h: Math.max(tr.h * 0.94, 1.15), key: k };
+      return { x: a.x, z: a.z, y: a.h, w: 2.8, h: 3.4, key: k };
+    });
+    const res = resolveDecoForest(sector, { tier, walk: getDecoWalk(), protect, aspect: TREE_ASPECT });
+    decoItems = res.items;
+    decoLayers = res.layers;
+    const byStage = {};
+    for (const it of decoItems) (byStage[it.stage] = byStage[it.stage] || []).push(it);
     for (let s = 1; s <= 14; s++) {
       const items = byStage[s] || [];
-      if (!items.length) { if (ambientPools[s]) ambientPools[s].set([]); continue; }
-      if (!ambientPools[s]) ambientPools[s] = makeBillPool(treeTextures[s], { name: "ambient_" + s, alphaTest: 0.17, shadeBottom: 0.80, shadeTop: 1.06, renderOrder: 4 });
-      ambientPools[s].set(items);
+      if (!items.length) { if (decoPools[s]) decoPools[s].set([]); continue; }
+      if (!decoPools[s]) decoPools[s] = makeBillPool(treeTextures[s], { name: "deco_" + s, alphaTest: 0.17, shadeBottom: 0.74, shadeTop: 0.985, renderOrder: 4 });
+      decoPools[s].set(items.map((it) => {
+        const pal = it.layer === "ridge" ? DECO_RIDGE_TINTS : DECO_TINTS;
+        return { x: it.x, z: it.z, w: it.w, h: it.h, phase: it.phase, sway: it.sway, tint: pal[it.tint % pal.length] };
+      }));
     }
-    return pts.length;
+    return decoItems.length;
   }
 
   /* ---- Props scatter (seed = hash("scatter:"+sector) → 섹터마다 다른 숲) ---- */
@@ -1514,6 +1540,29 @@ export async function create({ host, api, flags = {} }) {
       }
     }
 
+    // 장식 숲 바닥: 장식 나무 밑동의 풀·양치·들꽃·버섯 + 옅은 그림자 (기존 소품 풀을 재사용 → 추가 드로우콜 0)
+    {
+      for (const it of decoItems) {
+        if (it.layer === "ridge") continue;
+        if (it.x * it.x + it.z * it.z < 34 * 34) addShadow(it.x + 0.5, it.z + 0.32, it.w * 0.38, it.w * 0.27, 0.45, 0.05);
+        const n = it.layer === "lane" ? 2 : 1;
+        for (let j = 0; j < n; j++) {
+          const a = rng() * TWO_PI, rr = it.w * (0.15 + rng() * 0.2);
+          const x = it.x + Math.cos(a) * rr, z = it.z + Math.sin(a) * rr + it.w * 0.03;
+          if (Math.abs(x) > 42 || Math.abs(z) > 42) continue;
+          if (distRiver(x, z) < 5.1 || distPath(x, z) < 0.7) continue;
+          if (getTerrainHeight(x, z) < -0.3) continue;
+          const q = rng();
+          if (q < 0.30) put("gcA", x, z, 0.68 + rng() * 0.34, 0.92 + rng() * 0.42, 0.09, undefined, -0.03);
+          else if (q < 0.52) put("fern", x, z, 0.74 + rng() * 0.36, 0.82 + rng() * 0.4, 0.075, undefined, -0.02);
+          else if (q < 0.70) put("gcB", x, z, 0.74 + rng() * 0.34, 0.96 + rng() * 0.42, 0.10, undefined, -0.03);
+          else if (q < 0.84) put(rng() < 0.5 ? "wdaisy" : "wpink", x, z, 0.52 + rng() * 0.24, 0.58 + rng() * 0.24, 0.07, undefined, -0.02);
+          else if (q < 0.93) put("mush", x, z, 0.5 + rng() * 0.22, 0.5 + rng() * 0.22, 0.02, undefined, -0.02);
+          else put("amber", x, z, 0.44 + rng() * 0.2, 0.44 + rng() * 0.2, 0.02, undefined, -0.02);
+        }
+      }
+    }
+
     // 풀별 인스턴스 버퍼 갱신
     let total = 0;
     for (const k in PROP_TEX) {
@@ -1567,12 +1616,12 @@ export async function create({ host, api, flags = {} }) {
     emptySlots = SLOT_KEYS.filter((k) => !used.has(k)).map((k) => ({ key: k, slotId: slotIdFor(sector, k), zone: SLOT_ZONES[k], x: anchorsNow[k].x, z: anchorsNow[k].z, y: anchorsNow[k].h }));
     rebuildEmptySlotMarkers();
     if (keepFocusUser) { const keep = realTrees.find((t) => t.user_id === keepFocusUser); if (keep) focusTree = keep; }
-    buildAmbient(sector);
+    const decoCount = buildDecoForest(sector);
     const propCount = buildScatter(sector);
     updateFades(0, true);
-    lastBuilt = { sector, trees: realTrees.length, empty: emptySlots.length, props: propCount };
+    lastBuilt = { sector, trees: realTrees.length, empty: emptySlots.length, props: propCount, deco: decoCount, decoLayers };
   }
-  let lastBuilt = { sector: -1, trees: 0, empty: 0, props: 0 };
+  let lastBuilt = { sector: -1, trees: 0, empty: 0, props: 0, deco: 0, decoLayers: null };
 
   /* ============================================================
      6.5 오솔길 산책 경로 — 균일 호길이 샘플(위치·전방·발밑 높이)
@@ -2149,7 +2198,7 @@ export async function create({ host, api, flags = {} }) {
     if (pollen) pollen.mat.uniforms.uTime.value = t;
     skyMat.uniforms.uTime.value = t;
     for (const k2 in propPools) { const u = propPools[k2].mat.uniforms; u.uTime.value = t; u.uCam.value.copy(camera.position); }
-    for (const s in ambientPools) { const u = ambientPools[s].mat.uniforms; u.uTime.value = t; u.uCam.value.copy(camera.position); }
+    for (const s in decoPools) { const u = decoPools[s].mat.uniforms; u.uTime.value = t; u.uCam.value.copy(camera.position); }
     for (const m of treeMaterials) { m.uniforms.uTime.value = t; m.uniforms.uCam.value.copy(camera.position); }
 
     if (godRayMat) { godRayMat.uniforms.uTime.value = t; godRayMat.uniforms.uCam.value.copy(camera.position); }
@@ -2399,7 +2448,7 @@ export async function create({ host, api, flags = {} }) {
     const s = sampleWalk(cam.pathT);
     dbgText.textContent = `fps ${fpsAvg.toFixed(0)} · frame ${frameMsAvg.toFixed(1)}ms · tier ${tier}${softwareGL ? " (sw)" : ""}\n`
       + `call ${renderer.info.render.calls} · tri ${renderer.info.render.triangles}\n`
-      + `sector ${currentSector} · trees ${b.trees} · empty ${b.empty} · props ${b.props}\n`
+      + `sector ${currentSector} · trees ${b.trees} · empty ${b.empty} · deco ${b.deco || 0} · props ${b.props}\n`
       + `pathT ${cam.pathT.toFixed(3)} (${(cam.pathT * walkPath.total).toFixed(1)}m/${walkPath.total.toFixed(0)}m) · yaw ${(cam.yawOffset * 180 / PI).toFixed(0)}° · zoom ${cam.zoom.toFixed(2)}\n`
       + `pos x ${s.x.toFixed(1)} z ${s.z.toFixed(1)} y ${(s.y + EYE_H).toFixed(1)} · gy ${s.y.toFixed(1)} · heading ${(Math.atan2(s.fx, s.fz) * 180 / PI).toFixed(0)}°\n`
       + `focus ${focusTree ? focusTree.garden_name : "-"} · fade [${blockerIds.map((id) => { const t = realTrees.find((x) => x.user_id === id); return t ? t.garden_name + " " + t.fade.toFixed(2) : id; }).join(", ")}]\n`
@@ -2455,6 +2504,7 @@ export async function create({ host, api, flags = {} }) {
       return {
         version: VERSION, tier, softwareGL, sector: currentSector, time: timeSlot,
         trees: realTrees.length, emptySlots: emptySlots.length, built: lastBuilt,
+        deco: lastBuilt.deco, decoLayers: lastBuilt.decoLayers,
         calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
         fps: Math.round(fpsAvg), frameMs: Math.round(frameMsAvg * 10) / 10,
         cam: {
@@ -2485,6 +2535,21 @@ export async function create({ host, api, flags = {} }) {
           return { slot: s.slotId, key: s.key, x: s.x, z: s.z, screen: [Math.round((_pr.x + 1) * 0.5 * w), Math.round((1 - _pr.y) * 0.5 * h)] };
         });
       },
+      /* 장식(배경) 나무 목록 — 검증용: 레이어·앵커 거리·화면 투영·보호 상자 가림 여부 */
+      listDeco() {
+        const { w, h } = viewportSize();
+        return decoItems.map((it) => {
+          _pr.set(it.x, getTerrainHeight(it.x, it.z) + it.h * 0.5, it.z).project(camera);
+          const fs = focusTree || null;
+          return {
+            stage: it.stage, layer: it.layer, x: it.x, z: it.z, h: it.h, w: it.w,
+            screen: [Math.round((_pr.x + 1) * 0.5 * w), Math.round((1 - _pr.y) * 0.5 * h)], inFront: _pr.z < 1,
+            anchorDist: Math.round(Math.min(...SLOT_KEYS.map((k) => Math.hypot(anchorsNow[k].x - it.x, anchorsNow[k].z - it.z))) * 100) / 100,
+            blocksFocus: fs ? decoBlocksView(it.x, it.z, it.w, it.h, [{ x: fs.x, z: fs.z, y: fs.y, w: fs.w * 0.8, h: Math.max(fs.h * 0.94, 1.15) }], [{ x: camera.position.x - 0, z: camera.position.z, y: camera.position.y - EYE_H }]) : false,
+          };
+        });
+      },
+      decoInfo() { return { count: decoItems.length, layers: decoLayers, limits: DECO_LIMITS, layout: DECO_LAYOUT[tier] }; },
       getCam() {
         const s = sampleWalk(cam.pathT);
         return {

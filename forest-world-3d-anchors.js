@@ -250,3 +250,282 @@ export function heightForStage(stage) {
   const n = clamp(Math.round(Number(stage) || 1), 1, 14);
   return STAGE_HEIGHT[n];
 }
+
+/* =====================================================================
+ * 3. 장식 숲 — 이용자 나무 뒤·옆을 채우는 결정론적 배경 나무 배치 (THREE 의존 0)
+ *
+ *  · 이용자 나무 12자리(앵커)와 완전히 분리된 "배경"입니다. 저장·DB·관찰 카드와 무관하고,
+ *    3D 쪽에서도 realTrees 에 넣지 않으므로 탭해도 관찰 카드가 열리지 않습니다(허위 인상 금지).
+ *  · 같은 섹터·같은 tier → 언제 계산해도 같은 숲(시드 = hash("deco:섹터:tier")).
+ *  · 배치 규칙(모두 하드 제약):
+ *      1) 앵커 12자리 밑동 반경 ANCHOR_MIN(3.5m) 안에는 절대 서지 않음
+ *      2) 개울 중심선 RIVER_MIN · 오솔길 PATH_MIN · 산책로 WALK_MIN 이상 떨어짐(밑동 기준)
+ *      3) 물에 잠기거나 능선 꼭대기를 넘는 지형(H_MIN 미만) 제외
+ *      4) 보호 상자(protect) 가림 검사 — 산책로 어느 지점에서 보아도 이용자 나무 화면 사각형의
+ *         18% 이상을 앞에서 가리는 자리에는 서지 않음(빈 자리는 링+이름표 보호 상자)
+ *      5) 장식 나무끼리 최소 간격(밑동)은 두되, 잎은 서로 겹칠 수 있게 군락(cluster)으로 묶어 배치
+ *  · 레이어: lane(오솔길 양옆) → cluster(군락) → scatter(산개) → ridge(테두리 능선 안개 숲)
+ * ===================================================================== */
+export const DECO_LIMITS = {
+  R_MAX: 42.5, R_RING: 43.2,
+  RIVER_MIN: 5.6, PATH_MIN: 2.45, WALK_MIN: 2.2, ANCHOR_MIN: 3.5,
+  WALK_CLEAR: 0.52,         // 산책로 카메라 여유 = WALK_MIN + w * WALK_CLEAR (캐노피 반지름 + 2m — 큰 나무가 카메라를 덮지 않게)
+  PATH_CLEAR: 0.16,
+  VISTA_CLEAR: 0.85,        // 시선 산개( vista ) 최소 거리 = 4.5 + w * VISTA_CLEAR
+  H_MIN: -0.35,
+  EYE_H: 3.0,               // forest-world-3d.js 의 EYE_H 와 같은 값
+  GUARD_DIST: 20,           // 이 거리 안의 산책로 지점에서만 가림 검사
+  GUARD_OVERLAP: 0.18,      // 보호 사각형의 이 비율 이상을 가리면 금지(게임의 FADE_OVERLAP 0.20 과 같은 결)
+  GUARD_MARGIN: 0.012,      // 방위각 여유(rad)
+  SPACING: { low: 1.95, high: 1.75 },     // 장식 나무 밑동 최소 간격
+  RIDGE_SPACING: { low: 3.1, high: 2.7 },
+};
+
+export const DECO_LAYOUT = {
+  /* 장식 나무는 "하트·리본이 그려진 7~10단계" 스프라이트를 쓰지 않습니다 — 그 스프라이트(마음 리본)는
+     실제 이용자 나무 전용 표식으로 남겨, 배경 나무가 다른 사람의 나무처럼 보이지 않게 합니다.
+     (4·5·6 = 작은 나무 / 11~14 = 큰 나무) */
+  low: {
+    stages: [4, 5, 6, 11, 12, 13],
+    laneStages: [4, 5, 5, 6, 6, 11],
+    smallStages: [4, 5, 5, 6, 6],
+    leaderStages: [11, 12, 13],
+    farStages: [11, 12, 13],
+    laneChance: 0.44, laneBoth: 0.24, laneOff: [3.0, 7.4], laneScale: [0.76, 1.00],
+    vistaChance: 0.42, vistaRays: 2, vistaDist: [6.5, 43], vistaScale: [0.80, 1.08],
+    clusters: 23, clusterSize: [2, 4], clusterRad: [1.5, 4.4], leaderScale: [0.86, 1.06],
+    scatter: 24, ridge: 54, ridgeScale: [0.94, 1.20],
+    maxCount: 340,
+  },
+  high: {
+    stages: [4, 5, 6, 11, 12, 13, 14],
+    laneStages: [4, 5, 6, 6, 11, 12],
+    smallStages: [4, 5, 5, 6, 6, 11],
+    leaderStages: [11, 12, 13, 14],
+    farStages: [11, 12, 13, 14],
+    laneChance: 0.62, laneBoth: 0.34, laneOff: [2.9, 7.6], laneScale: [0.76, 1.06],
+    vistaChance: 0.74, vistaRays: 3, vistaDist: [6.0, 43], vistaScale: [0.78, 1.15],
+    clusters: 42, clusterSize: [2, 5], clusterRad: [1.5, 5.0], leaderScale: [0.88, 1.10],
+    scatter: 66, ridge: 112, ridgeScale: [0.95, 1.32],
+    maxCount: 660,
+  },
+};
+
+/* 장식 나무 한 그루가 산책로의 어떤 지점에서 보아도 protect(이용자 나무·빈 자리)의
+   화면 사각형을 GUARD_OVERLAP 비율 이상 앞에서 가리면 true. */
+export function decoBlocksView(x, z, w, h, protect, walk) {
+  const L = DECO_LIMITS;
+  const baseY = getTerrainHeight(x, z);
+  for (let i = 0; i < protect.length; i++) {
+    const p = protect[i];
+    for (let k = 0; k < walk.length; k++) {
+      const c = walk[k];
+      const ax = p.x - c.x, az = p.z - c.z;
+      const dA = Math.hypot(ax, az);
+      if (dA > L.GUARD_DIST || dA < 0.8) continue;
+      const dD = Math.hypot(x - c.x, z - c.z);
+      if (dD < 0.9 || dD >= dA - 0.6) continue;            // 대상보다 뒤에 있으면 가리지 않음
+      let da = Math.atan2(ax, az) - Math.atan2(x - c.x, z - c.z);
+      da = Math.atan2(Math.sin(da), Math.cos(da));
+      const halfA = Math.atan2(p.w * 0.5, dA), halfD = Math.atan2(w * 0.5, dD);
+      const ox = Math.min(halfA, Math.abs(da) + halfD) - Math.max(-halfA, Math.abs(da) - halfD);
+      if (ox <= 0) continue;
+      const eyeY = c.y + L.EYE_H;
+      const vTopA = Math.atan2(p.y + p.h - eyeY, dA), vBotA = Math.atan2(p.y - eyeY, dA);
+      const vTopD = Math.atan2(baseY + h * 0.93 - eyeY, dD), vBotD = Math.atan2(baseY - eyeY, dD);
+      const oy = Math.min(vTopA, vTopD) - Math.max(vBotA, vBotD);
+      if (oy <= 0) continue;
+      const frac = (ox / (2 * halfA + L.GUARD_MARGIN)) * (oy / Math.max(1e-4, vTopA - vBotA));
+      if (frac > L.GUARD_OVERLAP) return true;
+    }
+  }
+  return false;
+}
+
+/* 섹터 하나의 장식 숲. opts:
+     tier: "low" | "high"
+     walk: [{x,z,y}]  산책로 균일 샘플(발밑 지형 높이 y 포함) — 카메라가 서는 자리
+     protect: [{x,z,y,w,h}]  가리면 안 되는 보호 상자(이용자 나무·빈 자리). 없으면 앵커 12자리 기본 상자
+     aspect: {stage: w/h}  단계별 스프라이트 가로/세로 비 (없으면 1) */
+export function resolveDecoForest(sector, opts = {}) {
+  const sec = Math.max(0, Math.round(Number(sector) || 0));
+  const tier = opts.tier === "high" ? "high" : "low";
+  const L = DECO_LAYOUT[tier];
+  const LIM = DECO_LIMITS;
+  const walk = Array.isArray(opts.walk) ? opts.walk : [];
+  const aspect = opts.aspect || {};
+  const anchors = resolveSectorAnchors(sec);
+  const anchorPts = SLOT_KEYS.map((k) => ({ x: anchors[k].x, z: anchors[k].z }));
+  const protect = (opts.protect && opts.protect.length) ? opts.protect
+    : SLOT_KEYS.map((k) => ({ x: anchors[k].x, z: anchors[k].z, y: anchors[k].h, w: 2.8, h: 4.6 }));
+  /* 보호 상자마다 20m 안의 산책로 샘플만 미리 추린다(가드 루프 비용 절감) */
+  const packs = protect.map((p) => ({ x: p.x, z: p.z, y: p.y, w: p.w, h: p.h, pts: walk.filter((c) => Math.hypot(p.x - c.x, p.z - c.z) <= LIM.GUARD_DIST) }));
+  const R = mulberry32(hashString(`deco:${sec}:${tier}`));
+  const SP = LIM.SPACING[tier];
+  const placed = [];
+  const grid = new Map();
+  const CELL = 4;
+  const gkey = (ix, iz) => ix * 4096 + iz;
+  function nearPlaced(x, z, minD) {
+    const ix = Math.floor(x / CELL), iz = Math.floor(z / CELL);
+    const m2 = minD * minD;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      const arr = grid.get(gkey(ix + a, iz + b));
+      if (!arr) continue;
+      for (let j = 0; j < arr.length; j++) { const dx = arr[j][0] - x, dz = arr[j][1] - z; if (dx * dx + dz * dz < m2) return true; }
+    }
+    return false;
+  }
+  function walkDist(x, z) {
+    let best = 1e9;
+    for (let i = 0; i < walk.length; i++) { const dx = walk[i].x - x, dz = walk[i].z - z; const d = dx * dx + dz * dz; if (d < best) best = d; }
+    return Math.sqrt(best);
+  }
+  const rejects = { bounds: 0, river: 0, path: 0, walk: 0, height: 0, anchor: 0, spacing: 0, guard: 0 };
+  function canPlace(x, z, w, h, sp) {
+    if (!(x === x) || !(z === z)) return false;
+    /* 기록되는 좌표(0.01 단위)와 같은 값으로 판정 — 반올림 오차로 여유가 깨지지 않게 */
+    x = Math.round(x * 100) / 100; z = Math.round(z * 100) / 100;
+    if (Math.abs(x) > LIM.R_MAX || Math.abs(z) > LIM.R_MAX) { rejects.bounds++; return false; }
+    if (x * x + z * z > LIM.R_RING * LIM.R_RING) { rejects.bounds++; return false; }
+    if (distRiver(x, z) < LIM.RIVER_MIN) { rejects.river++; return false; }
+    if (distPath(x, z) < LIM.PATH_MIN + w * LIM.PATH_CLEAR) { rejects.path++; return false; }
+    if (walk.length && walkDist(x, z) < LIM.WALK_MIN + w * LIM.WALK_CLEAR) { rejects.walk++; return false; }
+    if (getTerrainHeight(x, z) < LIM.H_MIN) { rejects.height++; return false; }
+    for (let i = 0; i < anchorPts.length; i++) {
+      const dx = anchorPts[i].x - x, dz = anchorPts[i].z - z;
+      if (dx * dx + dz * dz < LIM.ANCHOR_MIN * LIM.ANCHOR_MIN) { rejects.anchor++; return false; }
+    }
+    if (nearPlaced(x, z, sp || SP)) { rejects.spacing++; return false; }
+    if (packs.length && walk.length && decoBlocksView(x, z, w, h, packs, walk)) { rejects.guard++; return false; }
+    return true;
+  }
+  function record(x, z, stage, scale, layer, extra) {
+    const h = heightForStage(stage) * scale;
+    const w = h * (aspect[stage] || 1);
+    placed.push([x, z]);
+    const key = gkey(Math.floor(x / CELL), Math.floor(z / CELL));
+    let arr = grid.get(key); if (!arr) { arr = []; grid.set(key, arr); }
+    arr.push([x, z]);
+    const it = {
+      x: Math.round(x * 100) / 100, z: Math.round(z * 100) / 100, stage, scale: Math.round(scale * 1000) / 1000,
+      h: Math.round(h * 100) / 100, w: Math.round(w * 100) / 100, layer,
+      phase: Math.round(R() * 628) / 100, sway: Math.round((0.11 + h * 0.028) * 1000) / 1000,
+      tint: Math.floor(R() * 8),
+      flip: R() < 0.5 ? 1 : 0,
+    };
+    items.push(it);
+    return it;
+  }
+  function pickStage(pool, bias) {
+    /* bias<1 → 큰 나무 쪽, bias>1 → 작은 나무 쪽 */
+    const t = Math.pow(R(), bias === undefined ? 1 : bias);
+    return pool[Math.min(pool.length - 1, Math.floor(t * pool.length))];
+  }
+  const items = [];
+  const layers = { lane: 0, vista: 0, cluster: 0, scatter: 0, ridge: 0 };
+
+  /* ---- 1) lane: 오솔길 양옆 (산책로를 따라 자연스럽게 이어지는 길가 나무) ---- */
+  if (walk.length > 3) {
+    for (let k = 1; k < walk.length - 1; k++) {
+      const c = walk[k], c0 = walk[k - 1], c1 = walk[k + 1];
+      let tx = c1.x - c0.x, tz = c1.z - c0.z; const tl = Math.hypot(tx, tz) || 1; tx /= tl; tz /= tl;
+      const sides = R() < L.laneBoth ? [-1, 1] : (R() < 0.5 ? [-1] : [1]);
+      for (const side of sides) {
+        if (R() > L.laneChance) continue;
+        const nx = -tz * side, nz = tx * side;
+        let done = false;
+        for (let attempt = 0; attempt < 4 && !done; attempt++) {
+          const off = L.laneOff[0] + Math.pow(R(), 1.15) * (L.laneOff[1] - L.laneOff[0]);
+          const x = c.x + nx * off + (R() - 0.5) * 0.7, z = c.z + nz * off + (R() - 0.5) * 0.7;
+          const stage = pickStage(L.laneStages, 0.82);
+          const sc = L.laneScale[0] + R() * (L.laneScale[1] - L.laneScale[0]);
+          const h = heightForStage(stage) * sc, w = h * (aspect[stage] || 1);
+          if (canPlace(x, z, w, h)) { record(x, z, stage, sc, "lane"); layers.lane += 1; done = true; }
+        }
+      }
+    }
+  }
+
+  /* ---- 1.5) vista: 산책로에서 바라보는 시선 방향(좌우 ±90°)으로 거리대를 바꿔 채우는 풍경 나무.
+     오솔길을 걷다 고개를 돌리면 어느 방향에서든 개울 건너·언덕 위·숲 안쪽에 나무가 겹겹이 이어지게 합니다. ---- */
+  if (walk.length > 3) {
+    for (let k = 0; k < walk.length; k++) {
+      if (R() > L.vistaChance) continue;
+      const c = walk[k], c0 = walk[Math.max(0, k - 1)], c1 = walk[Math.min(walk.length - 1, k + 1)];
+      const head = Math.atan2(c1.x - c0.x, c1.z - c0.z);      // 진행 방향(yaw)
+      const rays = 1 + Math.floor(R() * L.vistaRays);
+      for (let j = 0; j < rays && items.length < L.maxCount; j++) {
+        const ang = head + (R() * 2 - 1) * 1.57;                  // 좌우 ±90°
+        const stage = pickStage(L.stages, 0.9);
+        const sc = L.vistaScale[0] + R() * (L.vistaScale[1] - L.vistaScale[0]);
+        const h = heightForStage(stage) * sc, w = h * (aspect[stage] || 1);
+        const dMin = 4.5 + w * LIM.VISTA_CLEAR;
+        if (dMin >= L.vistaDist[1]) continue;
+        const dist = dMin + Math.pow(R(), 0.9) * (L.vistaDist[1] - dMin);
+        const x = c.x + Math.sin(ang) * dist, z = c.z + Math.cos(ang) * dist;
+        if (canPlace(x, z, w, h)) { record(x, z, stage, sc, "vista"); layers.vista += 1; }
+      }
+    }
+  }
+
+  /* ---- 2) cluster: 숲 군락(큰 나무 1 + 작은 나무 여럿이 겹쳐 서는 자연스러운 숲) ---- */
+  {
+    let made = 0, tries = 0;
+    while (made < L.clusters && tries < L.clusters * 30 && items.length < L.maxCount) {
+      tries += 1;
+      const a = R() * Math.PI * 2, r = Math.sqrt(R()) * 40;
+      const cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+      if (distRiver(cx, cz) < 6.8 || distPath(cx, cz) < 3.1) continue;
+      if (walk.length && walkDist(cx, cz) < 2.8) continue;
+      if (getTerrainHeight(cx, cz) < LIM.H_MIN + 0.1) continue;
+      let nearAnchor = false;
+      for (let i = 0; i < anchorPts.length; i++) { if (Math.hypot(anchorPts[i].x - cx, anchorPts[i].z - cz) < 4.6) { nearAnchor = true; break; } }
+      if (nearAnchor) continue;
+      const n = L.clusterSize[0] + Math.floor(R() * (L.clusterSize[1] - L.clusterSize[0] + 1));
+      let put = 0;
+      for (let j = 0; j < n; j++) {
+        const aa = R() * Math.PI * 2, rr = j === 0 ? 0 : L.clusterRad[0] + R() * (L.clusterRad[1] - L.clusterRad[0]);
+        const x = cx + Math.cos(aa) * rr, z = cz + Math.sin(aa) * rr;
+        const stage = j === 0 ? pickStage(L.leaderStages, 0.7) : pickStage(L.smallStages, 1.1);
+        const sc = j === 0 ? L.leaderScale[0] + R() * (L.leaderScale[1] - L.leaderScale[0]) : 0.74 + R() * 0.30;
+        const h = heightForStage(stage) * sc, w = h * (aspect[stage] || 1);
+        if (canPlace(x, z, w, h)) { record(x, z, stage, sc, "cluster"); layers.cluster += 1; put += 1; }
+      }
+      if (put > 0) made += 1;
+    }
+  }
+
+  /* ---- 3) scatter: 빈 곳을 채우는 홑나무 ---- */
+  {
+    let made = 0, tries = 0;
+    while (made < L.scatter && tries < L.scatter * 14 && items.length < L.maxCount) {
+      tries += 1;
+      const a = R() * Math.PI * 2, r = Math.sqrt(R()) * 41.5;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      const stage = pickStage(L.stages, 0.95);
+      const sc = 0.80 + R() * 0.32;
+      const h = heightForStage(stage) * sc, w = h * (aspect[stage] || 1);
+      if (canPlace(x, z, w, h)) { record(x, z, stage, sc, "scatter"); layers.scatter += 1; made += 1; }
+    }
+  }
+
+  /* ---- 4) ridge: 테두리 안개 숲(능선을 따라 이어지는 먼 나무 선) ---- */
+  {
+    const RSP = LIM.RIDGE_SPACING[tier];
+    let made = 0, tries = 0;
+    while (made < L.ridge && tries < L.ridge * 30 && items.length < L.maxCount + L.ridge) {
+      tries += 1;
+      const a = R() * Math.PI * 2, r = 26.5 + R() * 16.0;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r;
+      if (Math.abs(x) > LIM.R_MAX || Math.abs(z) > LIM.R_MAX) continue;
+      if (z > 14 && x > -13 && x < 14) continue;                       // 남쪽 입구 길목은 비워 둠
+      const stage = pickStage(L.farStages, 0.9);
+      const sc = L.ridgeScale[0] + R() * (L.ridgeScale[1] - L.ridgeScale[0]);
+      const h = heightForStage(stage) * sc, w = h * (aspect[stage] || 1);
+      if (canPlace(x, z, w, h, RSP)) { record(x, z, stage, sc, "ridge"); layers.ridge += 1; made += 1; }
+    }
+  }
+
+  return { sector: sec, tier, items, layers, total: items.length, rejects };
+}
