@@ -93,7 +93,14 @@ export async function create({ host, api, flags = {} }) {
   /* ============================================================
      0. Renderer / scene / camera
      ============================================================ */
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
+  /* 모바일(터치·소형 기기)은 플래그십이어도 GPU 여유가 크지 않아 low 트랙(안티앨리어스 끔 · DPR 1.25 · 소품 밀도 low)으로 그립니다.
+     데스크톱은 기존과 같습니다(안티앨리어스 켬 · DPR 2 · high 밀도). */
+  const uaStr = (typeof navigator !== "undefined" && navigator.userAgent) || "";
+  const coarsePointer = (() => { try { return window.matchMedia("(pointer: coarse)").matches; } catch (e) { return false; } })();
+  const mobileLike = coarsePointer || /Android|iPhone|iPad|iPod|Mobile/i.test(uaStr)
+    || ((navigator.maxTouchPoints || 0) > 0 && Math.min(window.innerWidth || 9999, window.innerHeight || 9999) < 700);
+  const lowHint = flags.tier === "low" || reducedMotion || mobileLike;
+  const renderer = new THREE.WebGLRenderer({ antialias: !lowHint, alpha: false, powerPreference: "high-performance", preserveDrawingBuffer: false });
   let glInfo = "";
   try {
     const gl = renderer.getContext();
@@ -101,8 +108,10 @@ export async function create({ host, api, flags = {} }) {
     glInfo = String((dbg && gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || "");
   } catch (e) { /* ignore */ }
   const softwareGL = /swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(glInfo);
-  let tier = (flags.tier === "low" || softwareGL || reducedMotion) ? "low" : "high";
-  let dprCap = tier === "low" ? 1.5 : 2;
+  const antialiasOn = !!(renderer.getContext().getContextAttributes() || {}).antialias;
+  let tier = (flags.tier === "low" || softwareGL || reducedMotion || mobileLike) ? "low" : "high";
+  /* low/모바일 DPR 상한 1.5 → 1.25 (픽셀 약 31%↓). 40ms 초과 창이 잡히면 1.0까지 자동 적응합니다. */
+  let dprCap = tier === "low" ? 1.25 : 2;
   const setDpr = () => renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
   setDpr();
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -137,7 +146,8 @@ export async function create({ host, api, flags = {} }) {
     t.colorSpace = THREE.SRGBColorSpace;
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
     if (opt.premult !== false) t.premultiplyAlpha = true;
-    t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    /* 빌보드는 항상 카메라를 향해 비스듬한 각도가 드물어, low/모바일에서는 이방성 필터링을 2x로 낮춰 텍스처 샘플링 비용을 아낍니다. */
+    t.anisotropy = Math.min(tier === "low" ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
     return t;
   }
 
@@ -186,7 +196,7 @@ export async function create({ host, api, flags = {} }) {
         #include <colorspace_fragment>
       }`,
   });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(320, 40, 24), skyMat);
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(320, 24, 12), skyMat);
   sky.renderOrder = -10; sky.frustumCulled = false;
   scene.add(sky);
 
@@ -198,7 +208,7 @@ export async function create({ host, api, flags = {} }) {
       { r: 86, top: 21.0, amp: 5.2, seed: 4.4, freq: [3, 6, 9], base: -10 },
     ];
     cfg.forEach((c, li) => {
-      const SEG = 220, pos = [], idx = [], vv = [];
+      const SEG = 110, pos = [], idx = [], vv = [];
       for (let i = 0; i <= SEG; i++) {
         const a = i / SEG * TWO_PI;
         const top = c.top + c.amp * (0.5 + 0.5 * Math.sin(a * c.freq[0] + c.seed)) + c.amp * 0.45 * Math.sin(a * c.freq[1] + c.seed * 2.3) + c.amp * 0.22 * Math.sin(a * c.freq[2] + c.seed * 3.1);
@@ -270,7 +280,9 @@ export async function create({ host, api, flags = {} }) {
     out[3] = pf; out[4] = clamp(sandF + bedF, 0, 1);
   }
   function buildTerrain() {
-    const SEG = 200, SIZE = 90;
+    /* 지면 200×200(80,000 tri) → 96×96(18,432 tri). 수채화 언덕은 1m 격자로도 매끄럽고,
+       버텍스 셰이딩·시작 시 지형 계산(40,401 → 9,409 정점)이 4.3배 가벼워집니다. */
+    const SEG = 96, SIZE = 90;
     const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
     geo.rotateX(-PI / 2);
     const pos = geo.attributes.position, uv = geo.attributes.uv;
@@ -308,15 +320,16 @@ export async function create({ host, api, flags = {} }) {
             float a = ghash(i), b = ghash(i+vec2(1.0,0.0)), c = ghash(i+vec2(0.0,1.0)), d = ghash(i+vec2(1.0,1.0));
             return mix(mix(a,b,f.x), mix(c,d,f.x), f.y); }
           float gfbm(vec2 p){ return gnoise(p)*0.55 + gnoise(p*2.13+5.2)*0.30 + gnoise(p*4.3+9.1)*0.15; }
+          /* 모바일 GPU 아끼기: 저주파 결(잔디 얼룩·바람 띠)은 2옥타브로 충분해 sin 해시 16회를 덜 씁니다. */
+          float gfbm2(vec2 p){ return gnoise(p)*0.62 + gnoise(p*2.13+5.2)*0.38; }
           vec2 grot(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(c*p.x - s*p.y, s*p.x + c*p.y); }
         `)
         .replace("#include <map_fragment>", `
           vec2 P = vWPos;
-          float nLo = gfbm(P * 0.075 + 3.1);
-          float nMd = gfbm(P * 0.55);
-          float nHi = gfbm(P * 1.9 + 4.0);
-          float nDrift = gfbm(P * 0.15 + vec2(uTime * 0.011, uTime * 0.007));
-          float nSp = gnoise(P * 9.0);
+          float nLo = gfbm2(P * 0.075 + 3.1);
+          float nMd = gfbm2(P * 0.55);
+          float nHi = gfbm2(P * 1.9 + 4.0);
+          float nDrift = gfbm2(P * 0.15 + vec2(uTime * 0.011, uTime * 0.007));
           float nSpk = gnoise(P * 0.46 - vec2(uTime * 0.02, 0.0));
           float nCloud = gnoise(P * 0.034 + vec2(uTime * 0.006, 1.7));
           vec3 g1 = texture2D(uGrassMap, P * 0.082).rgb;
@@ -341,6 +354,8 @@ export async function create({ host, api, flags = {} }) {
           float pathM = smoothstep(0.13, 0.62, vMask.x + (edgeN - 0.5) * 0.62);
           float sandM = smoothstep(0.06, 0.72, vMask.y + (nHi - 0.5) * 0.28 + (nMd - 0.5) * 0.10);
           float wet = clamp(vMask.z, 0.0, 1.0);
+          /* 자갈·모래알 결은 물가(wet > 0)에서만 계산합니다 — 화면 대부분인 육지 픽셀은 4회 sin 을 건너뜁니다. */
+          float nSp = 0.0; if (wet > 0.002) nSp = gnoise(P * 9.0);
           vec3 texCol = grassTex;
           texCol = mix(texCol, pathTex, pathM);
           vec3 sandTex = vec3(pl) * vec3(1.02, 0.96, 0.85);
@@ -391,7 +406,7 @@ export async function create({ host, api, flags = {} }) {
     uStones: { value: STONES.map((s) => new THREE.Vector4(s.x, s.z, s.r, 1)) },
   };
   function buildWater() {
-    const rows = 200, cols = 14, zMin = -47, zMax = 47, halfW = 8.6;
+    const rows = 120, cols = 10, zMin = -47, zMax = 47, halfW = 8.6;
     const pos = [], uv = [], dep = [], idx = [];
     for (let r = 0; r <= rows; r++) {
       const z = lerp(zMin, zMax, r / rows), cx = riverX(z);
@@ -498,14 +513,40 @@ export async function create({ host, api, flags = {} }) {
     mesh.renderOrder = 2; mesh.frustumCulled = false;
     scene.add(mesh);
   }
+  /* 여러 BufferGeometry(position·normal·uv·color)를 정점 배열 수준에서 하나로 합칩니다(같은 재질 → 드로우콜 1). */
+  function mergeBufferGeos(list) {
+    let vCount = 0, iCount = 0;
+    for (const g of list) { vCount += g.attributes.position.count; iCount += g.index.count; }
+    const pos = new Float32Array(vCount * 3), nrm = new Float32Array(vCount * 3), uvs = new Float32Array(vCount * 2), col = new Float32Array(vCount * 3), idx = new Uint32Array(iCount);
+    let vo = 0, io = 0;
+    for (const g of list) {
+      const p = g.attributes.position, n = g.attributes.normal, u = g.attributes.uv, c = g.attributes.color, ix = g.index;
+      pos.set(p.array.subarray(0, p.count * 3), vo * 3);
+      nrm.set(n.array.subarray(0, n.count * 3), vo * 3);
+      uvs.set(u.array.subarray(0, u.count * 2), vo * 2);
+      col.set(c.array.subarray(0, c.count * 3), vo * 3);
+      for (let k = 0; k < ix.count; k++) idx[io + k] = ix.getX(k) + vo;
+      vo += p.count; io += ix.count;
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
+    out.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
+    out.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    return out;
+  }
   function buildStones() {
     const stoneTex = tex("stone_wc.webp", { premult: false });
-    stoneTex.anisotropy = 4;
+    stoneTex.anisotropy = tier === "low" ? 2 : 4;
     stoneTex.wrapS = stoneTex.wrapT = THREE.RepeatWrapping;
     stoneTex.needsUpdate = true;
     const R = mulberry32(4242);
+    const parts = [];
     STONES.forEach((s, i) => {
-      const geo = new THREE.SphereGeometry(1, 38, 24);
+      /* 38×24(돌당 1,752 tri) → 28×16(840 tri). 둥근 징검다리 실루엣은 그대로입니다. */
+      const geo = new THREE.SphereGeometry(1, 28, 16);
       const pos = geo.attributes.position, uv = geo.attributes.uv;
       const seed = i * 2.73 + 1.31;
       const mossAmt = [0.95, 0.55, 0.80, 0.40, 0.70][i % 5];
@@ -555,14 +596,15 @@ export async function create({ host, api, flags = {} }) {
         colors[vi * 3] = r; colors[vi * 3 + 1] = g; colors[vi * 3 + 2] = b;
       }
       geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-      const mat = new THREE.MeshLambertMaterial({ map: stoneTex, vertexColors: true });
-      const m = new THREE.Mesh(geo, mat);
-      m.scale.set(sx, sy, sz);
-      m.position.set(s.x, cy, s.z);
-      m.rotation.y = i * 0.7 + 0.2;
-      m.renderOrder = 1;
-      scene.add(m);
+      /* 5개 돌을 하나의 메시로 합칩니다(드로우콜 5 → 1). 스케일·회전·위치를 정점에 직접 적용 */
+      const mtx = new THREE.Matrix4().compose(new THREE.Vector3(s.x, cy, s.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i * 0.7 + 0.2), new THREE.Vector3(sx, sy, sz));
+      geo.applyMatrix4(mtx);
+      parts.push(geo);
     });
+    const mat = new THREE.MeshLambertMaterial({ map: stoneTex, vertexColors: true });
+    const m = new THREE.Mesh(mergeBufferGeos(parts), mat);
+    m.renderOrder = 1; m.frustumCulled = false; m.name = "stones";
+    scene.add(m);
   }
 
   /* ============================================================
@@ -773,7 +815,9 @@ export async function create({ host, api, flags = {} }) {
   /* ============================================================
      4. Atmosphere: god rays · pollen · butterflies
      ============================================================ */
-  const godRays = [];
+  /* 빛줄기 6장을 하나의 메시로 합칩니다(드로우콜 6 → 1). 기존처럼 카메라를 향해 Y축 빌보드되고,
+     장마다 기울기·밝기·위상은 정점 attribute 로 넘깁니다(매 프레임 6개 Mesh 회전·재질 갱신 없음). */
+  let godRayMat = null;
   function buildGodRays() {
     const c = document.createElement("canvas"); c.width = 128; c.height = 512; const g = c.getContext("2d");
     g.clearRect(0, 0, 128, 512);
@@ -799,15 +843,63 @@ export async function create({ host, api, flags = {} }) {
       [-13, -5, 7, 30, 0.24], [-7.5, -9, 6, 34, 0.22], [-2.5, -7, 7.5, 32, 0.20], [2.0, -11.5, 6, 30, 0.22],
       [-17, 0, 8, 28, 0.26], [-5, 1.5, 5, 26, 0.20],
     ];
+    const n = defs.length, NV = n * 4;
+    const pos = new Float32Array(NV * 3), uv = new Float32Array(NV * 2);
+    const aCenter = new Float32Array(NV * 3), aSize = new Float32Array(NV * 2), aTilt = new Float32Array(NV), aOp = new Float32Array(NV), aPhase = new Float32Array(NV);
+    const idx = [];
+    const cr = [[0, 0], [1, 0], [0, 1], [1, 1]];
     defs.forEach((d, i) => {
-      const mat = new THREE.MeshBasicMaterial({ map: t, color: MOODS.day.god, transparent: true, opacity: MOODS.day.godOp, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: true, fog: false, side: THREE.DoubleSide });
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(d[2], d[3]), mat);
       const gy = getTerrainHeight(d[0], d[1]);
-      m.position.set(d[0], gy + d[3] * 0.46, d[1]);
-      m.userData = { x: d[0], z: d[1], tilt: 0.22 + (i % 3) * 0.03, op: d[4] };
-      m.renderOrder = 8; m.frustumCulled = false;
-      scene.add(m); godRays.push(m);
+      const cy = gy + d[3] * 0.46;
+      for (let k = 0; k < 4; k++) {
+        const vi = i * 4 + k;
+        uv[vi * 2] = cr[k][0]; uv[vi * 2 + 1] = cr[k][1];
+        aCenter[vi * 3] = d[0]; aCenter[vi * 3 + 1] = cy; aCenter[vi * 3 + 2] = d[1];
+        aSize[vi * 2] = d[2]; aSize[vi * 2 + 1] = d[3];
+        aTilt[vi] = 0.22 + (i % 3) * 0.03; aOp[vi] = d[4] / 0.22; aPhase[vi] = i;
+      }
+      const b = i * 4; idx.push(b, b + 1, b + 2, b + 2, b + 1, b + 3);
     });
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    geo.setAttribute("aCenter", new THREE.BufferAttribute(aCenter, 3));
+    geo.setAttribute("aSize", new THREE.BufferAttribute(aSize, 2));
+    geo.setAttribute("aTilt", new THREE.BufferAttribute(aTilt, 1));
+    geo.setAttribute("aOp", new THREE.BufferAttribute(aOp, 1));
+    geo.setAttribute("aPhase", new THREE.BufferAttribute(aPhase, 1));
+    geo.setIndex(idx);
+    godRayMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide,
+      uniforms: { uMap: { value: t }, uColor: { value: MOODS.day.c_god.clone() }, uGodOp: { value: MOODS.day.godOp }, uTime: { value: 0 }, uCam: { value: new THREE.Vector3() } },
+      vertexShader: `
+        attribute vec3 aCenter; attribute vec2 aSize; attribute float aTilt; attribute float aOp; attribute float aPhase;
+        uniform vec3 uCam; uniform float uTime;
+        varying vec2 vUv; varying float vOp;
+        void main(){
+          vUv = uv;
+          vec2 q = (uv - 0.5) * aSize;
+          float tilt = aTilt + sin(uTime * 0.22 + aPhase) * 0.025;
+          vec3 p = vec3(cos(tilt) * q.x - sin(tilt) * q.y, sin(tilt) * q.x + cos(tilt) * q.y, 0.0);
+          float yaw = atan(uCam.x - aCenter.x, uCam.z - aCenter.z);
+          float cy = cos(yaw), sy = sin(yaw);
+          vec3 wp = aCenter + vec3(cy * p.x + sy * p.z, p.y, -sy * p.x + cy * p.z);
+          vOp = aOp * (0.86 + 0.14 * sin(uTime * 0.7 + aPhase * 1.9));
+          gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+        }`,
+      fragmentShader: `
+        precision highp float;
+        uniform sampler2D uMap; uniform vec3 uColor; uniform float uGodOp;
+        varying vec2 vUv; varying float vOp;
+        void main(){
+          float a = texture2D(uMap, vUv).a;
+          gl_FragColor = vec4(uColor, a * uGodOp * vOp);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const mesh = new THREE.Mesh(geo, godRayMat);
+    mesh.renderOrder = 8; mesh.frustumCulled = false; mesh.name = "godrays";
+    scene.add(mesh);
   }
   let pollen = null;
   function buildPollen() {
@@ -895,7 +987,7 @@ export async function create({ host, api, flags = {} }) {
      5. Click FX: rings · hearts · chime
      ============================================================ */
   const rings = [];
-  const RING_SEG = 88;
+  const RING_SEG = 40;
   for (let i = 0; i < 4; i++) {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array((RING_SEG + 1) * 2 * 3), 3));
@@ -1019,37 +1111,84 @@ export async function create({ host, api, flags = {} }) {
     g.fillText("＋ 빈 자리", Wd / 2, Hd / 2 + 2);
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
   })();
+  /* 빈 자리 링 12개를 하나의 메시(드로우콜 1)로 합칩니다. 지형 높이는 자리가 정해질 때 한 번만 계산하고,
+     매 프레임은 펄스(반경 ±10%·밝기)만 갱신합니다(이전: 빈 자리마다 매 프레임 176회 getTerrainHeight). */
+  const SLOT_RING_R = 1.15;
+  const SLOT_RING_V = (RING_SEG + 1) * 2;   // 링 하나의 정점 수(안쪽·바깥쪽 2겹)
+  const slotRingGeo = (function () {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12 * SLOT_RING_V * 3), 3));
+    geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(12 * SLOT_RING_V * 4), 4));
+    const idx = [];
+    for (let s = 0; s < 12; s++) {
+      const base = s * SLOT_RING_V;
+      for (let k = 0; k < RING_SEG; k++) { const a = base + k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    }
+    geo.setIndex(idx);
+    return geo;
+  })();
+  const slotRingMesh = new THREE.Mesh(slotRingGeo, new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 1, vertexColors: true, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  slotRingMesh.frustumCulled = false; slotRingMesh.renderOrder = 7; slotRingMesh.name = "slotRings"; scene.add(slotRingMesh);
   const slotMarkers = (function () {
     const arr = [];
     for (let i = 0; i < 12; i++) {
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array((RING_SEG + 1) * 2 * 3), 3));
-      const idx = [];
-      for (let k = 0; k < RING_SEG; k++) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-      geo.setIndex(idx);
-      const mat = new THREE.MeshBasicMaterial({ color: 0xfff0a8, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, fog: false });
-      const mesh = new THREE.Mesh(geo, mat);
-      mesh.visible = false; mesh.frustumCulled = false; mesh.renderOrder = 7; scene.add(mesh);
       const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: slotMarkerTex, transparent: true, opacity: 0.96, depthWrite: false, fog: false }));
       sprite.center.set(0.5, 0.0);
       sprite.visible = false; sprite.renderOrder = 8; scene.add(sprite);
-      arr.push({ mesh, sprite, tr: null, phase: i * 0.9 });
+      arr.push({ sprite, tr: null, phase: i * 0.9, base: new Float32Array(SLOT_RING_V * 3), cx: 0, cz: 0, active: false });
     }
     return arr;
   })();
-  function writeSlotRing(m, tr, scale) {
-    const pos = m.geometry.attributes.position.array;
+  /* 링 하나의 기준 정점(반경 SLOT_RING_R)을 지형 높이와 함께 한 번 구워 둡니다. slot=null 이면 숨김(정점을 한 점으로 접고 투명) */
+  function bakeSlotRing(i, tr) {
+    const m = slotMarkers[i], off = i * SLOT_RING_V;
+    const pos = slotRingGeo.attributes.position.array, col = slotRingGeo.attributes.color.array;
+    if (!tr) {
+      for (let k = 0; k < SLOT_RING_V; k++) {
+        pos[(off + k) * 3] = 0; pos[(off + k) * 3 + 1] = -99; pos[(off + k) * 3 + 2] = 0;
+        col[(off + k) * 4 + 3] = 0;
+      }
+      m.active = false;
+      slotRingGeo.attributes.position.needsUpdate = true; slotRingGeo.attributes.color.needsUpdate = true;
+      return;
+    }
+    m.cx = tr.x; m.cz = tr.z;
+    const base = m.base;
     for (let k = 0; k <= RING_SEG; k++) {
       const a = k / RING_SEG * TWO_PI, ca = Math.cos(a), sa = Math.sin(a);
       for (let j = 0; j < 2; j++) {
-        const rr = _ringBase[j] * scale;
+        const rr = _ringBase[j] * SLOT_RING_R;
         const x = tr.x + ca * rr, z = tr.z + sa * rr;
         const o = (k * 2 + j) * 3;
-        pos[o] = x; pos[o + 1] = Math.max(getTerrainHeight(x, z), WATER_Y) + 0.14 + j * 0.03; pos[o + 2] = z;
+        base[o] = x; base[o + 1] = Math.max(getTerrainHeight(x, z), WATER_Y) + 0.14 + j * 0.03; base[o + 2] = z;
+        const po = (off + k * 2 + j) * 3;
+        pos[po] = x; pos[po + 1] = base[o + 1]; pos[po + 2] = z;
       }
     }
-    m.geometry.attributes.position.needsUpdate = true;
-    m.geometry.boundingSphere = null;
+    m.active = true;
+    slotRingGeo.attributes.position.needsUpdate = true;
+  }
+  function updateSlotRings(t) {
+    const pos = slotRingGeo.attributes.position.array, col = slotRingGeo.attributes.color.array;
+    let any = false;
+    for (let i = 0; i < slotMarkers.length; i++) {
+      const m = slotMarkers[i];
+      if (!m.active || !m.tr) continue;
+      any = true;
+      const pulse = reducedMotion ? 1.0 : 1.0 + 0.10 * Math.sin(t * 2.2 + m.phase);
+      let boost = 0;
+      if (m.pulse !== undefined) { const age = t - m.pulse; if (age >= 0 && age < 0.9) boost = 1 + age * 2.2; }
+      const alpha = (reducedMotion ? 0.6 : 0.55 + 0.25 * Math.sin(t * 2.2 + m.phase)) * (1 - Math.min(0.9, (boost - 1) * 0.6));
+      const off = i * SLOT_RING_V, base = m.base;
+      for (let k = 0; k < SLOT_RING_V; k++) {
+        const o = k * 3, po = (off + k) * 3, co = (off + k) * 4;
+        pos[po] = m.cx + (base[o] - m.cx) * pulse;
+        pos[po + 1] = base[o + 1];
+        pos[po + 2] = m.cz + (base[o + 2] - m.cz) * pulse;
+        col[co] = 1; col[co + 1] = 1; col[co + 2] = 1; col[co + 3] = alpha;
+      }
+    }
+    if (any) { slotRingGeo.attributes.position.needsUpdate = true; slotRingGeo.attributes.color.needsUpdate = true; }
   }
 
   function disposeTreeMeshes() {
@@ -1157,10 +1296,11 @@ export async function create({ host, api, flags = {} }) {
     const rng = mulberry32(hashString(`ambient:${sector}`));
     const byStage = {};
     const shadowLike = [];
-    const want = tier === "low" ? 22 : 34;
+    const want = tier === "low" ? 20 : 34;
     let placed = 0, tries = 0;
     const pts = [];
-    const stagePool = [6, 7, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 12, 12, 13];
+    /* low/모바일: 테두리 안개 숲 나무의 수종 풀을 6종으로 줄여 인스턴스 드로우콜을 아낍니다(멀리 안개 속 실루엣) */
+    const stagePool = tier === "low" ? [8, 9, 10, 10, 11, 12, 12, 13] : [6, 7, 8, 8, 9, 9, 9, 10, 10, 10, 11, 11, 12, 12, 13];
     while (placed < want && tries < 900) {
       tries += 1;
       const a = rng() * TWO_PI, r = 28.5 + rng() * 13.5;
@@ -1215,21 +1355,23 @@ export async function create({ host, api, flags = {} }) {
 
     // 초원 산개 (구역 전체 2D 밀도)
     const SW = tier === "low"
-      ? { tuft: 46, gcA: 20, fern: 12, wdaisy: 14, wpink: 10, daisyW: 10, clover: 8, pinkW: 6, mush: 6, amber: 4, leaf: 3, gcB: 7 }
+      ? { tuft: 42, gcA: 18, fern: 10, wdaisy: 12, wpink: 9, daisyW: 8, clover: 7, pinkW: 5, mush: 5, amber: 4, leaf: 3, gcB: 6 }
       : { tuft: 86, gcA: 38, fern: 24, wdaisy: 28, wpink: 20, daisyW: 20, clover: 14, pinkW: 10, mush: 8, amber: 6, leaf: 4, gcB: 12 };
+    /* low/모바일: 먼 링(21~40m) 소품 비중을 줄이고 걸어 다니는 가까운 초원은 그대로 둡니다. */
+    const nearShare = tier === "low" ? 0.76 : 0.68;
     {
       let total = 0; for (const k in SW) total += SW[k];
       let done = 0, tries = 0;
       while (done < total && tries < 16000) {
         tries += 1;
         let x, z;
-        if (done < total * 0.68) { const a = rng() * TWO_PI, rad = 3 + Math.sqrt(rng()) * 24; x = Math.cos(a) * rad; z = Math.sin(a) * rad - 1; }
+        if (done < total * nearShare) { const a = rng() * TWO_PI, rad = 3 + Math.sqrt(rng()) * 24; x = Math.cos(a) * rad; z = Math.sin(a) * rad - 1; }
         else { const a = rng() * TWO_PI, rad = 21 + rng() * 19; x = Math.cos(a) * rad; z = Math.sin(a) * rad; }
         if (Math.abs(x) > 42 || Math.abs(z) > 42) continue;
         if (distRiver(x, z) < 5.6 || distPath(x, z) < 1.15) continue;
         let pick = Math.floor(rng() * total), key = "tuft";
         for (const k in SW) { if (pick < SW[k]) { key = k; break; } pick -= SW[k]; }
-        const far = done >= total * 0.68, sz = far ? 1.25 : 1;
+        const far = done >= total * nearShare, sz = far ? 1.25 : 1;
         const P = {
           tuft: [0.55 + rng() * 0.3, 0.6 + rng() * 0.34, 0.075],
           gcA: [0.72 + rng() * 0.4, 0.86 + rng() * 0.4, 0.095],
@@ -1251,7 +1393,7 @@ export async function create({ host, api, flags = {} }) {
     }
 
     // 강변 갈대·수변 꽃 군락
-    const skipBank = tier === "low" ? 0.36 : 0.16;
+    const skipBank = tier === "low" ? 0.46 : 0.16;
     for (let z = -43; z <= 43; z += 1.02) {
       for (const side of [-1, 1]) {
         if (rng() < skipBank) continue;
@@ -1274,7 +1416,7 @@ export async function create({ host, api, flags = {} }) {
         }
       }
     }
-    const colonies = tier === "low" ? 26 : 46;
+    const colonies = tier === "low" ? 20 : 46;
     for (let k = 0; k < colonies; k++) {
       const zz = -40 + rng() * 80; const side = rng() < 0.6 ? -1 : 1;
       const sl = riverSlope(zz); const d = 5.1 + rng() * 1.7;
@@ -1321,7 +1463,7 @@ export async function create({ host, api, flags = {} }) {
 
     // 바위
     {
-      const want = tier === "low" ? 16 : 28;
+      const want = tier === "low" ? 14 : 28;
       let placedR = 0, tries = 0;
       while (placedR < want && tries < 1200) {
         tries += 1;
@@ -1394,10 +1536,11 @@ export async function create({ host, api, flags = {} }) {
   function rebuildEmptySlotMarkers() {
     slotMarkers.forEach((m, i) => {
       const slot = emptySlots[i];
-      if (!slot) { m.tr = null; m.mesh.visible = false; m.sprite.visible = false; return; }
+      if (!slot) { m.tr = null; m.slotId = undefined; m.sprite.visible = false; bakeSlotRing(i, null); return; }
       m.tr = slot;
       m.slotId = slot.slotId;
-      m.mesh.visible = true; m.sprite.visible = true;
+      m.sprite.visible = true;
+      bakeSlotRing(i, slot);
     });
   }
 
@@ -1951,7 +2094,7 @@ export async function create({ host, api, flags = {} }) {
       m.uniforms.uTint.value.copy(cur.c_tint); m.uniforms.uWarm.value.copy(cur.c_warm); m.uniforms.uWarmAmt.value = cur.warmAmt;
       m.uniforms.uFogColor.value.copy(scene.fog.color); m.uniforms.uFogDensity.value = scene.fog.density;
     }
-    godRays.forEach((m) => { m.material.color.copy(cur.c_god); m.material.opacity = cur.godOp * (m.userData.op / 0.22); });
+    if (godRayMat) { godRayMat.uniforms.uColor.value.copy(cur.c_god); godRayMat.uniforms.uGodOp.value = cur.godOp; }
     if (pollen) { pollen.mat.uniforms.uColor.value.copy(cur.c_pollen); pollen.mat.uniforms.uFogColor.value.copy(scene.fog.color); pollen.mat.uniforms.uFogDensity.value = scene.fog.density; }
   }
 
@@ -2009,11 +2152,7 @@ export async function create({ host, api, flags = {} }) {
     for (const s in ambientPools) { const u = ambientPools[s].mat.uniforms; u.uTime.value = t; u.uCam.value.copy(camera.position); }
     for (const m of treeMaterials) { m.uniforms.uTime.value = t; m.uniforms.uCam.value.copy(camera.position); }
 
-    godRays.forEach((m, i) => {
-      const u = m.userData;
-      m.rotation.set(0, Math.atan2(camera.position.x - u.x, camera.position.z - u.z), u.tilt + Math.sin(t * 0.22 + i) * 0.025, "YXZ");
-      m.material.opacity = cur.godOp * (u.op / 0.22) * (0.86 + 0.14 * Math.sin(t * 0.7 + i * 1.9));
-    });
+    if (godRayMat) { godRayMat.uniforms.uTime.value = t; godRayMat.uniforms.uCam.value.copy(camera.position); }
 
     if (!reducedMotion) {
       for (const b of butterflies) {
@@ -2070,14 +2209,10 @@ export async function create({ host, api, flags = {} }) {
       h.sp.scale.set(s, s, 1);
       h.sp.material.opacity = smooth(0.0, 0.08, u) * (1 - smooth(0.55, 1.0, u));
     }
-    /* 빈 자리 마커: 링 펄스 + 스프라이트 둥실 */
+    /* 빈 자리 마커: 링 펄스(합친 메시 1개) + 스프라이트 둥실 */
+    updateSlotRings(t);
     slotMarkers.forEach((m, i) => {
       if (!m.tr) return;
-      const pulse = reducedMotion ? 1.0 : 1.0 + 0.10 * Math.sin(t * 2.2 + m.phase);
-      writeSlotRing(m.mesh, m.tr, 1.15 * pulse);
-      let boost = 0;
-      if (m.pulse !== undefined) { const age = t - m.pulse; if (age >= 0 && age < 0.9) boost = 1 + age * 2.2; }
-      m.mesh.material.opacity = (reducedMotion ? 0.6 : 0.55 + 0.25 * Math.sin(t * 2.2 + m.phase)) * (1 - Math.min(0.9, (boost - 1) * 0.6));
       const bob = reducedMotion ? 0 : Math.sin(t * 1.6 + m.phase) * 0.08;
       m.sprite.position.set(m.tr.x, m.tr.y + 1.42 + bob, m.tr.z);
       /* 빈 자리 이름표: 가까운 산책 시점에서도 화면에서 적당한 크기가 되도록 거리에 비례해 조절 */
@@ -2116,7 +2251,7 @@ export async function create({ host, api, flags = {} }) {
           if (!softwareGL && !reducedMotion) {
             if (frameMsAvg > 40) {
               slowWindows += 1;
-              if (slowWindows === 1 && qualityStep === 0) { qualityStep = 1; dprCap = Math.min(dprCap, 1.25); setDpr(); applySize(); }
+              if (slowWindows === 1 && qualityStep === 0) { qualityStep = 1; dprCap = Math.min(dprCap, tier === "low" ? 1.0 : 1.25); setDpr(); applySize(); }
               else if (slowWindows >= 2) { slowWindows = 0; onError("slow"); return; }
             } else slowWindows = 0;
           }
@@ -2331,6 +2466,7 @@ export async function create({ host, api, flags = {} }) {
         focus: focusTree ? { user: focusTree.user_id, name: focusTree.garden_name, slot: focusTree.slotKey } : null,
         fades: realTrees.map((t) => ({ user: t.user_id, name: t.garden_name, slot: t.slotKey, fade: Math.round(t.fade * 100) / 100, target: Math.round(t.fadeTarget * 100) / 100 })),
         blockers: blockerIds.slice(), clickCount, textureFailures: texFailures.slice(),
+        perf: { dpr: Math.round(renderer.getPixelRatio() * 100) / 100, antialias: antialiasOn, canvas: [canvas.width, canvas.height], pixels: canvas.width * canvas.height, lowTier: tier === "low", mobileLike, qualityStep, propCount: lastBuilt.props },
       };
     },
     /* 테스트·캡처용 제어(숨김 모드 검증 전용, 화면 UI 없음) */
@@ -2381,6 +2517,7 @@ export async function create({ host, api, flags = {} }) {
       pickAt,
       lockFade(name, v) { const t = realTrees.find((x) => x.garden_name === name); if (!t) return false; t.lockedFade = v; t.fade = v; t.fadeTarget = v; t.mat.uniforms.uFade.value = v; updateScene(T, 0.016); render(); return true; },
       runtime() { return { frame: renderer.info.render.frame, running, firstFrameDone, locked: document.hidden, uFade: realTrees.map((t) => [t.garden_name, t.mat && t.mat.uniforms.uFade.value]), vis: realTrees.filter((t) => t.mesh && t.mesh.visible).length }; },
+      perf() { return { dpr: renderer.getPixelRatio(), antialias: antialiasOn, canvas: [canvas.width, canvas.height], qualityStep, programs: renderer.info.programs ? renderer.info.programs.length : 0, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, mobileLike, tier }; },
       occlusion() {
         if (!focusTree) return { focus: null };
         projectTreeRect(focusTree, _rectT);
