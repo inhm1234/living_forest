@@ -9,7 +9,8 @@ import {
   moodDecorationPreferences,
   preferredDecorationKeyForMood,
   computeGardenGoalChip,
-} from "./decoration-recipes.js?v=decoration-recipes-v1-4";
+  computeRewardRecipeHint,
+} from "./decoration-recipes.js?v=decoration-recipes-v1-5";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -929,6 +930,7 @@ let firstWalkCompletionFoundItemId = "";
 let foundItemRewardRevealTimer = null;
 let foundItemRewardRevealItem = null;
 let foundItemRewardRevealGuest = false;
+let foundItemRewardRevealRecipe = null;
 let gardenGoalChipState = null;
 let guestPreviewFoundItemKey = "";
 // ?tutorialPreview=intro 는 실제 기록·성장·장식을 건드리지 않는 검수 전용 산책입니다.
@@ -1028,6 +1030,8 @@ const els = {
   foundItemRewardName: $("#foundItemRewardName"),
   foundItemRewardDetail: $("#foundItemRewardDetail"),
   foundItemRewardDestination: $("#foundItemRewardDestination"),
+  foundItemRewardRecipeNote: $("#foundItemRewardRecipeNote"),
+  foundItemRewardRecipeAction: $("#foundItemRewardRecipeAction"),
   foundItemRewardActions: $("#foundItemRewardActions"),
   foundItemRewardAction: $("#foundItemRewardAction"),
   foundItemRewardDismiss: $("#foundItemRewardDismiss"),
@@ -5590,6 +5594,7 @@ async function saveGardenDecorateMode() {
 function hideFoundItemRewardReveal() {
   if (foundItemRewardRevealTimer) window.clearTimeout(foundItemRewardRevealTimer);
   foundItemRewardRevealTimer = null;
+  foundItemRewardRevealRecipe = null;
   els.foundItemRewardReveal?.classList.remove("is-visible");
   if (!els.foundItemRewardReveal) return;
   window.setTimeout(() => {
@@ -5627,6 +5632,23 @@ function handleFoundItemRewardActionClick() {
   renderFoundItems();
   els.gardenStage?.scrollIntoView({ block: "center", behavior: "smooth" });
   showGardenDecorateNotice(`${withKoreanObjectParticle(foundItemCatalog[owned.itemKey]?.name || "장식")} 선택했어요. 끌어서 자리를 옮기거나 눌러 보관함에 넣을 수 있어요.`, 3600);
+}
+
+// 보상 카드의 레시피 한 줄 안내를 눌렀을 때 한 번에 이어 줍니다.
+// - craft: 꾸미기 모드로 들어가 해당 레시피 확인(재료 3개 → 특별장식 만들기) 화면을 엽니다.
+// - prepare: 꾸미기 모드로 들어가 "정원에 놓인 장식을 눌러 보관함에 넣으면…" 안내를 띄웁니다.
+function handleFoundItemRewardRecipeActionClick() {
+  const hint = foundItemRewardRevealRecipe;
+  const wasGuest = foundItemRewardRevealGuest || guestPreviewActive;
+  hideFoundItemRewardReveal();
+  if (wasGuest) return;
+  if (!hint?.recipeKey || (hint.action !== "craft" && hint.action !== "prepare")) return;
+  if (gardenTutorialPhase) hideGardenTutorial({ keepPhase: false });
+  if (hint.action === "craft") {
+    openGardenRecipeFromGoal(hint.recipeKey, { confirm: true });
+    return;
+  }
+  openGardenRecipeFromGoal(hint.recipeKey, { prepare: true });
 }
 
 function showFoundItemRewardReveal(item, {
@@ -5687,6 +5709,45 @@ function showFoundItemRewardReveal(item, {
       : normalizedFoundItemStorageState(item.storageState) === FOUND_ITEM_STORAGE.INVENTORY
         ? "보관함에 소중히 넣어두었어요."
         : "새로운 작은 것이 정원에 자리를 잡았어요.";
+  }
+
+  // 매일 받는 장식이 "다음에 뭘 만들 수 있는지"로 이어지도록 보상 카드에 레시피 한 줄을 붙입니다.
+  // 보관함 재료만으로 바로 만들 수 있으면 탭 한 번으로 그 레시피 확인 화면을,
+  // 정원에 놓인 장식까지 모이면 꾸미기에서 보관함으로 넣는 안내를 엽니다.
+  const isGuestReward = Boolean(guest) || guestPreviewActive;
+  const recipeHint = computeRewardRecipeHint({
+    foundItems: state.foundItems || [],
+    receivedItemKey: item.itemKey,
+    receivedStorageState: normalizedFoundItemStorageState(item.storageState),
+    guest: isGuestReward,
+  });
+  foundItemRewardRevealRecipe = recipeHint;
+  const recipeActionable = Boolean(recipeHint?.recipeKey)
+    && (recipeHint.action === "craft" || recipeHint.action === "prepare")
+    && !isGuestReward;
+  if (els.foundItemRewardRecipeNote) {
+    els.foundItemRewardRecipeNote.hidden = true;
+    els.foundItemRewardRecipeNote.textContent = "";
+  }
+  if (els.foundItemRewardRecipeAction) {
+    els.foundItemRewardRecipeAction.hidden = true;
+    els.foundItemRewardRecipeAction.textContent = "";
+    delete els.foundItemRewardRecipeAction.dataset.recipeAction;
+    delete els.foundItemRewardRecipeAction.dataset.recipeKey;
+    els.foundItemRewardRecipeAction.removeAttribute("aria-label");
+  }
+  if (recipeActionable && els.foundItemRewardRecipeAction) {
+    els.foundItemRewardRecipeAction.hidden = false;
+    els.foundItemRewardRecipeAction.textContent = `${recipeHint.icon} ${recipeHint.text}`;
+    els.foundItemRewardRecipeAction.dataset.recipeAction = recipeHint.action;
+    els.foundItemRewardRecipeAction.dataset.recipeKey = recipeHint.recipeKey;
+    els.foundItemRewardRecipeAction.setAttribute(
+      "aria-label",
+      `${recipeHint.text} · ${recipeHint.action === "craft" ? "특별장식 만들기 열기" : "정원 꾸미기에서 보관함에 넣기"}`
+    );
+  } else if (recipeHint?.text && els.foundItemRewardRecipeNote) {
+    els.foundItemRewardRecipeNote.hidden = false;
+    els.foundItemRewardRecipeNote.textContent = `${recipeHint.icon} ${recipeHint.text}`;
   }
 
   void els.foundItemRewardReveal.offsetWidth;
@@ -14017,6 +14078,7 @@ function bindEvents() {
     renderFoundItems();
   });
   els.foundItemRewardAction?.addEventListener("click", handleFoundItemRewardActionClick);
+  els.foundItemRewardRecipeAction?.addEventListener("click", handleFoundItemRewardRecipeActionClick);
   els.foundItemRewardDismiss?.addEventListener("click", hideFoundItemRewardReveal);
   els.foundItemRewardReveal?.addEventListener("click", (event) => {
     if (event.target === els.foundItemRewardReveal) hideFoundItemRewardReveal();

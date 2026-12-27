@@ -205,6 +205,47 @@
 .garden-recipe-exchange:disabled { opacity: .55; cursor: wait; }
 body.is-garden-recipe-open { overflow: hidden; }
 
+/* 보상 카드 → 특별장식 레시피 한 줄 안내 (2026-12-28 시너지 1번) */
+.found-item-reward-recipe-note,
+.found-item-reward-recipe-action {
+  display: block;
+  width: 100%;
+  margin-top: 9px;
+  padding: 7px 11px;
+  border-radius: 13px;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.4;
+  text-align: center;
+  word-break: keep-all;
+}
+.found-item-reward-recipe-note {
+  background: rgba(255, 249, 228, .86);
+  color: #7b7a55;
+}
+.found-item-reward-recipe-action {
+  border: 1px solid rgba(233, 206, 133, .95);
+  background: linear-gradient(135deg, #fff7d9, #eaf6e2);
+  color: #5d6f4b;
+  font-family: inherit;
+  letter-spacing: -.01em;
+  box-shadow: 0 6px 14px rgba(154, 134, 70, .16);
+  cursor: pointer;
+  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.found-item-reward-recipe-action:hover,
+.found-item-reward-recipe-action:focus-visible {
+  transform: translateY(-1px);
+  outline: none;
+  box-shadow: 0 8px 17px rgba(154, 134, 70, .23);
+}
+.found-item-reward-recipe-action:active { transform: translateY(0); }
+.found-item-reward-recipe-note[hidden],
+.found-item-reward-recipe-action[hidden] { display: none !important; }
+@media (prefers-reduced-motion: reduce) {
+  .found-item-reward-recipe-action { transition: none !important; }
+}
+
 /* 특별장식은 일반 소품보다 큰 풍경형 이미지라 정원에서 조금 넓게 보여줍니다. */
 .found-item[data-found-item^="crafted_"],
 .friend-found-item[data-friend-found-item-key^="crafted_"] {

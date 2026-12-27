@@ -179,6 +179,135 @@ export function recipeRequirementStatus(recipe, counts) {
   return { ready: missing.length === 0, missing };
 }
 
+function objectParticle(word) {
+  const text = String(word || "").trim();
+  const last = text.slice(-1);
+  const code = last.charCodeAt(0);
+  const hasBatchim = code >= 0xAC00 && code <= 0xD7A3 && (code - 0xAC00) % 28 !== 0;
+  return hasBatchim ? "을" : "를";
+}
+
+// 보상 카드 안에 붙이는 '특별장식 레시피 한 줄 안내'를 고릅니다.
+// - 보관함 재료만으로 바로 만들 수 있으면 craftable(탭하면 그 레시피 확인 화면으로 이동)
+// - 정원에 놓인 장식까지 모으면 재료가 다 되면 ready(탭하면 꾸미기에서 보관함으로 안내)
+// - 1~2개만 더 모으면 되는 레시피가 있으면 nearly
+// - 방금 받은 장식이 지정 재료인 레시피를 먼저 고르고, 그다음 자유 재료로 쓰이는 레시피를 고릅니다.
+export function computeRewardRecipeHint({
+  foundItems = [],
+  receivedItemKey = "",
+  receivedStorageState = "",
+  guest = false,
+} = {}) {
+  if (guest) {
+    return {
+      kind: "guest",
+      icon: "🌱",
+      text: "장식을 더 모으면 특별 장식을 만들 수 있어요",
+      recipeKey: "",
+      action: "none",
+    };
+  }
+
+  const ownedCounts = new Map();
+  const inventoryCounts = new Map();
+  (foundItems || []).forEach((item) => {
+    const key = item?.itemKey;
+    if (!key) return;
+    ownedCounts.set(key, (ownedCounts.get(key) || 0) + 1);
+    if (item.storageState === "inventory") {
+      inventoryCounts.set(key, (inventoryCounts.get(key) || 0) + 1);
+    }
+  });
+
+  const recipes = DECORATION_RECIPE_CATALOG
+    .filter((recipe) => recipe.enabled !== false)
+    .slice()
+    .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
+  const remaining = recipes.filter((recipe) => Number(ownedCounts.get(recipe.result.itemKey) || 0) < 1);
+  if (!remaining.length) {
+    return {
+      kind: "complete",
+      icon: "✨",
+      text: "특별장식을 모두 만들었어요",
+      recipeKey: "",
+      action: "none",
+    };
+  }
+
+  const relatedRank = (recipe) => {
+    if ((recipe.ingredients || []).some((ingredient) => ingredient.itemKey === receivedItemKey)) return 2;
+    if ((recipe.flexible?.allowedItemKeys || []).includes(receivedItemKey)) return 1;
+    return 0;
+  };
+  const byRelatedThenOrder = (a, b) => relatedRank(b) - relatedRank(a)
+    || Number(a.sortOrder || 0) - Number(b.sortOrder || 0);
+
+  const craftable = remaining
+    .filter((recipe) => recipeRequirementStatus(recipe, inventoryCounts).ready)
+    .sort(byRelatedThenOrder);
+  if (craftable.length) {
+    const recipe = craftable[0];
+    const withoutReceived = new Map(inventoryCounts);
+    const receivedInInventory = Boolean(receivedItemKey) && receivedStorageState === "inventory";
+    if (receivedInInventory) {
+      withoutReceived.set(receivedItemKey, Math.max(0, Number(withoutReceived.get(receivedItemKey) || 0) - 1));
+    }
+    const usedReceived = receivedInInventory && !recipeRequirementStatus(recipe, withoutReceived).ready;
+    return {
+      kind: "craftable",
+      icon: "✨",
+      text: usedReceived
+        ? `이 장식으로 「${recipe.name}」${objectParticle(recipe.name)} 만들 수 있어요`
+        : `지금 「${recipe.name}」${objectParticle(recipe.name)} 만들 수 있어요`,
+      recipeKey: recipe.key,
+      action: "craft",
+    };
+  }
+
+  const ready = remaining
+    .filter((recipe) => recipeRequirementStatus(recipe, ownedCounts).ready)
+    .sort(byRelatedThenOrder);
+  if (ready.length) {
+    const recipe = ready[0];
+    return {
+      kind: "ready",
+      icon: "🌿",
+      text: `「${recipe.name}」 재료가 다 모였어요 · 보관함에 넣고 만들기`,
+      recipeKey: recipe.key,
+      action: "prepare",
+    };
+  }
+
+  const nearly = remaining
+    .map((recipe) => {
+      const status = recipeRequirementStatus(recipe, ownedCounts);
+      const missingCount = status.missing.reduce((sum, entry) => sum + Math.max(0, Number(entry.quantity) || 0), 0);
+      return { recipe, missingCount };
+    })
+    .filter((entry) => entry.missingCount >= 1 && entry.missingCount <= 2)
+    .sort((a, b) => a.missingCount - b.missingCount
+      || relatedRank(b.recipe) - relatedRank(a.recipe)
+      || Number(a.recipe.sortOrder || 0) - Number(b.recipe.sortOrder || 0));
+  if (nearly.length) {
+    const { recipe, missingCount } = nearly[0];
+    return {
+      kind: "nearly",
+      icon: "🌼",
+      text: `「${recipe.name}」까지 ${missingCount}개 남았어요`,
+      recipeKey: recipe.key,
+      action: "none",
+    };
+  }
+
+  return {
+    kind: "collect",
+    icon: "🌱",
+    text: "장식을 더 모으면 특별 장식을 만들 수 있어요",
+    recipeKey: "",
+    action: "none",
+  };
+}
+
 // 메인 정원의 '다음 목표' 칩 하나를 고릅니다.
 // - 기록이 없으면 첫 기록으로 안내
 // - 보관함 재료로 바로 만들 수 있으면 제작 안내
