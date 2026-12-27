@@ -1,12 +1,13 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v1)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v3)
  *
- *  1단계 숨김 모드(?world3d=1): 기존 2D 「모두의 숲」 위에 얹는 렌더 레이어 + 2D DOM 브리지.
- *
- *  · 핵심 탐색: 오솔길 산책 경로(pathT 0~1)를 따라 걷습니다 — 돌길 뜰 → 개울가 갈림길 → 징검다리 →
- *    햇살 언덕 → 달빛 숲. 위/아래 드래그(와 마우스 휠)가 관성(damping)과 함께 pathT 를 앞뒤로 움직이고,
- *    좌/우 드래그는 길 진행 방향 기준 ±90°(±π/2) 자유 시선(yawOffset)으로 고개를 돌립니다.
- *    카메라 높이는 실제 지형 높이(getTerrainHeight) + 눈높이(EYE_H)이며 개울/징검다리에서도 물 위입니다.
+ *  3단계 탐험(2026-12-27): 땅을 톡 누르면 수채화 숲 여행자 캐릭터가 그 자리로 걸어가고,
+ *  카메라가 캐릭터 뒤에서 부드럽게 따라가는 3인칭 추적 카메라.
+ *  · 땅 탭(Tap-to-walk): 목적지에 연둣빛·금빛 링이 퍼지고 사라지며 캐릭터가 아장아장 걸어감(호흡·바운스·기울기·좌우 반전).
+ *    물(개울) 위는 징검다리 경로로 우회하거나 가까운 육지(강변)로 클램프, 맵 경계 밖으로도 나가지 않음.
+ *  · 실제 나무 탭: 캐릭터가 나무 앞 적정 거리로 걸어가며 기존 관찰 카드 열기 · 빈 자리 탭: 그 앞으로 걸어가며 나무 심기 안내.
+ *  · 좌우 드래그는 캐릭터 둘레 시점 미세 회전(9px 미만은 탭 이동) · 핀치·휠은 카메라 거리 줌.
+ *  · 이름표·온기 칩·빈 자리 힌트는 2D canvas 라벨(강제 다크모드에서도 밝은 수채화 톤 유지).
  *  · 나무 배치: Supabase get_world_trees 의 실제 나무(현재 섹터)를
  *    forest-world-3d-anchors.js 의 결정론 앵커(2D 지형 X·Z 유기적 군락)에 세우고,
  *    그 뒤·옆과 오솔길 양옆·테두리 능선은 장식 숲(배경 나무, resolveDecoForest)이 채웁니다.
@@ -26,7 +27,7 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v1";
+export const VERSION = "world3d-v3";
 const ASSET = "./assets/world3d/v1/";
 const PI = Math.PI, TWO_PI = PI * 2;
 
@@ -92,6 +93,41 @@ const TAG_FAR = 32;                 // 나무 이름표가 사라지는 거리(m
 const SLOT_HINT_NEAR = 13.0;        // 빈 자리 「여기에 내 나무 심기」 힌트 거리(m)
 const SLOT_HINT_FULL = 9.5;
 
+/* 3인칭 숲 여행자 · 땅 탭 이동(Tap-to-walk) · 3인칭 추적 카메라 (2026-12-27)
+   · 형민님 실폰 피드백 "이동이 좀 헷갈리긴해. 카메라 무빙말고 캐릭터가 움직이게 할까?" → 추천 1번 「땅을 탭해서 걸어가기」
+   · 캐릭터가 화면 중앙 아래에 서 있고, 땅을 톡 누르면 목적지 링이 퍼지며 그 자리로 걸어갑니다.
+   · 카메라는 캐릭터 뒤에서 부드럽게 추적(위치 댐핑) · 좌우 드래그는 시점만 미세 회전(탭과 9px 로 구분) */
+const CHAR_ASPECT = 296 / 560;      // character_traveler.webp 가로/세로 (실측 296×560)
+const CHAR_H = 1.24;                // 여행자 빌보드 키(m) — 작고 따뜻한 동화풍 비율
+const CHAR_WALK_SPEED = 3.1;        // 걷기 속도(m/s)
+const CHAR_DASH_SPEED = 18.0;       // 구역 버튼 빠른 이동(m/s)
+const CHAR_TURN_RATE = 9.0;         // 몸 방향 회전 추종(1/s)
+const CHAR_ARRIVE_EPS = 0.14;       // 도착 판정 거리(m)
+const CHAR_STEP_RATE = 8.8;         // 아장아장 걸음 주기(rad/s)
+const CHAR_HOP_H = 0.09;            // 걸음마다 위아래 바운스(m)
+const CHAR_TILT = 0.065;            // 걸음 기울기(rad)
+const CHAR_BREATH_RATE = 2.1;       // 정지 호흡 주기(rad/s)
+const CHAR_SHADOW_SIZE = 1.5;       // 발밑 그림자+빛무리 쿼드 크기(m)
+const TREE_STAND_DIST = 3.4;        // 나무 관찰 시 나무 앞 정지 거리(m)
+const SLOT_STAND_DIST = 2.9;        // 빈 자리 앞 정지 거리(m)
+const DEST_RING_LIFE = 1.05;        // 목적지 링이 퍼지고 사라지는 시간(s)
+const TAP_MOVE_PX = 9;              // 이보다 적게 움직이면 탭(이동) · 크면 드래그(시점)
+const RIVER_WADE = 5.5;             // 개울 중심선에서 이 안은 물 → 걸을 수 있는 육지로 클램프(징검다리 예외)
+const BRIDGE_HALF = 1.35;           // 징검다리 다리 폭(돌 중심선 ±m)
+const BRIDGE_EXT = 2.4;             // 징검다리 양 끝에서 육지까지 여유(m)
+const WALK_BOUND = { xMin: -22.0, xMax: 26.0, zMin: -21.0, zMax: 24.0 };   // 이동 범위(기존 WALK_* 와 같은 결)
+/* 3인칭 추적 카메라: 캐릭터 뒤에서 내려다보며 부드럽게 따라갑니다 */
+const CAM_DIST = 7.6;               // 기본 카메라–캐릭터 거리(m) — zoom 1
+const CAM_PITCH_THIRD = -0.27;      // 기본 내려다보기 각(rad, ≈ −15.5°) — 캐릭터가 화면 중앙 아래에 안정
+const CAM_PITCH_MIN = -0.44, CAM_PITCH_MAX = -0.07;
+const CAM_LOOK_H = 1.28;            // 카메라가 겨냥하는 캐릭터 위 기준 높이(m)
+const CAM_AHEAD = 2.2;              // 시선을 앞쪽으로 살짝 — 앞쪽 숲·오솔길·나무가 시원하게 펼쳐짐
+const CAM_POS_FOLLOW = 7.5;         // 카메라 위치 추종(1/s)
+const CAM_LOOK_FOLLOW = 9.0;        // 시선 추종(1/s)
+const CAM_YAW_FOLLOW = 7.0;         // 드래그 시선 추종(1/s) — 기존 어지러움 완화 값 유지
+const CAM_MIN_CLEAR = 0.55;         // 카메라가 지형을 뚫지 않게 하는 최소 여유(m)
+const PITCH_PER_PX = 0.0020;        // 세로 드래그 1px = 시선 기울기(rad)
+
 /* 오솔길 산책 경로(섹터 로컬 x,z): 돌길 뜰 → 갈림길 → 개울가 → 징검다리 → 햇살 언덕 → 달빛 숲
    · 서쪽 흙길(돌길 뜰)에서 시작해 실제 2D 오솔길(PATH_MAIN)을 따라 내려와, 개울가 갈림길(PATH_BRANCH)에서
      징검다리(STONES)를 건너 동쪽 햇살 언덕과 달빛 숲 능선을 돕니다. 카메라는 언제나 이 경로 위를 걷습니다.
@@ -112,10 +148,10 @@ const ZONE_WALK_AT = {
   moon: { x: 21.3, z: -5.3, yaw: 0.0 },       // 달빛 숲 — 동쪽 능선에서 개울 굽이를 내려다보는 길
 };
 const WALK_ZONE_ORDER = ["stone", "stream", "hill", "moon"];
-/* 3D 산책 안내 문구(진입 직후 world3d-boot 의 문구를 이 산책 조작에 맞게 덮어씀) */
+/* 3D 산책 안내 문구(진입 직후 world3d-boot 의 문구를 이 탐험 조작에 맞게 덮어씀) */
 const HINT_TEXT_3D = {
-  coarse: "위로 끌어 오솔길 산책 · 좌우로 둘러보기 · 나무를 톡",
-  fine: "휠·위아래로 오솔길 산책 · 좌우로 둘러보기 · 나무를 클릭",
+  coarse: "땅을 톡 누르면 걸어가요 · 좌우로 둘러보기 · 나무를 톡",
+  fine: "땅을 클릭하면 걸어가요 · 좌우로 둘러보기 · 나무를 클릭",
 };
 
 export async function create({ host, api, flags = {} }) {
@@ -156,7 +192,7 @@ export async function create({ host, api, flags = {} }) {
   renderer.setClearColor(0xe2efe2, 1);
   renderer.domElement.className = "world3d-canvas";
   renderer.domElement.setAttribute("role", "img");
-  renderer.domElement.setAttribute("aria-label", "모두의 숲 3D 화면 — 위아래로 끌어 오솔길을 걷고, 좌우로 둘러보고, 나무를 눌러 관찰 카드를 열 수 있어요");
+  renderer.domElement.setAttribute("aria-label", "모두의 숲 3D 화면 — 땅을 눌러 걸어가고, 좌우로 둘러보고, 나무를 눌러 관찰 카드를 열 수 있어요");
   host.appendChild(renderer.domElement);
   const canvas = renderer.domElement;
 
@@ -1244,16 +1280,276 @@ export async function create({ host, api, flags = {} }) {
        · 장식 나무(decoItems)에는 어떤 표식도 붙지 않음 · 쓰기/새 조회 0 · 드로우콜 +4 이내
      ============================================================ */
 
-  /* ---- DOM 오버레이 (캔버스 위 · pointer-events:none → 탭/드래그/휠은 캔버스로 그대로) ---- */
+  /* ---- DOM 오버레이 (캔버스 위 · pointer-events:none → 탭/드래그/휠은 캔버스로 그대로) ----
+     ※ 3D 이름표·온기 칩·빈 자리 힌트는 CSS 상자 대신 2D <canvas> 에 직접 그립니다.
+       Samsung Internet 강제 다크모드는 CSS 배경·글자색을 자체 변환하지만 캔버스는 건드리지 않아(불변),
+       어떤 브라우저 모드에서도 밝은 수채화 톤(크림·금빛·풀빛)을 그대로 유지합니다. */
   const belongLayer = document.createElement("div");
   belongLayer.className = "world3d-belong";
   belongLayer.setAttribute("aria-hidden", "true");
   host.appendChild(belongLayer);
-  const slotHintEl = document.createElement("div");
-  slotHintEl.className = "world3d-slot-hint";
-  slotHintEl.innerHTML = '<span aria-hidden="true">🌱</span><b>여기에 내 나무 심기</b>';
-  slotHintEl.style.visibility = "hidden";
-  belongLayer.appendChild(slotHintEl);
+
+  let timeSlot = "day";        // 라벨(2D canvas) 색 테마가 먼저 읽으므로 6.4 에서 미리 선언(9절의 무드 보간과 공유)
+  const LABEL_DPR = 2;
+  const LABEL_FONT = 'Pretendard, "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
+  const LABEL_THEME = {
+    day: {
+      tagBg: "rgba(255,252,240,0.84)", tagBorder: "rgba(196,168,104,0.55)", tagText: "#5a4a2a", tagShadow: "rgba(60,70,40,0.20)",
+      chipTop: "rgba(255,253,246,0.95)", chipBot: "rgba(255,243,210,0.93)", chipBorder: "rgba(226,188,110,0.72)", chipText: "#4a3a1c", chipSub: "#806030", chipTail: "rgba(255,243,210,0.94)", chipShadow: "rgba(96,74,26,0.22)",
+      hintTop: "rgba(255,253,243,0.96)", hintBot: "rgba(248,242,200,0.95)", hintBorder: "rgba(186,204,122,0.82)", hintText: "#47582a", hintShadow: "rgba(70,92,40,0.20)",
+    },
+    night: {
+      tagBg: "rgba(48,54,88,0.86)", tagBorder: "rgba(214,190,130,0.5)", tagText: "#ffe9b8", tagShadow: "rgba(0,0,0,0.34)",
+      chipTop: "rgba(58,64,102,0.93)", chipBot: "rgba(84,74,96,0.90)", chipBorder: "rgba(230,200,140,0.55)", chipText: "#ffedc6", chipSub: "#f4d79c", chipTail: "rgba(84,74,96,0.90)", chipShadow: "rgba(0,0,0,0.34)",
+      hintTop: "rgba(56,66,74,0.94)", hintBot: "rgba(68,78,66,0.92)", hintBorder: "rgba(200,214,150,0.55)", hintText: "#f2f6cf", hintShadow: "rgba(0,0,0,0.30)",
+    },
+  };
+  function labelTheme() { return timeSlot === "night" ? LABEL_THEME.night : LABEL_THEME.day; }
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath();
+  }
+  function ellipsize(g, text, maxW) {
+    if (g.measureText(text).width <= maxW) return text;
+    let s = text;
+    while (s.length > 1 && g.measureText(s + "…").width > maxW) s = s.slice(0, -1);
+    return s + "…";
+  }
+  function makeLabelCanvas(cls, w, h, redraw) {
+    const c = document.createElement("canvas");
+    c.className = cls;
+    c.width = Math.round(w * LABEL_DPR); c.height = Math.round(h * LABEL_DPR);
+    c.style.width = w + "px"; c.style.height = h + "px";
+    c.style.visibility = "hidden";
+    c._w = w; c._h = h; c._redraw = redraw;
+    belongLayer.appendChild(c);
+    return c;
+  }
+  function drawTagLabel(c) {
+    const theme = labelTheme(), g = c.getContext("2d"), w = c._w, h = c._h;
+    g.setTransform(LABEL_DPR, 0, 0, LABEL_DPR, 0, 0);
+    g.clearRect(0, 0, w, h);
+    roundRect(g, 0.5, 0.5, w - 1, h - 1, (h - 1) / 2);
+    g.save(); g.shadowColor = theme.tagShadow; g.shadowBlur = 7; g.shadowOffsetY = 2; g.fillStyle = theme.tagBg; g.fill(); g.restore();
+    g.lineWidth = 1; g.strokeStyle = theme.tagBorder; g.stroke();
+    const cy = h / 2;
+    const dg = g.createRadialGradient(9, cy - 1, 0.5, 10.5, cy, 4);
+    dg.addColorStop(0, "#fff6cf"); dg.addColorStop(0.6, "#f5c95e"); dg.addColorStop(1, "#e0a63f");
+    g.fillStyle = dg; g.beginPath(); g.arc(10.5, cy, 3, 0, TWO_PI); g.fill();
+    g.font = "800 10.5px " + LABEL_FONT; g.textBaseline = "middle"; g.textAlign = "left";
+    g.fillStyle = theme.tagText; g.fillText(c._shown || "", 17.5, cy + 0.5);
+  }
+  function drawChipLabel(c) {
+    const theme = labelTheme(), g = c.getContext("2d"), w = c._w, hBody = c._hBody;
+    g.setTransform(LABEL_DPR, 0, 0, LABEL_DPR, 0, 0);
+    g.clearRect(0, 0, w, c._h);
+    /* 꼬리(아래 5px) */
+    g.save();
+    g.translate(w / 2, hBody - 1.5); g.rotate(PI / 4);
+    g.fillStyle = theme.chipTail; g.fillRect(-4, -4, 8, 8);
+    g.strokeStyle = theme.chipBorder; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(-4, 4); g.lineTo(4, 4); g.stroke();
+    g.restore();
+    /* 유리 크림 카드 */
+    roundRect(g, 0.5, 0.5, w - 1, hBody - 4.5, 14);
+    g.save(); g.shadowColor = theme.chipShadow; g.shadowBlur = 14; g.shadowOffsetY = 5;
+    const grad = g.createLinearGradient(0, 0, 0, hBody); grad.addColorStop(0, theme.chipTop); grad.addColorStop(1, theme.chipBot);
+    g.fillStyle = grad; g.fill(); g.restore();
+    g.lineWidth = 1; g.strokeStyle = theme.chipBorder; g.stroke();
+    /* 이름 줄(점 + 이름 가운데 정렬) */
+    const contentW = Math.max(10 + c._nameW, c._hasSub ? c._subW : 0);
+    const x0 = (w - contentW) / 2, cy1 = 12.5;
+    const dg = g.createRadialGradient(x0 + 1, cy1 - 1, 0.5, x0 + 3, cy1, 3.4);
+    dg.addColorStop(0, "#fff6cf"); dg.addColorStop(0.6, "#f5c95e"); dg.addColorStop(1, "#e0a63f");
+    g.fillStyle = dg; g.beginPath(); g.arc(x0 + 3, cy1, 3, 0, TWO_PI); g.fill();
+    g.font = "800 12px " + LABEL_FONT; g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = theme.chipText;
+    g.fillText(c._shownName || "", x0 + 10, cy1 + 0.5);
+    if (c._hasSub) {
+      g.font = "700 10.5px " + LABEL_FONT; g.textAlign = "center"; g.fillStyle = theme.chipSub;
+      g.fillText(c._shownSub || "", w / 2, 26.5);
+    }
+  }
+  function drawHintLabel(c) {
+    const theme = labelTheme(), g = c.getContext("2d"), w = c._w, h = c._h;
+    g.setTransform(LABEL_DPR, 0, 0, LABEL_DPR, 0, 0);
+    g.clearRect(0, 0, w, h);
+    roundRect(g, 0.5, 0.5, w - 1, h - 1, (h - 1) / 2);
+    g.save(); g.shadowColor = theme.hintShadow; g.shadowBlur = 12; g.shadowOffsetY = 4;
+    const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, theme.hintTop); grad.addColorStop(1, theme.hintBot);
+    g.fillStyle = grad; g.fill(); g.restore();
+    g.lineWidth = 1; g.strokeStyle = theme.hintBorder; g.stroke();
+    g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = theme.hintText;
+    g.font = '13px "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",' + LABEL_FONT;
+    g.fillText("🌱", 9, h / 2 + 1);
+    g.font = "800 11.5px " + LABEL_FONT;
+    g.fillText(c._shown || "", 27, h / 2 + 0.5);
+  }
+  function makeSlotHintEl() {
+    const txt = "여기에 내 나무 심기";
+    const m = document.createElement("canvas").getContext("2d"); m.font = "800 11.5px " + LABEL_FONT;
+    const tw = Math.ceil(m.measureText(txt).width);
+    const w = 9 + 15 + 3 + tw + 12, h = 25;
+    const c = makeLabelCanvas("world3d-slot-hint", w, h, drawHintLabel);
+    c._shown = txt; c.dataset.text = txt; c.setAttribute("aria-label", txt);
+    drawHintLabel(c);
+    return c;
+  }
+  const slotHintEl = makeSlotHintEl();
+  function refreshLabelTheme() {
+    for (const el of belongLayer.children) if (el._redraw) el._redraw(el);
+  }
+  try { if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { try { refreshLabelTheme(); } catch (e) { /* ignore */ } }); } catch (e) { /* ignore */ }
+
+  /* ---- F. 3인칭 숲 여행자 빌보드 + 발밑 그림자·빛무리 (추가 드로우콜 2) ----
+     · character_traveler.webp (수채화 여행자, 296×560, 42.7KB) — 종이 인형처럼 카메라를 향하는 빌보드
+     · 정지: 호흡으로 살짝 들썩임 · 이동: 아장아장 위아래 바운스 + 진행 방향 기울기 + 좌우 반전
+     · 발밑: 부드러운 그림자 + 은은한 금빛 빛무리(합친 쿼드 하나 · 1 드로우콜) */
+  const CHAR_VS = `
+    uniform vec3 uPos; uniform vec2 uScale; uniform vec3 uCam;
+    uniform float uTime, uHop, uTilt, uFlip, uBreath;
+    varying vec2 vUv; varying float vFogDepth;
+    void main(){
+      vUv = uv;
+      float sy = uScale.y * (1.0 + uBreath * 0.016);
+      float sx = uScale.x * (1.0 - uBreath * 0.010);
+      float fx = (uv.x - 0.5) * uFlip;
+      vec3 base = uPos;
+      vec3 toCam = uCam - base; toCam.y = 0.0;
+      toCam = normalize(toCam + vec3(0.0001, 0.0, 0.0001));
+      vec3 right = vec3(toCam.z, 0.0, -toCam.x);
+      float lean = uv.y * sy;
+      float ct = cos(uTilt), st = sin(uTilt);
+      vec3 wp = base + right * (fx * sx * ct + lean * st) + vec3(0.0, uHop + lean * ct, 0.0);
+      vec4 mv = viewMatrix * vec4(wp, 1.0);
+      vFogDepth = -mv.z;
+      gl_Position = projectionMatrix * mv;
+    }`;
+  const CHAR_FS = `
+    precision highp float;
+    uniform sampler2D uMap; uniform vec3 uTint, uWarm, uFogColor; uniform float uFogDensity, uAlphaTest, uWarmAmt;
+    varying vec2 vUv; varying float vFogDepth;
+    void main(){
+      vec4 tx = texture2D(uMap, vUv);
+      float a = tx.a;
+      if (a < uAlphaTest) discard;
+      vec3 col = tx.rgb * uTint;
+      col += uWarm * a * uWarmAmt * 0.45;
+      float fogF = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
+      col = mix(col, uFogColor * a, fogF);
+      gl_FragColor = vec4(col, a);
+      #include <colorspace_fragment>
+    }`;
+  const charTex = tex("character_traveler.webp", { premult: true });
+  const charMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uMap: { value: charTex }, uPos: { value: new THREE.Vector3(0, 0, 0) }, uScale: { value: new THREE.Vector2(CHAR_H * CHAR_ASPECT, CHAR_H) },
+      uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uHop: { value: 0 }, uTilt: { value: 0 }, uFlip: { value: 1 }, uBreath: { value: 0 },
+      uTint: { value: new THREE.Color(MOODS.day.tint) }, uWarm: { value: new THREE.Color(MOODS.day.warm) }, uWarmAmt: { value: MOODS.day.warmAmt },
+      uFogColor: { value: new THREE.Color(MOODS.day.fog) }, uFogDensity: { value: MOODS.day.fogDensity }, uAlphaTest: { value: 0.1 },
+    },
+    vertexShader: CHAR_VS, fragmentShader: CHAR_FS,
+    transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  });
+  const charMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), charMat);
+  charMesh.frustumCulled = false; charMesh.renderOrder = 6; charMesh.name = "traveler"; scene.add(charMesh);
+  const charGroundTex = (function () {
+    const S = 128, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
+    /* 은은한 발밑 빛무리(금빛 후광) */
+    const halo = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    halo.addColorStop(0, "rgba(255,238,170,0.50)"); halo.addColorStop(0.42, "rgba(255,228,150,0.30)");
+    halo.addColorStop(0.72, "rgba(255,226,160,0.10)"); halo.addColorStop(1, "rgba(255,230,170,0)");
+    g.fillStyle = halo; g.fillRect(0, 0, S, S);
+    /* 지면 접지 그림자(발 밑 타원) */
+    const sh = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S * 0.30);
+    sh.addColorStop(0, "rgba(38,58,38,0.46)"); sh.addColorStop(0.55, "rgba(38,58,38,0.24)"); sh.addColorStop(1, "rgba(38,58,38,0)");
+    g.save(); g.translate(S / 2, S / 2 + 4); g.scale(1, 0.52); g.translate(-S / 2, -S / 2);
+    g.fillStyle = sh; g.beginPath(); g.arc(S / 2, S / 2, S * 0.30, 0, TWO_PI); g.fill(); g.restore();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const charGroundMat = new THREE.MeshBasicMaterial({ map: charGroundTex, transparent: true, depthWrite: false, depthTest: true, fog: false, opacity: 0.92 });
+  const charGroundGeo = new THREE.PlaneGeometry(1, 1); charGroundGeo.rotateX(-PI / 2);
+  const charGround = new THREE.Mesh(charGroundGeo, charGroundMat);
+  charGround.frustumCulled = false; charGround.renderOrder = 3; charGround.name = "travelerGround"; scene.add(charGround);
+
+  /* ---- G. 목적지 링: 땅을 톡 누르면 연둣빛·금빛 링이 부드럽게 퍼지고 사라짐 (지형을 따라 굽은 1메시 · 1 드로우콜) ---- */
+  const destRingTex = (function () {
+    const S = 256, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
+    const cx = S / 2, R = S * 0.46;
+    /* 풀빛 후광(밝은 잔디 위에서도 읽히게 살짝 짙은 연둣빛) */
+    const halo = g.createRadialGradient(cx, cx, R * 0.22, cx, cx, R * 1.02);
+    halo.addColorStop(0, "rgba(182,224,118,0)"); halo.addColorStop(0.52, "rgba(160,208,96,0.16)");
+    halo.addColorStop(0.70, "rgba(104,164,64,0.42)"); halo.addColorStop(0.86, "rgba(104,164,64,0.30)"); halo.addColorStop(1, "rgba(104,164,64,0)");
+    g.fillStyle = halo; g.beginPath(); g.arc(cx, cx, R * 1.02, 0, TWO_PI); g.fill();
+    /* 금빛 링: 번지는 바깥 빛 + 또렷한 가운데 선 */
+    g.save(); g.shadowColor = "rgba(255,206,84,0.95)"; g.shadowBlur = 18;
+    g.strokeStyle = "rgba(255,230,128,0.98)"; g.lineWidth = R * 0.14;
+    g.beginPath(); g.arc(cx, cx, R * 0.70, 0, TWO_PI); g.stroke(); g.restore();
+    g.strokeStyle = "rgba(255,248,210,0.96)"; g.lineWidth = R * 0.05;
+    g.beginPath(); g.arc(cx, cx, R * 0.70, 0, TWO_PI); g.stroke();
+    /* 안쪽 은은한 빛 */
+    const inner = g.createRadialGradient(cx, cx, 0, cx, cx, R * 0.66);
+    inner.addColorStop(0, "rgba(255,244,180,0.40)"); inner.addColorStop(0.65, "rgba(212,234,138,0.24)"); inner.addColorStop(1, "rgba(212,234,138,0)");
+    g.fillStyle = inner; g.beginPath(); g.arc(cx, cx, R * 0.66, 0, TWO_PI); g.fill();
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const destRing = (function () {
+    const SEG = 36, RADII = [0.0001, 0.42, 0.644, 0.80, 1.0];
+    const NV = (SEG + 1) * RADII.length;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(NV * 3), 3));
+    /* 반지름 → 텍스처 원반 좌표(0.5 ± 0.5*r/R): 금빛 링은 텍스처의 0.70R 지점 */
+    const uv = new Float32Array(NV * 2);
+    for (let k = 0; k <= SEG; k++) {
+      const a = k / SEG * TWO_PI, ca = Math.cos(a), sa = Math.sin(a);
+      for (let j = 0; j < RADII.length; j++) {
+        const q = (k * RADII.length + j) * 2;
+        uv[q] = 0.5 + ca * RADII[j] * 0.5; uv[q + 1] = 0.5 + sa * RADII[j] * 0.5;
+      }
+    }
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    const idx = [];
+    for (let k = 0; k < SEG; k++) for (let j = 0; j < RADII.length - 1; j++) {
+      const a = k * RADII.length + j, b = (k + 1) * RADII.length + j;
+      idx.push(a, a + 1, b, b, a + 1, b + 1);
+    }
+    geo.setIndex(idx);
+    const mat = new THREE.MeshBasicMaterial({ map: destRingTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false; mesh.renderOrder = 7; mesh.visible = false; mesh.name = "destRing"; scene.add(mesh);
+    return { mesh, geo, mat, SEG, RADII, R: 2.3, t0: -99, x: 0, z: 0, active: false };
+  })();
+  function showDestRing(x, z) {
+    const { SEG, RADII, R } = destRing;
+    const pos = destRing.geo.attributes.position.array;
+    const baseY = groundYAt(x, z);
+    destRing.x = x; destRing.z = z; destRing.t0 = T; destRing.active = true;
+    destRing.mesh.position.set(x, baseY, z);
+    for (let k = 0; k <= SEG; k++) {
+      const a = k / SEG * TWO_PI, ca = Math.cos(a), sa = Math.sin(a);
+      for (let j = 0; j < RADII.length; j++) {
+        const rr = RADII[j] * R, wx = x + ca * rr, wz = z + sa * rr;
+        const o = (k * RADII.length + j) * 3;
+        pos[o] = ca * rr; pos[o + 1] = Math.max(getTerrainHeight(wx, wz), WATER_Y) + 0.16 - baseY; pos[o + 2] = sa * rr;
+      }
+    }
+    destRing.geo.attributes.position.needsUpdate = true;
+    destRing.mesh.scale.set(0.72, 1, 0.72);
+    destRing.mat.opacity = 0;
+    destRing.mesh.visible = true;
+  }
+  function updateDestRing(t) {
+    if (!destRing.active || destRing.freeze) return;
+    const age = t - destRing.t0;
+    if (age < 0 || age > DEST_RING_LIFE) { destRing.active = false; destRing.mesh.visible = false; return; }
+    const u = age / DEST_RING_LIFE;
+    const s = reducedMotion ? 1.15 : 0.72 + 0.95 * (1 - Math.pow(1 - u, 2));
+    destRing.mesh.scale.set(s, 1, s);
+    destRing.mat.opacity = (reducedMotion ? 0.85 : 1.0) * Math.pow(1 - u, 0.9) * Math.min(1, age * 12);
+  }
 
   function belongText(v, max) { return String(v == null ? "" : v).slice(0, max || 40); }
 
@@ -1512,27 +1808,30 @@ export async function create({ host, api, flags = {} }) {
     return parts.join(" · ");
   }
   function makeTagEl(name) {
-    const el = document.createElement("div");
-    el.className = "world3d-tag";
-    const dot = document.createElement("i"); dot.setAttribute("aria-hidden", "true");
-    const b = document.createElement("b"); b.textContent = name;
-    el.appendChild(dot); el.appendChild(b);
-    el.style.visibility = "hidden";
-    belongLayer.appendChild(el);
-    return el;
+    const txt = belongText(name, 40);
+    const m = document.createElement("canvas").getContext("2d"); m.font = "800 10.5px " + LABEL_FONT;
+    const shown = ellipsize(m, txt, 68);
+    const tw = Math.ceil(m.measureText(shown).width);
+    const w = Math.ceil(6 + 6 + 4 + tw + 8), h = 22;
+    const c = makeLabelCanvas("world3d-tag", w, h, drawTagLabel);
+    c._shown = shown; c.dataset.text = txt; c.setAttribute("aria-label", txt);
+    drawTagLabel(c);
+    return c;
   }
   function makeChipEl(t) {
-    const el = document.createElement("div");
-    el.className = "world3d-chip";
-    const top = document.createElement("span"); top.className = "world3d-chip-top";
-    const dot = document.createElement("i"); dot.setAttribute("aria-hidden", "true");
-    const b = document.createElement("b"); b.textContent = belongText(t.garden_name, 40);
-    top.appendChild(dot); top.appendChild(b); el.appendChild(top);
+    const fullName = belongText(t.garden_name, 40);
     const sub = chipSubText(t);
-    if (sub) { const s = document.createElement("span"); s.className = "world3d-chip-sub"; s.textContent = sub; el.appendChild(s); }
-    el.style.visibility = "hidden";
-    belongLayer.appendChild(el);
-    return el;
+    const m = document.createElement("canvas").getContext("2d");
+    m.font = "800 12px " + LABEL_FONT; const shownName = ellipsize(m, fullName, 102); const nameW = Math.ceil(m.measureText(shownName).width);
+    let shownSub = sub, subW = 0, hasSub = false;
+    if (sub) { hasSub = true; m.font = "700 10.5px " + LABEL_FONT; shownSub = ellipsize(m, sub, 150); subW = Math.ceil(m.measureText(shownSub).width); }
+    const contentW = Math.max(10 + nameW, subW);
+    const w = Math.ceil(contentW + 24), hBody = hasSub ? 39 : 26, h = hBody + 5;
+    const c = makeLabelCanvas("world3d-chip", w, h, drawChipLabel);
+    c._shownName = shownName; c._shownSub = shownSub; c._hasSub = hasSub; c._nameW = nameW; c._subW = subW; c._hBody = hBody;
+    c.dataset.text = fullName + (sub ? " / " + sub : ""); c.setAttribute("aria-label", c.dataset.text);
+    drawChipLabel(c);
+    return c;
   }
 
   const _bp = new THREE.Vector3(), _bv = new THREE.Vector3();
@@ -1592,7 +1891,8 @@ export async function create({ host, api, flags = {} }) {
       const s = toScreen(tr.x, tr.y + Math.min(tr.h * 0.72, 3.6) + 0.3, tr.z);
       if (!s || s.x < -40 || s.x > vw + 40 || s.y < -300 || s.y > vh + 20) continue;
       /* 칩은 HUD 안쪽 안전 영역으로 살짝 접어 넣습니다(높은 언덕 나무도 칩이 HUD 뒤로 숨지 않게) */
-      const sx = clamp(s.x, 36, vw - 36), sy = clamp(s.y, band.top + 60, band.bottom - 44);
+      const halfChip = ((tr.ui && tr.ui.chip && tr.ui.chip._w) || 60) / 2 + 6;
+      const sx = clamp(s.x, halfChip, vw - halfChip), sy = clamp(s.y, band.top + 60, band.bottom - 44);
       let a = smooth(WARM_NEAR, WARM_FULL, dist) * Math.min(1, tr.fade * 1.25);
       if (cardOpen) a = 0;
       if (a > 0.01) chipPicks.push({ tr, dist, sx, sy, a });
@@ -1642,15 +1942,16 @@ export async function create({ host, api, flags = {} }) {
       snapList.push({ name: tr.garden_name, sub: ui.sub, tagA: Math.round(ui.tagA * 100) / 100, chipA: Math.round(ui.chipA * 100) / 100,
         tx: Math.round(tx), ty: Math.round(ty), cx: Math.round(chx), cy: Math.round(chy) });
     }
-    /* 햇살 드는 빈 자리 힌트: 가장 가까운 빈 자리 하나에만 */
+    /* 햇살 드는 빈 자리 힌트: 가장 가까운 빈 자리 하나에만 (화면 밖으로 반쯤 잘러나가지 않게 가로 안으로 접기) */
     let hintPick = null;
+    const hintHalf = (slotHintEl._w || 136) / 2 + 6;
     for (const s of emptySlots) {
       const d = Math.hypot(s.x - cx, s.z - cz);
       if (d > SLOT_HINT_NEAR) continue;
       const p = toScreen(s.x, s.y + 2.45, s.z);
       if (!p || p.x < -20 || p.x > vw + 20 || p.y < -40 || p.y > vh + 40) continue;
       const a = smooth(SLOT_HINT_NEAR, SLOT_HINT_FULL, d) * hudFade(p.y - 26, band);
-      if (a > 0.02 && (!hintPick || d < hintPick.d)) hintPick = { s, d, sx: p.x, sy: p.y, a };
+      if (a > 0.02 && (!hintPick || d < hintPick.d)) hintPick = { s, d, sx: clamp(p.x, hintHalf, vw - hintHalf), sy: p.y, a };
     }
     belongState.hintA += ((hintPick ? hintPick.a : 0) - belongState.hintA) * ease;
     if (belongState.hintA < 0.004) belongState.hintA = 0;
@@ -2136,6 +2437,100 @@ export async function create({ host, api, flags = {} }) {
     for (let k = 0; k < WALK_N; k++) { const dx = P.X[k] - x, dz = P.Z[k] - z; const d = dx * dx + dz * dz; if (d < bd) { bd = d; best = k; } }
     return best / (WALK_N - 1);
   }
+
+  /* ============================================================
+     6.6 3인칭 숲 여행자 — 걸을 수 있는 땅 · 징검다리 경로 · 상태
+     ============================================================ */
+  function wrapAngle(a) { return Math.atan2(Math.sin(a), Math.cos(a)); }
+  /* 징검다리(STONES) 중심선: 첫 돌 → 마지막 돌 */
+  const bridgeLine = (function () {
+    const a = STONES[0], b = STONES[STONES.length - 1];
+    const dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len, uz = dz / len;
+    return {
+      ax: a.x, az: a.z, ux, uz, len,
+      bankA: { x: a.x - ux * BRIDGE_EXT, z: a.z - uz * BRIDGE_EXT },
+      bankB: { x: b.x + ux * BRIDGE_EXT, z: b.z + uz * BRIDGE_EXT },
+    };
+  })();
+  function onBridge(x, z) {
+    const px = x - bridgeLine.ax, pz = z - bridgeLine.az;
+    const s = px * bridgeLine.ux + pz * bridgeLine.uz;
+    const perp = Math.abs(px * bridgeLine.uz - pz * bridgeLine.ux);
+    return s >= -0.5 && s <= bridgeLine.len + 0.5 && perp <= BRIDGE_HALF;
+  }
+  function inBounds(x, z) { return x >= WALK_BOUND.xMin && x <= WALK_BOUND.xMax && z >= WALK_BOUND.zMin && z <= WALK_BOUND.zMax; }
+  function walkableAt(x, z) {
+    if (!inBounds(x, z)) return false;
+    if (distRiver(x, z) < RIVER_WADE) return onBridge(x, z);      // 물 위는 징검다리 위만
+    return getTerrainHeight(x, z) > WATER_Y + 0.02;
+  }
+  function groundYAt(x, z) {
+    /* 징검다리 위는 돌 꼭대기(수면+0.74m)에 발을 렸음 */
+    if (distRiver(x, z) < RIVER_WADE && onBridge(x, z)) return Math.max(getTerrainHeight(x, z), WATER_Y + 0.74);
+    return Math.max(getTerrainHeight(x, z), WATER_FLOOR);
+  }
+  /* 탭한 좌표가 물·경계 밖이면 가장 가까운 걸을 수 있는 육지(강변)로 클램프 */
+  function resolveWalkTarget(x, z) {
+    const tx = clamp(x, WALK_BOUND.xMin, WALK_BOUND.xMax), tz = clamp(z, WALK_BOUND.zMin, WALK_BOUND.zMax);
+    if (walkableAt(tx, tz)) return { x: tx, z: tz, clamped: tx !== x || tz !== z };
+    let best = null, bd = 1e9;
+    for (let r = 0.5; r <= 14; r += 0.5) {
+      for (let k = 0; k < 32; k++) {
+        const a = k / 32 * TWO_PI, px = tx + Math.cos(a) * r, pz = tz + Math.sin(a) * r;
+        if (!walkableAt(px, pz)) continue;
+        const d = Math.hypot(px - x, pz - z);
+        if (d < bd) { bd = d; best = { x: px, z: pz }; }
+      }
+      if (best) break;
+    }
+    return best ? { x: best.x, z: best.z, clamped: true } : { x: tx, z: tz, clamped: true };
+  }
+  function segmentCrossesWater(ax, az, bx, bz) {
+    const d = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(d / 0.5));
+    for (let i = 1; i < n; i++) {
+      const f = i / n;
+      if (!walkableAt(lerp(ax, bx, f), lerp(az, bz, f))) return true;
+    }
+    return false;
+  }
+  /* 직선이 개울을 가로지르면 징검다리 입구 → 건너편 → 목적지 로 우회 */
+  function planRoute(fromX, fromZ, toX, toZ) {
+    if (!segmentCrossesWater(fromX, fromZ, toX, toZ)) return [{ x: toX, z: toZ }];
+    const A = bridgeLine.bankA, B = bridgeLine.bankB;
+    const da = Math.hypot(A.x - fromX, A.z - fromZ), db = Math.hypot(B.x - fromX, B.z - fromZ);
+    const entry = da <= db ? A : B, exit = da <= db ? B : A;
+    if (segmentCrossesWater(fromX, fromZ, entry.x, entry.z)) return [{ x: entry.x, z: entry.z }];
+    if (segmentCrossesWater(exit.x, exit.z, toX, toZ)) return [{ x: entry.x, z: entry.z }, { x: exit.x, z: exit.z }];
+    return [{ x: entry.x, z: entry.z }, { x: exit.x, z: exit.z }, { x: toX, z: toZ }];
+  }
+  /* 여행자 상태: 시작은 오솔길 시작점(돌길 뜰) */
+  const player = (function () {
+    const s0 = sampleWalk(0);
+    return { x: s0.x, z: s0.z, y: groundYAt(s0.x, s0.z), yaw: Math.atan2(s0.fx, s0.fz),
+      route: [], dest: null, moving: false, dashing: false, speed: 0, arrive: null,
+      walkPhase: 0, stepAmp: 0, flip: 1, flipTarget: 1, movingX: 0, movingZ: 0 };
+  })();
+  function placePlayerAt(x, z, yaw) {
+    player.x = x; player.z = z; player.y = groundYAt(x, z);
+    if (typeof yaw === "number") player.yaw = yaw;
+    player.route.length = 0; player.dest = null; player.moving = false; player.dashing = false;
+    player.arrive = null; player.stepAmp = 0; player.walkPhase = 0;
+  }
+  function setPlayerRoute(route, opts = {}) {
+    player.route = route.map((p) => ({ x: p.x, z: p.z }));
+    player.dest = player.route.length ? player.route[player.route.length - 1] : null;
+    player.dashing = !!opts.dash;
+    player.speed = opts.dash ? CHAR_DASH_SPEED : CHAR_WALK_SPEED;
+    player.arrive = opts.arrive || null;
+    player.moving = player.route.length > 0;
+    if (opts.ring !== false && player.dest) showDestRing(player.dest.x, player.dest.z);
+  }
+  function walkToPoint(x, z, opts = {}) {
+    const target = resolveWalkTarget(x, z);
+    setPlayerRoute(planRoute(player.x, player.z, target.x, target.z), opts);
+    return target;
+  }
   const ZONE_WALK = {};
   for (const key of WALK_ZONE_ORDER) ZONE_WALK[key] = { t: nearestWalkT(ZONE_WALK_AT[key].x, ZONE_WALK_AT[key].z), yaw: ZONE_WALK_AT[key].yaw || 0 };
   function zoneKeyAtT(t) {
@@ -2175,16 +2570,16 @@ export async function create({ host, api, flags = {} }) {
 
   /* ============================================================
      7. Camera state · controls · picking
+     3인칭 추적 카메라: cam.yaw(방위각)·pitch·zoom 목표를 부드럽게 추종하고
+     카메라 위치·시선은 캐릭터를 따라 댐핑(lerp)합니다. 드래그는 시점만 회전(탭과 9px 로 구분).
      ============================================================ */
-  const cam = { pathT: 0, yawOffset: 0, pitch: PITCH_BASE, zoom: 1, baseYaw: 0 };
-  const camT = { ...cam };
-  let walkVel = 0;           // 손을 뗀 뒤 관성(pathT/s)
-  let walkGlide = 0;         // 구역 버튼·나무 선택으로 부드럽게 이동하는 동안 느린 이징(s)
-  let bobAmp = 0, bobY = 0, prevWalkT = 0;
+  const cam = { yaw: 0, pitch: CAM_PITCH_THIRD, zoom: 1, x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0 };
+  const camT = { yaw: 0, pitch: CAM_PITCH_THIRD, zoom: 1 };
+  let camSnapped = false;
   let zoneSyncKey = "";      // 걷는 위치와 구역 버튼 하이라이트 동기화용
   let focusFrame = 0;        // 카드 열림 시 대상 나무를 화면 왼쪽/위로 비켜 두는 프레이밍 가중치(0..1)
   let cardOpen = false;
-  let dragging = false, dragMoved = 0, downTime = 0, panOrbit = false, lastMoveAt = 0;
+  let dragging = false, dragMoved = 0, dragAccX = 0, dragAccY = 0, downTime = 0, panOrbit = false, lastMoveAt = 0;
   const pointers = new Map();
   let pinchDist = 0;
 
@@ -2204,25 +2599,42 @@ export async function create({ host, api, flags = {} }) {
     return { narrow, fov, aspect };
   }
   const _dir = new THREE.Vector3(), _right = new THREE.Vector3(), _camUp = new THREE.Vector3(), _look = new THREE.Vector3();
+  const _camDes = { x: 0, y: 0, z: 0, lx: 0, ly: 0, lz: 0 };
+  function cameraDesired(out) {
+    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+    _dir.set(Math.sin(cam.yaw) * cp, sp, Math.cos(cam.yaw) * cp);
+    const dist = CAM_DIST / cam.zoom;
+    const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
+    /* 시선 기준점: 캐릭터 위 + 진행 방향으로 살짝 앞 — 캐릭터는 화면 중앙 아래, 앞쪽 숲이 시원하게 펼쳐짐 */
+    const lx = player.x + fx * CAM_AHEAD, ly = player.y + CAM_LOOK_H, lz = player.z + fz * CAM_AHEAD;
+    out.lx = lx; out.ly = ly; out.lz = lz;
+    let px = lx - _dir.x * dist, py = ly - _dir.y * dist, pz = lz - _dir.z * dist;
+    const gy = Math.max(getTerrainHeight(px, pz), WATER_Y);
+    if (py < gy + CAM_MIN_CLEAR) py = gy + CAM_MIN_CLEAR;   // 언덕에 카메라가 파고들지 않게
+    out.x = px; out.y = py; out.z = pz;
+  }
+  function snapCam() {
+    cameraDesired(_camDes);
+    cam.x = _camDes.x; cam.y = _camDes.y; cam.z = _camDes.z;
+    cam.lx = _camDes.lx; cam.ly = _camDes.ly; cam.lz = _camDes.lz;
+    camSnapped = true;
+  }
   function applyCamera() {
     const { fov: baseFov, aspect } = narrowInfo();
-    const fov = clamp(baseFov / cam.zoom, 22, 72);
+    const fov = clamp(baseFov, 30, 72);
     if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-    const s = sampleWalk(cam.pathT);
-    const yaw = cam.baseYaw + cam.yawOffset;   // 진행 방향(cam.baseYaw) + 좌우 ±90° 고개(cam.yawOffset)
-    const eyeY = s.y + EYE_H + bobY;
-    camera.position.set(s.x, eyeY, s.z);
-    const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
-    _dir.set(Math.sin(yaw) * cp, sp, Math.cos(yaw) * cp);
-    const LOOK = 10;
-    _look.set(s.x + _dir.x * LOOK, eyeY + _dir.y * LOOK, s.z + _dir.z * LOOK);
-    /* 카드가 열려 있으면 대상 나무가 카드에 가리지 않게 시선을 살짝 비켜 둡니다(2D openVisitCard 와 같은 비율). */
+    camera.position.set(cam.x, cam.y, cam.z);
+    _look.set(cam.lx, cam.ly, cam.lz);
+    const cp = Math.cos(cam.pitch);
+    _dir.set(Math.sin(cam.yaw) * cp, Math.sin(cam.pitch), Math.cos(cam.yaw) * cp);
+    /* 카드가 열려 있으면 대상 나무가 카드에 가리지 않게 시선을 살짝 비켜 둡니다(2D openVisitCard 와 같은 결). */
     let shiftA = 0, shiftB = 0;
     if (focusFrame > 0.001) {
-      const visH = 2 * LOOK * Math.tan(fov * PI / 360);
+      const dist = Math.hypot(cam.lx - cam.x, cam.ly - cam.y, cam.lz - cam.z) || 1;
+      const visH = 2 * dist * Math.tan(fov * PI / 360);
       const visW = visH * aspect;
-      if (aspect >= 0.95) shiftA = 0.14 * visW * focusFrame;       // 넓은 화면: 나무를 왼쪽 36%에
-      else shiftB = -0.22 * visH * focusFrame;                     // 좁은 화면: 나무를 위쪽 28%에
+      if (aspect >= 0.95) shiftA = 0.15 * visW * focusFrame;       // 넓은 화면: 나무를 왼쪽으로
+      else shiftB = -0.17 * visH * focusFrame;                     // 좁은 화면: 나무를 위쪽으로
     }
     if (Math.abs(shiftA) + Math.abs(shiftB) > 0.0001) {
       _right.crossVectors(_dir, _camUp.set(0, 1, 0)).normalize();
@@ -2234,34 +2646,124 @@ export async function create({ host, api, flags = {} }) {
   }
 
   function headingAt(t) { const s = sampleWalk(clamp(t, 0, 1)); return Math.atan2(s.fx, s.fz); }
-  function resetWalk() {
-    camT.pathT = 0; camT.yawOffset = 0; camT.pitch = PITCH_BASE; camT.zoom = 1;
-    cam.baseYaw = headingAt(0);
-    walkVel = 0; walkGlide = 0; focusTree = null; focusFrame = 0;
+  function playerPathT() { return nearestWalkT(player.x, player.z); }
+
+  /* ---- 여행자 이동 · 아장아장 애니메이션 (매 프레임) ---- */
+  function updatePlayer(dt, t) {
+    const x0 = player.x, z0 = player.z;
+    let moved = 0;
+    if (player.moving && player.route.length) {
+      let remain = player.speed * dt, guard = 0;
+      while (remain > 0 && player.route.length && guard < 8) {
+        guard += 1;
+        const wp = player.route[0];
+        const dx = wp.x - player.x, dz = wp.z - player.z, d = Math.hypot(dx, dz);
+        if (d <= remain + 1e-6) { player.x = wp.x; player.z = wp.z; remain -= d; player.route.shift(); }
+        else { player.x += dx / d * remain; player.z += dz / d * remain; remain = 0; }
+      }
+      moved = Math.hypot(player.x - x0, player.z - z0);
+      if (!player.route.length) {
+        player.moving = false; player.dashing = false;
+        const cb = player.arrive; player.arrive = null;
+        if (cb) { try { cb(); } catch (e) { /* ignore */ } }
+      }
+    }
+    /* 몸 방향: 실제 이동 방향을 향해 부드럽게 회전 */
+    if (moved > 1e-4) {
+      const hx = player.x - x0, hz = player.z - z0;
+      const targetYaw = Math.atan2(hx, hz);
+      player.yaw = wrapAngle(player.yaw + wrapAngle(targetYaw - player.yaw) * (1 - Math.exp(-dt * CHAR_TURN_RATE)));
+      /* 화면 기준 좌우 반전: 이동 방향을 카메라 오른쪽 벡터(−cos yaw, sin yaw)에 투영 */
+      const side = -hx * Math.cos(cam.yaw) + hz * Math.sin(cam.yaw);
+      if (Math.abs(side) > moved * 0.08) player.flipTarget = side >= 0 ? 1 : -1;
+    }
+    player.flip += (player.flipTarget - player.flip) * Math.min(1, dt * 16);
+    const movingNow = moved > 1e-4;
+    const speedNow = dt > 0 ? moved / dt : 0;
+    const ampTarget = movingNow ? clamp(speedNow / (player.dashing ? CHAR_DASH_SPEED * 0.6 : CHAR_WALK_SPEED * 0.55), 0.3, 1) : 0;
+    player.stepAmp += (ampTarget - player.stepAmp) * Math.min(1, dt * (movingNow ? 10 : 7));
+    if (player.stepAmp < 0.002) player.stepAmp = 0;
+    if (movingNow) player.walkPhase += dt * CHAR_STEP_RATE * (player.dashing ? 1.7 : clamp(speedNow / CHAR_WALK_SPEED, 0.6, 1.25));
+    /* 지면 높이 추종(징검다리는 수면 위 최저 높이) */
+    const gy = groundYAt(player.x, player.z);
+    player.y += (gy - player.y) * Math.min(1, dt * 12);
   }
-  function assignCamTarget() { cam.pathT = camT.pathT; cam.yawOffset = camT.yawOffset; cam.pitch = camT.pitch; cam.zoom = camT.zoom; cam.baseYaw = headingAt(cam.pathT); }
+  function updateCharacter(t) {
+    charMat.uniforms.uTime.value = t;
+    charMat.uniforms.uCam.value.copy(camera.position);
+    charMat.uniforms.uPos.value.set(player.x, player.y + 0.02, player.z);
+    charMat.uniforms.uScale.value.set(CHAR_H * CHAR_ASPECT, CHAR_H);
+    charMat.uniforms.uFlip.value = Math.abs(player.flip) < 0.25 ? (player.flip < 0 ? -0.25 : 0.25) : player.flip;
+    const anim = reducedMotion ? 0 : 1;
+    charMat.uniforms.uHop.value = anim ? Math.abs(Math.sin(player.walkPhase)) * CHAR_HOP_H * player.stepAmp : 0;
+    charMat.uniforms.uTilt.value = anim ? (Math.sin(player.walkPhase) * 1.1 + player.flipTarget * 0.45) * CHAR_TILT * player.stepAmp : 0;
+    charMat.uniforms.uBreath.value = anim ? Math.sin(t * CHAR_BREATH_RATE) * (1 - player.stepAmp) : 0;
+    /* 발밑 그림자 + 은은한 발밑 빛무리 (지면 기울기에 맞춰 누워 경사면에 묻히지 않게) */
+    const gy = groundYAt(player.x, player.z);
+    terrainNormal(player.x, player.z, _n);
+    charGround.quaternion.setFromUnitVectors(_up, _n);
+    charGround.position.set(player.x, gy + 0.085, player.z);
+    const sc = CHAR_SHADOW_SIZE * (anim ? 1 + Math.sin(t * 1.7) * 0.025 : 1);
+    charGround.scale.set(sc, 1, sc);
+    charGroundMat.opacity = reducedMotion ? 0.9 : 0.86 + 0.14 * Math.sin(t * 1.9);
+  }
+
+  function resetWalk() {
+    const s = sampleWalk(0);
+    placePlayerAt(s.x, s.z, Math.atan2(s.fx, s.fz));
+    camT.yaw = Math.atan2(s.fx, s.fz); camT.pitch = CAM_PITCH_THIRD; camT.zoom = 1;
+    cam.yaw = camT.yaw; cam.pitch = camT.pitch; cam.zoom = camT.zoom;
+    focusTree = null; focusFrame = 0; zoneSyncKey = "";
+    snapCam();
+  }
+  function releaseFocus() { focusTree = null; camT.pitch = CAM_PITCH_THIRD; }
+  function treePitchFor(tree) {
+    return clamp(CAM_PITCH_THIRD + clamp((tree.h - 2.6) * 0.035, -0.04, 0.11), CAM_PITCH_MIN, CAM_PITCH_MAX);
+  }
+  function treeStandPoint(tree) {
+    /* 나무 앞(현재 캐릭터 쪽) 적정 거리 — 캐릭터 뒤 카메라가 나무를 바라보는 구도 */
+    let dx = player.x - tree.x, dz = player.z - tree.z, l = Math.hypot(dx, dz);
+    if (l < 0.3) { dx = -Math.sin(cam.yaw); dz = -Math.cos(cam.yaw); l = 1; }
+    return resolveWalkTarget(tree.x + dx / l * TREE_STAND_DIST, tree.z + dz / l * TREE_STAND_DIST);
+  }
   function focusOnTree(tree, instant) {
     focusTree = tree;
-    const v = treeViewFor(tree);
-    camT.pathT = clamp(v.t, 0, 1); camT.yawOffset = v.yawOffset; camT.pitch = v.pitch;
-    walkVel = 0; walkGlide = 0.85;
+    const sp = treeStandPoint(tree);
+    const yawToTree = Math.atan2(tree.x - sp.x, tree.z - sp.z);
     focusFrame = cardOpen ? 1 : 0;
-    if (instant) { assignCamTarget(); focusFrame = cardOpen ? 1 : 0; }
+    if (instant) {
+      placePlayerAt(sp.x, sp.z, yawToTree);
+      camT.yaw = yawToTree; camT.pitch = treePitchFor(tree);
+      cam.yaw = camT.yaw; cam.pitch = camT.pitch; focusFrame = cardOpen ? 1 : 0;
+      snapCam();
+    } else {
+      setPlayerRoute(planRoute(player.x, player.z, sp.x, sp.z), { ring: false });
+      camT.yaw = yawToTree; camT.pitch = treePitchFor(tree);
+    }
+    zoneSyncKey = "";
   }
-  function releaseFocus() { focusTree = null; camT.pitch = PITCH_BASE; }
-  function snapToZone(zoneKey) {
+  function snapToZone(zoneKey, instant) {
     const z = ZONE_WALK[zoneKey];
     if (!z) return false;
     focusTree = null;
-    walkVel = 0; walkGlide = 0.9;
-    camT.pathT = z.t; camT.yawOffset = z.yaw || 0; camT.pitch = PITCH_BASE;
+    const s = sampleWalk(z.t);
+    const yaw = headingAt(z.t) + (z.yaw || 0);
+    if (instant) {
+      placePlayerAt(s.x, s.z, yaw);
+      camT.yaw = yaw; camT.pitch = CAM_PITCH_THIRD;
+      cam.yaw = camT.yaw; cam.pitch = camT.pitch; cam.zoom = camT.zoom;
+      snapCam();
+    } else {
+      const target = resolveWalkTarget(s.x, s.z);
+      setPlayerRoute(planRoute(player.x, player.z, target.x, target.z), { dash: true });
+      camT.yaw = yaw; camT.pitch = CAM_PITCH_THIRD;
+    }
     zoneSyncKey = zoneKey;
     return true;
   }
   function clampCamTarget() {
-    camT.pathT = clamp(camT.pathT, 0, 1);
-    camT.yawOffset = clamp(camT.yawOffset, -YAW_LIMIT, YAW_LIMIT);
-    camT.pitch = clamp(camT.pitch, -0.30, 0.34);
+    camT.yaw = wrapAngle(camT.yaw);
+    camT.pitch = clamp(camT.pitch, CAM_PITCH_MIN, CAM_PITCH_MAX);
     camT.zoom = clamp(camT.zoom, ZOOM_MIN, ZOOM_MAX);
   }
 
@@ -2321,6 +2823,34 @@ export async function create({ host, api, flags = {} }) {
     if (bestSlot) return { kind: "slot", slot: bestSlot };
     return null;
   }
+  /* 땅(지면) 탭: 화면 광선을 지형 높이와 대조하며 내려가 처음 만나는 지면 좌표(물 위면 수면 아래 지형) */
+  function groundPick(clientX, clientY) {
+    const { w, h } = viewportSize();
+    const r = canvas.getBoundingClientRect();
+    const px = clientX - r.left, py = clientY - r.top;
+    _ndc.set((px / w) * 2 - 1, -(py / h) * 2 + 1);
+    _ray.setFromCamera(_ndc, camera);
+    const o = _ray.ray.origin, d = _ray.ray.direction;
+    if (d.y > -0.015) return null;   // 하늘·수평선 쪽 광선은 지면과 만나지 않음
+    let prev = 0.6;
+    let prevDiff = (o.y + d.y * prev) - getTerrainHeight(o.x + d.x * prev, o.z + d.z * prev);
+    for (let dist = 1.1; dist <= 75; dist += 0.55) {
+      const x = o.x + d.x * dist, y = o.y + d.y * dist, z = o.z + d.z * dist;
+      const diff = y - getTerrainHeight(x, z);
+      if (diff <= 0 && prevDiff > 0) {
+        let a = prev, b = dist;
+        for (let i = 0; i < 10; i++) {
+          const m = (a + b) * 0.5;
+          const mm = (o.y + d.y * m) - getTerrainHeight(o.x + d.x * m, o.z + d.z * m);
+          if (mm > 0) a = m; else b = m;
+        }
+        const th = (a + b) * 0.5, hx = o.x + d.x * th, hz = o.z + d.z * th;
+        return { x: hx, y: getTerrainHeight(hx, hz), z: hz };
+      }
+      prev = dist; prevDiff = diff;
+    }
+    return null;
+  }
 
   /* ---- 2D DOM 브리지 (합성 클릭 → 기존 forest-world.js 핸들러) ---- */
   function cssEsc(v) { return (window.CSS && typeof window.CSS.escape === "function") ? window.CSS.escape(v) : String(v).replace(/["\\]/g, "\\$&"); }
@@ -2343,19 +2873,18 @@ export async function create({ host, api, flags = {} }) {
   }
 
   /* ---- Pointer / wheel / keyboard ---- */
-  function yawPerPx() { return YAW_LIMIT / Math.max(220, YAW_DRAG_FRAC * viewportSize().w); }   // 화면 폭의 80% 드래그 = ±90° (어지러움 완화: 기존 62%)
+  function yawPerPx() { return YAW_LIMIT / Math.max(220, YAW_DRAG_FRAC * viewportSize().w); }   // 화면 폭의 80% 드래그 = ±90° (기존 어지러움 완화 값 유지)
   function onPointerDown(e) {
     e.stopPropagation();
     if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 2) return;
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointers.size === 1) {
-      dragMoved = 0; downTime = performance.now(); lastMoveAt = downTime; dragging = true; panOrbit = (e.button === 2) || e.shiftKey;
-      walkVel = 0; walkGlide = 0;
+      dragMoved = 0; dragAccX = 0; dragAccY = 0; downTime = performance.now(); lastMoveAt = downTime; dragging = true; panOrbit = (e.button === 2) || e.shiftKey;
       canvas.classList.add("is-dragging");
     } else if (pointers.size === 2) {
       const p = [...pointers.values()]; pinchDist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
-      dragging = false; walkVel = 0;
+      dragging = false;
     }
     if (e.cancelable) e.preventDefault();
   }
@@ -2366,29 +2895,26 @@ export async function create({ host, api, flags = {} }) {
     p.x = e.clientX; p.y = e.clientY;
     if (pointers.size === 2) {
       const ps = [...pointers.values()]; const d = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
-      if (pinchDist > 0 && d > 1) camT.zoom = clamp(camT.zoom * d / pinchDist, ZOOM_MIN, ZOOM_MAX);   // 두 손가락 벌리면 줌인
+      if (pinchDist > 0 && d > 1) camT.zoom = clamp(camT.zoom * d / pinchDist, ZOOM_MIN, ZOOM_MAX);   // 두 손가락 벌리면 줌인(카메라 거리)
       pinchDist = d; dragMoved += Math.abs(dx) + Math.abs(dy);
       return;
     }
     if (!dragging) return;
     dragMoved += Math.abs(dx) + Math.abs(dy);
+    /* 탭과 드래그 구분(9px): 아주 작은 흔들림은 시점을 건드리지 않아 탭 이동이 안정적 */
+    if (dragMoved < TAP_MOVE_PX) { dragAccX += dx; dragAccY += dy; return; }
+    if (focusTree) { focusTree = null; camT.pitch = CAM_PITCH_THIRD; }   // 직접 움직이면 선택 나무 고정만 풀림(카드는 그대로)
+    const mx = dx + dragAccX, my = dy + dragAccY; dragAccX = 0; dragAccY = 0;
     if (panOrbit) {
-      /* 우클릭/Shift: 걷지 않고 시선만 좌우로 */
-      camT.yawOffset = clamp(camT.yawOffset - dx * yawPerPx(), -YAW_LIMIT, YAW_LIMIT);
+      /* 우클릭/Shift: 시선만 좌우로 */
+      camT.yaw = wrapAngle(camT.yaw - mx * yawPerPx());
       clampCamTarget();
       return;
     }
-    if (focusTree) { focusTree = null; camT.pitch = PITCH_BASE; }   // 직접 움직이면 선택 나무 고정만 풀림(카드는 그대로)
-    const now = performance.now();
-    const dtm = clamp((now - lastMoveAt) / 1000, 0.008, 0.12); lastMoveAt = now;
-    /* 위/아래 드래그: 오솔길을 따라 앞/뒤로 산책 — 위로 끌면(dy<0) 앞으로(pathT 증가) */
-    const dT = -dy * WALK_M_PER_PX / walkPath.total;
-    camT.pathT = clamp(camT.pathT + dT, 0, 1);
-    /* 좌/우 드래그: 길 진행 방향 기준 ±90° 고개 돌리기 (오른쪽으로 끌면 오른쪽을 봅니다) */
-    camT.yawOffset = clamp(camT.yawOffset - dx * yawPerPx(), -YAW_LIMIT, YAW_LIMIT);
-    /* 손을 떼면 살짝 미끄러지도록 최근 속도 기록 */
-    const inst = clamp(dT / dtm, -WALK_VEL_MAX, WALK_VEL_MAX);
-    walkVel = clamp(walkVel * 0.55 + inst * 0.45, -WALK_VEL_MAX, WALK_VEL_MAX);
+    /* 좌/우 드래그: 캐릭터 둘레로 시점만 부드럽게 회전(손을 떼면 그 자리에 머묾 — 튕김 없음) */
+    camT.yaw = wrapAngle(camT.yaw - mx * yawPerPx());
+    /* 위/아래 드래그: 시선 기울기 미세 조절 */
+    camT.pitch = clamp(camT.pitch - my * PITCH_PER_PX, CAM_PITCH_MIN, CAM_PITCH_MAX);
     clampCamTarget();
   }
   function onPointerUp(e) {
@@ -2400,26 +2926,30 @@ export async function create({ host, api, flags = {} }) {
       canvas.classList.remove("is-dragging");
       const wasDragging = dragging;
       dragging = false;
-      if (wasDragging && wasSingle && dragMoved < 8 && performance.now() - downTime < 650) {
-        walkVel = 0;
+      if (wasDragging && wasSingle && dragMoved < TAP_MOVE_PX && performance.now() - downTime < 650) {
         handleTap(e.clientX, e.clientY);
-      }   /* 손을 뗀 직후의 관성(walkVel)은 updateScene 이 시간에 따라 줄이며 이어 걷습니다 */
+      }
     }
   }
   function handleTap(clientX, clientY) {
-    /* 온기 칩(또는 이름표 근처)을 탭하면 그 나무의 관찰 카드를 엽니다 — 그 외에는 기존 픽 그대로 */
+    /* 온기 칩을 탭하면 그 나무의 관찰 카드를 엽니다 — 그 외에는 나무/빈 자리 픽, 아니면 땅 탭 이동 */
     const chipTree = chipTapAt(clientX, clientY);
     if (chipTree) { tapTree(chipTree); return; }
     const hit = pickAt(clientX, clientY);
-    if (!hit) return;
-    if (hit.kind === "tree") {
-      tapTree(hit.tree);
-    } else if (hit.kind === "slot") {
-      const s = hit.slot;
-      const m = slotMarkers.find((x) => x.slotId === s.slotId);
-      if (m) { m.pulse = T; }
-      clickSlotVia2D(s.slotId);
-    }
+    if (hit && hit.kind === "tree") { tapTree(hit.tree); return; }
+    if (hit && hit.kind === "slot") { tapSlot(hit.slot); return; }
+    /* 장식 나무·그 외 — 그 뒤의 땅 좌표로 걸어갑니다(장식 나무 자체는 반응 없음) */
+    const g = groundPick(clientX, clientY);
+    if (g) walkToPoint(g.x, g.z);
+  }
+  function tapSlot(s) {
+    const m = slotMarkers.find((x) => x.slotId === s.slotId);
+    if (m) { m.pulse = T; }
+    let dx = player.x - s.x, dz = player.z - s.z, l = Math.hypot(dx, dz);
+    if (l < 0.3) { dx = -Math.sin(cam.yaw); dz = -Math.cos(cam.yaw); l = 1; }
+    const sp = resolveWalkTarget(s.x + dx / l * SLOT_STAND_DIST, s.z + dz / l * SLOT_STAND_DIST);
+    setPlayerRoute(planRoute(player.x, player.z, sp.x, sp.z), { ring: true });
+    clickSlotVia2D(s.slotId);
   }
   function tapTree(tr) {
     doClick(tr);
@@ -2435,15 +2965,14 @@ export async function create({ host, api, flags = {} }) {
   function onWheel(e) {
     e.preventDefault(); e.stopPropagation();
     if (e.ctrlKey) {
-      /* 트랙패드 핀치 → 시야 줌 */
+      /* 트랙패드 핀치 → 카메라 거리 줌 */
       camT.zoom = clamp(camT.zoom * Math.exp(-e.deltaY * 0.01), ZOOM_MIN, ZOOM_MAX);
       clampCamTarget();
       return;
     }
-    if (focusTree) { focusTree = null; camT.pitch = PITCH_BASE; }
-    /* 휠: 오솔길을 따라 앞/뒤로 (위로 굴리면 deltaY<0 → 앞으로) */
-    camT.pathT = clamp(camT.pathT - e.deltaY * WHEEL_M_PER_UNIT / walkPath.total, 0, 1);
-    walkVel = 0;
+    if (focusTree) { focusTree = null; camT.pitch = CAM_PITCH_THIRD; }
+    /* 휠: 캐릭터와 카메라 거리 조절(위로 굴리면 가까이) */
+    camT.zoom = clamp(camT.zoom * Math.exp(-e.deltaY * 0.0012), ZOOM_MIN, ZOOM_MAX);
     clampCamTarget();
   }
   function onContextMenu(e) { e.preventDefault(); e.stopPropagation(); }
@@ -2452,11 +2981,11 @@ export async function create({ host, api, flags = {} }) {
     const tag = (e.target && e.target.tagName) || "";
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) || (e.target && e.target.isContentEditable)) return;
     const k = e.key;
-    const step = 2.4 / walkPath.total;
-    if (k === "w" || k === "W" || k === "ArrowUp") { if (focusTree) { focusTree = null; camT.pitch = PITCH_BASE; } camT.pathT = clamp(camT.pathT + step, 0, 1); clampCamTarget(); }
-    else if (k === "s" || k === "S" || k === "ArrowDown") { if (focusTree) { focusTree = null; camT.pitch = PITCH_BASE; } camT.pathT = clamp(camT.pathT - step, 0, 1); clampCamTarget(); }
-    else if (k === "a" || k === "A" || k === "ArrowLeft") { camT.yawOffset = clamp(camT.yawOffset + 0.11, -YAW_LIMIT, YAW_LIMIT); clampCamTarget(); }
-    else if (k === "d" || k === "D" || k === "ArrowRight") { camT.yawOffset = clamp(camT.yawOffset - 0.11, -YAW_LIMIT, YAW_LIMIT); clampCamTarget(); }
+    const fx = Math.sin(cam.yaw), fz = Math.cos(cam.yaw);
+    if (k === "w" || k === "W" || k === "ArrowUp") { if (focusTree) { focusTree = null; camT.pitch = CAM_PITCH_THIRD; } walkToPoint(player.x + fx * 2.4, player.z + fz * 2.4); }
+    else if (k === "s" || k === "S" || k === "ArrowDown") { if (focusTree) { focusTree = null; camT.pitch = CAM_PITCH_THIRD; } walkToPoint(player.x - fx * 2.4, player.z - fz * 2.4); }
+    else if (k === "a" || k === "A" || k === "ArrowLeft") { camT.yaw = wrapAngle(camT.yaw + 0.11); clampCamTarget(); }
+    else if (k === "d" || k === "D" || k === "ArrowRight") { camT.yaw = wrapAngle(camT.yaw - 0.11); clampCamTarget(); }
     else if (k === "+" || k === "=") { camT.zoom = clamp(camT.zoom * 1.12, ZOOM_MIN, ZOOM_MAX); clampCamTarget(); }
     else if (k === "-" || k === "_") { camT.zoom = clamp(camT.zoom / 1.12, ZOOM_MIN, ZOOM_MAX); clampCamTarget(); }
   }
@@ -2537,9 +3066,18 @@ export async function create({ host, api, flags = {} }) {
       }
     } else {
       for (const t of realTrees) {
+        /* 카메라 바로 앞을 스치거나, 카메라–여행자 시선을 가로막는 나무만 옅게(캐릭터가 나무 뒤로 숨지 않게) */
         let want = 1;
         const dc = Math.hypot(camera.position.x - t.x, camera.position.z - t.z);
-        if (dc < 1.9) want = smooth(0.6, 1.9, dc);   // 걷다가 카메라가 나무를 스칠 때만 옅게(경로는 나무와 2.3m 이상)
+        if (dc < 2.4) want = smooth(0.8, 2.4, dc);
+        const ax = camera.position.x - player.x, az = camera.position.z - player.z;
+        const l2 = ax * ax + az * az || 1;
+        const s = ((t.x - player.x) * ax + (t.z - player.z) * az) / l2;      // 0=여행자, 1=카메라
+        if (s > 0.06 && s < 0.94) {
+          const px = player.x + ax * s, pz = player.z + az * s;
+          const d = Math.hypot(t.x - px, t.z - pz), r = Math.max(0.9, t.w * 0.42);
+          if (d < r) want = Math.min(want, smooth(r * 0.45, r, d));
+        }
         t.fadeTarget = want;
       }
     }
@@ -2557,7 +3095,6 @@ export async function create({ host, api, flags = {} }) {
      ============================================================ */
   const MOOD_COLOR_KEYS = ["fog", "sun", "hemiSky", "hemiGround", "tint", "warm", "waterDeep", "waterShallow", "foam", "waterSun", "god", "pollen", "skyTop", "skyMid", "skyHorizon"];
   const MOOD_NUM_KEYS = ["fogDensity", "sunI", "hemiI", "warmAmt", "godOp"];
-  let timeSlot = "day";
   let moodAnimating = true;
   function snapMood() {
     for (const key of MOOD_NUM_KEYS) cur[key] = moodTarget[key];
@@ -2569,9 +3106,11 @@ export async function create({ host, api, flags = {} }) {
   }
   function setTime(slot) {
     const key = ["morning", "day", "sunset", "night"].includes(slot) ? slot : "day";
+    const changed = key !== timeSlot;
     timeSlot = key;
     moodTarget = MOODS[key] || MOODS.day;
     moodAnimating = true;
+    if (changed) refreshLabelTheme();      // 라벨(캔버스)도 밤 팔레트로 다시 그림
     if (reducedMotion) snapMood();
   }
   function stepMood(dt) {
@@ -2619,6 +3158,8 @@ export async function create({ host, api, flags = {} }) {
       m.uniforms.uTint.value.copy(cur.c_tint); m.uniforms.uWarm.value.copy(cur.c_warm); m.uniforms.uWarmAmt.value = cur.warmAmt;
       m.uniforms.uFogColor.value.copy(scene.fog.color); m.uniforms.uFogDensity.value = scene.fog.density;
     }
+    charMat.uniforms.uTint.value.copy(cur.c_tint); charMat.uniforms.uWarm.value.copy(cur.c_warm); charMat.uniforms.uWarmAmt.value = cur.warmAmt;
+    charMat.uniforms.uFogColor.value.copy(scene.fog.color); charMat.uniforms.uFogDensity.value = scene.fog.density;
     if (godRayMat) { godRayMat.uniforms.uColor.value.copy(cur.c_god); godRayMat.uniforms.uGodOp.value = cur.godOp; }
     if (pollen) { pollen.mat.uniforms.uColor.value.copy(cur.c_pollen); pollen.mat.uniforms.uFogColor.value.copy(scene.fog.color); pollen.mat.uniforms.uFogDensity.value = scene.fog.density; }
   }
@@ -2637,39 +3178,31 @@ export async function create({ host, api, flags = {} }) {
     return !!ov && !ov.classList.contains("hidden");
   }
   function updateScene(t, dt) {
-    /* camera easing: 오솔길 산책(관성) + 고개 돌리기 + 줌 */
-    if (dragging) {
-      if (performance.now() - lastMoveAt > 80) walkVel *= Math.exp(-dt * 16);   // 누른 채 멈추면 미끄러짐 소멸
-    } else if (Math.abs(walkVel) > 0.0004) {
-      camT.pathT = clamp(camT.pathT + walkVel * dt, 0, 1);
-      walkVel *= Math.exp(-dt * WALK_INERTIA);
-      if (camT.pathT <= 0 || camT.pathT >= 1) walkVel = 0;
-    } else walkVel = 0;
-    /* 어지러움 완화: 위치(8.2/s)·시선(7.0/s) 추종을 종전 9.5/s 보다 부드럽게. 비행(focusTree)·구역 이동(walkGlide)은 비례해 느려짐 */
-    const kPath = 1 - Math.exp(-dt * (focusTree ? 3.0 : (walkGlide > 0 ? 4.6 : WALK_FOLLOW)));
-    const kRot = 1 - Math.exp(-dt * (focusTree ? 2.6 : (walkGlide > 0 ? 4.0 : YAW_FOLLOW)));
-    if (walkGlide > 0) walkGlide = Math.max(0, walkGlide - dt);
-    cam.pathT += (camT.pathT - cam.pathT) * kPath;
-    cam.yawOffset += (camT.yawOffset - cam.yawOffset) * kRot;
+    /* 1) 여행자 이동 · 아장아장 애니메이션 */
+    updatePlayer(dt, t);
+    /* 2) 3인칭 추적 카메라: 시선 목표(yaw·pitch·zoom) 추종 → 위치·시선을 캐릭터에 맞춰 댐핑 */
+    const kRot = 1 - Math.exp(-dt * (focusTree ? 2.8 : CAM_YAW_FOLLOW));
+    cam.yaw = wrapAngle(cam.yaw + wrapAngle(camT.yaw - cam.yaw) * kRot);
     cam.pitch += (camT.pitch - cam.pitch) * kRot;
     cam.zoom += (camT.zoom - cam.zoom) * Math.min(1, dt * 10);
-    /* 길이 굽는 곳에서도 고개가 훅 꺾이지 않게: 진행 방향(cam.baseYaw)은 최대 약 57°/s 로 따라갑니다(기존 77°/s) */
-    const swHead = sampleWalk(cam.pathT);
-    const headGoal = Math.atan2(swHead.fx, swHead.fz);
-    const dyaw = Math.atan2(Math.sin(headGoal - cam.baseYaw), Math.cos(headGoal - cam.baseYaw));
-    const maxTurn = PATH_TURN_MAX * dt;
-    cam.baseYaw += clamp(dyaw * (1 - Math.exp(-dt * PATH_TURN_FOLLOW)), -maxTurn, maxTurn);
-    cam.baseYaw = Math.atan2(Math.sin(cam.baseYaw), Math.cos(cam.baseYaw));
-    /* 걷는 속도에 맞춘 아주 옅은 발걸음 흔들림(0.030m) */
-    const speedM = dt > 0 ? Math.abs(camT.pathT - prevWalkT) / dt * walkPath.total : 0;
-    prevWalkT = camT.pathT;
-    bobAmp += (clamp(speedM / 3.2, 0, 1) - bobAmp) * Math.min(1, dt * 3.5);
-    bobY = reducedMotion ? 0 : Math.sin(t * BOB_RATE) * BOB_AMP * bobAmp;
+    cameraDesired(_camDes);
+    if (!camSnapped) {
+      cam.x = _camDes.x; cam.y = _camDes.y; cam.z = _camDes.z;
+      cam.lx = _camDes.lx; cam.ly = _camDes.ly; cam.lz = _camDes.lz;
+      camSnapped = true;
+    } else {
+      const kPos = 1 - Math.exp(-dt * (focusTree ? 5.0 : CAM_POS_FOLLOW));
+      const kLook = 1 - Math.exp(-dt * (focusTree ? 5.5 : CAM_LOOK_FOLLOW));
+      cam.x += (_camDes.x - cam.x) * kPos; cam.y += (_camDes.y - cam.y) * kPos; cam.z += (_camDes.z - cam.z) * kPos;
+      cam.lx += (_camDes.lx - cam.lx) * kLook; cam.ly += (_camDes.ly - cam.ly) * kLook; cam.lz += (_camDes.lz - cam.lz) * kLook;
+    }
     const frameTarget = (focusTree && cardOpen) ? 1 : 0;
     focusFrame += (frameTarget - focusFrame) * Math.min(1, dt * 5.5);
     if (Math.abs(focusFrame - frameTarget) < 0.002) focusFrame = frameTarget;
     applyCamera();
     sky.position.copy(camera.position);
+    updateCharacter(t);
+    updateDestRing(t);
 
     waterUniforms.uTime.value = t; waterUniforms.uCam.value.copy(camera.position);
     groundUniforms.uTime.value = t;
@@ -2836,8 +3369,8 @@ export async function create({ host, api, flags = {} }) {
   }
   /* 걷는 위치가 구역 경계를 넘으면 2D 구역 버튼 하이라이트도 따라 옮깁니다(2D 카메라 이동은 화면에 보이지 않음). */
   function syncZoneHighlight() {
-    if (disposed || !active || dragging || focusTree || cardOpen) return;
-    const key = zoneKeyAtT(camT.pathT);
+    if (disposed || !active || dragging || focusTree || cardOpen || player.moving) return;
+    const key = zoneKeyAtT(playerPathT());
     if (key === zoneSyncKey) return;
     zoneSyncKey = key;
     try { if (api && typeof api.focusZone === "function") api.focusZone(key); } catch (e) { /* ignore */ }
@@ -2892,7 +3425,6 @@ export async function create({ host, api, flags = {} }) {
       lastMirror.zoom = st && typeof st.zoom === "number" ? st.zoom : 0.7;
       zoneSyncKey = "";
       resetWalk();
-      assignCamTarget();
       startLoop();
       later(applyHintText3D, 120);
     }
@@ -2924,12 +3456,14 @@ export async function create({ host, api, flags = {} }) {
   function updateDebugPanel() {
     if (!dbgText) return;
     const b = lastBuilt;
-    const s = sampleWalk(cam.pathT);
+    const tN = playerPathT();
+    const yawOff = wrapAngle(cam.yaw - headingAt(tN));
     dbgText.textContent = `fps ${fpsAvg.toFixed(0)} · frame ${frameMsAvg.toFixed(1)}ms · tier ${tier}${softwareGL ? " (sw)" : ""}\n`
       + `call ${renderer.info.render.calls} · tri ${renderer.info.render.triangles}\n`
       + `sector ${currentSector} · trees ${b.trees} · empty ${b.empty} · deco ${b.deco || 0} · props ${b.props}\n`
-      + `pathT ${cam.pathT.toFixed(3)} (${(cam.pathT * walkPath.total).toFixed(1)}m/${walkPath.total.toFixed(0)}m) · yaw ${(cam.yawOffset * 180 / PI).toFixed(0)}° · zoom ${cam.zoom.toFixed(2)}\n`
-      + `pos x ${s.x.toFixed(1)} z ${s.z.toFixed(1)} y ${(s.y + EYE_H).toFixed(1)} · gy ${s.y.toFixed(1)} · heading ${(Math.atan2(s.fx, s.fz) * 180 / PI).toFixed(0)}°\n`
+      + `pathT ${tN.toFixed(3)} (${(tN * walkPath.total).toFixed(1)}m/${walkPath.total.toFixed(0)}m) · yaw ${(cam.yaw * 180 / PI).toFixed(0)}° (길 기준 ${(yawOff * 180 / PI).toFixed(0)}°) · zoom ${cam.zoom.toFixed(2)}\n`
+      + `player x ${player.x.toFixed(1)} z ${player.z.toFixed(1)} y ${player.y.toFixed(1)} · yaw ${(player.yaw * 180 / PI).toFixed(0)}° · ${player.moving ? (player.dashing ? "돌진" : "걷는 중") : "정지"}\n`
+      + `cam x ${camera.position.x.toFixed(1)} y ${camera.position.y.toFixed(1)} z ${camera.position.z.toFixed(1)} · dist ${(Math.hypot(camera.position.x - player.x, camera.position.y - player.y, camera.position.z - player.z)).toFixed(1)}m\n`
       + `focus ${focusTree ? focusTree.garden_name : "-"} · fade [${blockerIds.map((id) => { const t = realTrees.find((x) => x.user_id === id); return t ? t.garden_name + " " + t.fade.toFixed(2) : id; }).join(", ")}]\n`
       + `time ${timeSlot} · ${glInfo.slice(0, 24)}`;
   }
@@ -2962,7 +3496,7 @@ export async function create({ host, api, flags = {} }) {
       applyMood();
       await loadSector(sector, { resetView: true });
       if (st && st.selectedUserId) await focusUser(st.selectedUserId);
-      assignCamTarget();
+      if (!camSnapped) snapCam();
       applyCamera();
       updateScene(0, 0.016);
       render();
@@ -2979,7 +3513,8 @@ export async function create({ host, api, flags = {} }) {
     resume() { if (active && !running) startLoop(); },
     isActive() { return active && !disposed; },
     stats() {
-      const s = sampleWalk(cam.pathT);
+      const tN = playerPathT();
+      const yawOff = wrapAngle(cam.yaw - headingAt(tN));
       return {
         version: VERSION, tier, softwareGL, sector: currentSector, time: timeSlot,
         trees: realTrees.length, emptySlots: emptySlots.length, built: lastBuilt,
@@ -2987,12 +3522,22 @@ export async function create({ host, api, flags = {} }) {
         calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
         fps: Math.round(fpsAvg), frameMs: Math.round(frameMsAvg * 10) / 10,
         cam: {
-          pathT: Math.round(cam.pathT * 10000) / 10000, yawOffset: Math.round(cam.yawOffset * 1000) / 1000, yawDeg: Math.round(cam.yawOffset * 180 / PI * 10) / 10,
-          pitch: Math.round(cam.pitch * 1000) / 1000, zoom: Math.round(cam.zoom * 100) / 100,
-          x: Math.round(s.x * 100) / 100, y: Math.round((s.y + EYE_H) * 100) / 100, z: Math.round(s.z * 100) / 100, ground: Math.round(s.y * 100) / 100,
-          headingDeg: Math.round(Math.atan2(s.fx, s.fz) * 180 / PI * 10) / 10, pathLen: Math.round(walkPath.total * 10) / 10,
+          pathT: Math.round(tN * 10000) / 10000, yaw: Math.round(cam.yaw * 1000) / 1000, yawDeg: Math.round(cam.yaw * 180 / PI * 10) / 10,
+          yawOffset: Math.round(yawOff * 1000) / 1000, pitch: Math.round(cam.pitch * 1000) / 1000, zoom: Math.round(cam.zoom * 100) / 100,
+          x: Math.round(camera.position.x * 100) / 100, y: Math.round(camera.position.y * 100) / 100, z: Math.round(camera.position.z * 100) / 100,
+          dist: Math.round(Math.hypot(camera.position.x - player.x, camera.position.y - player.y, camera.position.z - player.z) * 100) / 100,
+          headingDeg: Math.round(player.yaw * 180 / PI * 10) / 10, pathLen: Math.round(walkPath.total * 10) / 10,
         },
-        focus: focusTree ? { user: focusTree.user_id, name: focusTree.garden_name, slot: focusTree.slotKey } : null,
+        character: {
+          x: Math.round(player.x * 100) / 100, y: Math.round(player.y * 100) / 100, z: Math.round(player.z * 100) / 100,
+          yawDeg: Math.round(player.yaw * 180 / PI * 10) / 10, moving: player.moving, dashing: player.dashing,
+          flip: Math.round(player.flip * 100) / 100, stepAmp: Math.round(player.stepAmp * 100) / 100,
+          hop: Math.round(charMat.uniforms.uHop.value * 1000) / 1000, tilt: Math.round(charMat.uniforms.uTilt.value * 1000) / 1000,
+          size: [Math.round(CHAR_H * CHAR_ASPECT * 100) / 100, CHAR_H],
+        },
+        dest: player.dest ? { x: Math.round(player.dest.x * 100) / 100, z: Math.round(player.dest.z * 100) / 100, left: player.route.length } : null,
+        ring: { active: destRing.active, x: destRing.x, z: destRing.z, opacity: Math.round(destRing.mat.opacity * 100) / 100 },
+        focus: focusTree ? { user: focusTree.user_id, name: focusTree.garden_name, slot: focusTree.slotKey, x: focusTree.x, z: focusTree.z } : null,
         fades: realTrees.map((t) => ({ user: t.user_id, name: t.garden_name, slot: t.slotKey, fade: Math.round(t.fade * 100) / 100, target: Math.round(t.fadeTarget * 100) / 100 })),
         blockers: blockerIds.slice(), clickCount, textureFailures: texFailures.slice(),
         belonging: { glowSpots: belongState.glow, fireflies: belongState.fireflies, beams: belongState.beams, sprouts: belongState.sprouts, chips: belongState.chips, tags: belongState.tags, hint: belongState.hint },
@@ -3042,23 +3587,51 @@ export async function create({ host, api, flags = {} }) {
         };
       },
       getCam() {
-        const s = sampleWalk(cam.pathT);
+        const tN = playerPathT();
+        const yawOff = wrapAngle(cam.yaw - headingAt(tN));
         return {
-          pathT: cam.pathT, yawOffset: cam.yawOffset, yawDeg: Math.round(cam.yawOffset * 180 / PI * 10) / 10, pitch: cam.pitch, zoom: cam.zoom,
-          x: Math.round(s.x * 100) / 100, y: Math.round((s.y + EYE_H + bobY) * 100) / 100, z: Math.round(s.z * 100) / 100, ground: Math.round(s.y * 100) / 100,
-          headingDeg: Math.round(Math.atan2(s.fx, s.fz) * 180 / PI * 10) / 10, pathLen: Math.round(walkPath.total * 10) / 10, walkVel,
+          pathT: tN, yaw: cam.yaw, yawDeg: Math.round(cam.yaw * 180 / PI * 10) / 10, yawOffset: Math.round(yawOff * 10000) / 10000, yawOffsetDeg: Math.round(yawOff * 180 / PI * 10) / 10,
+          pitch: cam.pitch, zoom: cam.zoom, dist: Math.round((CAM_DIST / cam.zoom) * 100) / 100,
+          x: Math.round(player.x * 100) / 100, y: Math.round(camera.position.y * 100) / 100, z: Math.round(player.z * 100) / 100, ground: Math.round(player.y * 100) / 100,
+          camX: Math.round(camera.position.x * 100) / 100, camY: Math.round(camera.position.y * 100) / 100, camZ: Math.round(camera.position.z * 100) / 100,
+          headingDeg: Math.round(player.yaw * 180 / PI * 10) / 10, pathLen: Math.round(walkPath.total * 10) / 10,
+          moving: player.moving, dashing: player.dashing, flip: Math.round(player.flip * 100) / 100,
+          hop: Math.round(charMat.uniforms.uHop.value * 1000) / 1000, tilt: Math.round(charMat.uniforms.uTilt.value * 1000) / 1000,
+          ring: { active: destRing.active, x: Math.round(destRing.x * 100) / 100, z: Math.round(destRing.z * 100) / 100 },
+          dest: player.dest ? { x: Math.round(player.dest.x * 100) / 100, z: Math.round(player.dest.z * 100) / 100, left: player.route.length } : null,
         };
       },
       setCam(extra, instant = true) {
-        for (const key of ["pathT", "yawOffset", "pitch", "zoom"]) if (extra && typeof extra[key] === "number") camT[key] = extra[key];
+        if (extra && typeof extra.pathT === "number") {
+          const s = sampleWalk(clamp(extra.pathT, 0, 1));
+          placePlayerAt(s.x, s.z, Math.atan2(s.fx, s.fz));
+          camT.yaw = Math.atan2(s.fx, s.fz);
+        }
+        if (extra && typeof extra.yaw === "number") camT.yaw = extra.yaw;
+        else if (extra && typeof extra.yawOffset === "number") camT.yaw = headingAt(playerPathT()) + extra.yawOffset;
+        if (extra && typeof extra.pitch === "number") camT.pitch = extra.pitch;
+        if (extra && typeof extra.zoom === "number") camT.zoom = extra.zoom;
         clampCamTarget();
-        if (instant) assignCamTarget();
+        if (instant) {
+          cam.yaw = camT.yaw; cam.pitch = camT.pitch; cam.zoom = camT.zoom;
+          snapCam();
+        }
         updateScene(T, 0.016); render();
       },
       /* 오솔길 위 위치(pathT)와 시선(yawOffset rad)으로 바로 옮기기(검증 전용) */
-      walk(t, instant = true) { camT.pathT = clamp(t, 0, 1); walkVel = 0; if (instant) cam.pathT = camT.pathT; updateScene(T, 0.016); render(); },
-      look(rad, instant = true) { camT.yawOffset = clamp(rad, -YAW_LIMIT, YAW_LIMIT); if (instant) cam.yawOffset = camT.yawOffset; updateScene(T, 0.016); render(); },
-      zone(zoneKey) { const ok = snapToZone(zoneKey); return ok ? { ...ZONE_WALK[zoneKey] } : null; },
+      walk(t, instant = true) {
+        const p = clamp(t, 0, 1), s = sampleWalk(p);
+        placePlayerAt(s.x, s.z, Math.atan2(s.fx, s.fz));
+        camT.yaw = Math.atan2(s.fx, s.fz); camT.pitch = CAM_PITCH_THIRD;
+        if (instant) { cam.yaw = camT.yaw; cam.pitch = camT.pitch; snapCam(); }
+        updateScene(T, 0.016); render();
+      },
+      look(rad, instant = true) {
+        camT.yaw = wrapAngle(headingAt(playerPathT()) + clamp(rad, -PI, PI));
+        if (instant) cam.yaw = camT.yaw;
+        updateScene(T, 0.016); render();
+      },
+      zone(zoneKey, instant = true) { const ok = snapToZone(zoneKey, instant); return ok ? { ...ZONE_WALK[zoneKey] } : null; },
       zones() { return Object.fromEntries(WALK_ZONE_ORDER.map((k) => [k, { ...ZONE_WALK[k] }])); },
       treeViewFor(userId) { const t = realTrees.find((x) => x.user_id === userId); return t ? treeViewFor(t) : null; },
       pathSamples(step = 20) { const out = []; for (let k = 0; k < WALK_N; k += step) out.push({ t: k / (WALK_N - 1), x: Math.round(walkPath.X[k] * 100) / 100, z: Math.round(walkPath.Z[k] * 100) / 100, y: Math.round(walkPath.Y[k] * 100) / 100 }); return out; },
@@ -3071,6 +3644,37 @@ export async function create({ host, api, flags = {} }) {
       },
       tapAt(x, y) { handleTap(x, y); return true; },
       pickAt,
+      groundPick,
+      /* 땅 탭 이동 검증용: 좌표로 걸어가기 · 목적지 클램프/경로 계획 · 현재 여행자 상태 */
+      walkTo(x, z, opts) { return walkToPoint(x, z, opts || {}); },
+      resolveTarget(x, z) { return resolveWalkTarget(x, z); },
+      planRoute(x, z) { return planRoute(player.x, player.z, x, z); },
+      walkableAt,
+      getPlayer() { return { x: player.x, z: player.z, y: player.y, yaw: player.yaw, moving: player.moving, dashing: player.dashing, route: player.route.map((p) => [p.x, p.z]), dest: player.dest, flip: player.flip, stepAmp: player.stepAmp, hop: charMat.uniforms.uHop.value, tilt: charMat.uniforms.uTilt.value }; },
+      /* 목적지 링 검증용: 메시 상태·정점 월드좌표·화면 투영 */
+      ringStyle(opt) {
+        if (opt && typeof opt.depthTest === "boolean") destRing.mat.depthTest = opt.depthTest;
+        if (opt && typeof opt.vertexColors === "boolean") destRing.mat.vertexColors = opt.vertexColors;
+        if (opt && typeof opt.opacity === "number") destRing.mat.opacity = opt.opacity;
+        if (opt && opt.color !== undefined) destRing.mat.color.set(opt.color);
+        if (opt && typeof opt.scale === "number") destRing.mesh.scale.set(opt.scale, 1, opt.scale);
+        if (opt && opt.freeze) destRing.freeze = true;
+        destRing.mat.needsUpdate = true;
+        return true;
+      },
+      ringProbe() {
+        const pos = destRing.geo.attributes.position.array;
+        const out = { visible: destRing.mesh.visible, inScene: !!destRing.mesh.parent, active: destRing.active, pos: destRing.mesh.position.toArray(), scale: destRing.mesh.scale.toArray(), opacity: Math.round(destRing.mat.opacity * 100) / 100, t0: Math.round(destRing.t0 * 100) / 100, T: Math.round(T * 100) / 100, pts: [] };
+        for (const k of [0, 9, 18, 27]) {
+          const i = k * 4 + 1, o = i * 3;
+          const wx = pos[o] * destRing.mesh.scale.x + destRing.mesh.position.x, wy = pos[o + 1] + destRing.mesh.position.y, wz = pos[o + 2] * destRing.mesh.scale.z + destRing.mesh.position.z;
+          const s = toScreen(wx, wy, wz);
+          out.pts.push({ w: [Math.round(wx * 100) / 100, Math.round(wy * 100) / 100, Math.round(wz * 100) / 100], s: s ? [Math.round(s.x), Math.round(s.y)] : null, terrain: Math.round(getTerrainHeight(wx, wz) * 100) / 100 });
+        }
+        return out;
+      },
+      setPlayer(x, z, yaw) { placePlayerAt(x, z, typeof yaw === "number" ? yaw : undefined); snapCam(); updateScene(T, 0.016); render(); return true; },
+      charInfo() { return { size: [CHAR_H * CHAR_ASPECT, CHAR_H], uPos: charMat.uniforms.uPos.value.toArray(), flip: charMat.uniforms.uFlip.value, hop: charMat.uniforms.uHop.value, tilt: charMat.uniforms.uTilt.value, breath: charMat.uniforms.uBreath.value, ground: charGround.position.toArray(), visible: charMesh.visible, texFailures: texFailures.slice() }; },
       lockFade(name, v) { const t = realTrees.find((x) => x.garden_name === name); if (!t) return false; t.lockedFade = v; t.fade = v; t.fadeTarget = v; t.mat.uniforms.uFade.value = v; updateScene(T, 0.016); render(); return true; },
       runtime() { return { frame: renderer.info.render.frame, running, firstFrameDone, locked: document.hidden, uFade: realTrees.map((t) => [t.garden_name, t.mat && t.mat.uniforms.uFade.value]), vis: realTrees.filter((t) => t.mesh && t.mesh.visible).length }; },
       perf() { return { dpr: renderer.getPixelRatio(), antialias: antialiasOn, canvas: [canvas.width, canvas.height], qualityStep, programs: renderer.info.programs ? renderer.info.programs.length : 0, geometries: renderer.info.memory.geometries, textures: renderer.info.memory.textures, mobileLike, tier }; },
@@ -3091,7 +3695,11 @@ export async function create({ host, api, flags = {} }) {
       renderNow() { updateScene(T, 0.016); render(); },
       snapFades() { updateFades(1, true); for (const t of realTrees) if (t.mat) t.mat.uniforms.uFade.value = clamp(t.fade, 0.0001, 1); stepMood(1); render(); return realTrees.map((t) => [t.garden_name, Math.round(t.fade * 100) / 100]); },
       constants: { EYE_H, PITCH_BASE, YAW_LIMIT, WALK_M_PER_PX, WALK_INERTIA, ZOOM_MIN, ZOOM_MAX, FADE_ALPHA, WATER_FLOOR, pathLen: walkPath.total, ZONE_WALK,
-        YAW_DRAG_FRAC, YAW_FOLLOW, WALK_FOLLOW, PATH_TURN_FOLLOW, PATH_TURN_MAX, BOB_AMP, BOB_RATE, WARM_NEAR, WARM_FULL, WARM_MAX_CHIPS, TAG_FAR, SLOT_HINT_NEAR, SLOT_HINT_FULL },
+        YAW_DRAG_FRAC, YAW_FOLLOW, WALK_FOLLOW, PATH_TURN_FOLLOW, PATH_TURN_MAX, BOB_AMP, BOB_RATE, WARM_NEAR, WARM_FULL, WARM_MAX_CHIPS, TAG_FAR, SLOT_HINT_NEAR, SLOT_HINT_FULL,
+        CHAR_ASPECT, CHAR_H, CHAR_WALK_SPEED, CHAR_DASH_SPEED, CHAR_TURN_RATE, CHAR_STEP_RATE, CHAR_HOP_H, CHAR_TILT, CHAR_BREATH_RATE, CHAR_SHADOW_SIZE,
+        TREE_STAND_DIST, SLOT_STAND_DIST, DEST_RING_LIFE, TAP_MOVE_PX, RIVER_WADE, BRIDGE_HALF, BRIDGE_EXT, WALK_BOUND,
+        CAM_DIST, CAM_PITCH_THIRD, CAM_PITCH_MIN, CAM_PITCH_MAX, CAM_LOOK_H, CAM_AHEAD, CAM_POS_FOLLOW, CAM_LOOK_FOLLOW, CAM_YAW_FOLLOW, CAM_MIN_CLEAR, PITCH_PER_PX,
+        bridge: { bankA: bridgeLine.bankA, bankB: bridgeLine.bankB, len: bridgeLine.len } },
     },
     dispose() {
       if (disposed) return;
@@ -3129,7 +3737,7 @@ export async function create({ host, api, flags = {} }) {
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
       if (dbgEl && dbgEl.parentNode) dbgEl.parentNode.removeChild(dbgEl);
       if (belongLayer && belongLayer.parentNode) belongLayer.parentNode.removeChild(belongLayer);
-      try { beamTex.dispose(); sproutTex.dispose(); } catch (e) { /* ignore */ }
+      try { beamTex.dispose(); sproutTex.dispose(); charTex.dispose(); charGroundTex.dispose(); destRingTex.dispose(); } catch (e) { /* ignore */ }
     },
   };
 

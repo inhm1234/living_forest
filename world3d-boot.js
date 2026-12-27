@@ -15,7 +15,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "world3d-v2";
+  var VERSION = "world3d-v3";
   var ASSET_BASE = "./assets/world3d/v1/";
   var STORE_KEY = "todayforest_world_mode";
   var TOGGLE_ID = "world3dToggle";
@@ -105,8 +105,8 @@
     if (on) {
       if (!hintOriginal) hintOriginal = el.textContent;
       el.textContent = isCoarse()
-        ? "위아래로 끌어 숲 속 산책 · 좌우로 둘러보기 · 나무를 톡"
-        : "위아래로 끌어 숲 속으로 · 좌우로 살짝 둘러보기 · 나무를 클릭";
+        ? "땅을 톡 누르면 걸어가요 · 좌우로 둘러보기 · 나무를 톡"
+        : "땅을 클릭하면 걸어가요 · 좌우로 둘러보기 · 나무를 클릭";
       el.classList.remove("is-hidden");
       window.clearTimeout(hintTimer);
     } else if (hintOriginal) {
@@ -285,6 +285,7 @@
     try { if (window.TodayForestWorld3D) window.TodayForestWorld3D = undefined; } catch (e) { /* ignore */ }
     var shell = $("worldShell");
     if (shell) shell.classList.remove("is-world3d");
+    if (document.body) document.body.classList.remove("world3d-active");
     var host = $("world3dHost");
     if (host && host.parentNode) host.parentNode.removeChild(host);
     applyHint3D(false);
@@ -375,6 +376,7 @@
           if (stats && stats.textureFailures && stats.textureFailures.length >= 3) throw { reason: "assets" };
           var shell = $("worldShell");
           if (shell) shell.classList.add("is-world3d");
+          if (document.body) document.body.classList.add("world3d-active");
           applyHint3D(true);
           window.TodayForestWorld3D = ctrl;
           state = "active";

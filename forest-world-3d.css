@@ -1,5 +1,5 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 — forest-world-3d.css (world3d-v1)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 — forest-world-3d.css (world3d-v3)
  *  · 3D 모드(?world3d=1)로 실제 진입할 때만 world3d-boot.js 가 <link> 로 불러옵니다.
  *  · 2D 사용자는 이 파일을 내려받지 않습니다. 다크 미디어쿼리 없음(color-scheme: only light 유지).
  * ========================================================= */
@@ -43,9 +43,12 @@
 .world-shell.is-world3d .world-viewport { cursor: default; }
 
 /* =========================================================
- * 함께하기 3요소(2026-12-27): 사람 나무 이름표 · 온기 칩 · 햇살 드는 빈 자리 힌트
+ * 함께하기 3요소(2026-12-27): 사람 나무 이름표 · 온기 칩 · 빈 자리 힌트
  *  · 3D 캔버스(host) 안의 DOM 오버레이. pointer-events:none → 탭·드래그·휠은 캔버스로 그대로 통과.
- *  · 수채화 톤: 따뜻한 크림·금빛·풀빛만. 형광/네온 없음. 2D 화면에는 이 파일 자체가 로드되지 않음.
+ *  · 2026-12-27: 배경·테두리·글자를 CSS 상자 대신 **2D <canvas> 에 직접 그립니다**(JS).
+ *    Samsung Internet 강제 다크모드는 CSS 배경·글자색을 자체 변환하지만 캔버스는 바꾸지 않습니다(불변).
+ *    → 어떤 브라우저 다크 모드에서도 따뜻한 크림·금빛·풀빛 수채화 톤을 그대로 유지합니다.
+ *    여기 CSS 는 위치·표시 상태만 다룹니다(투명 배경 · 페인트 없음).
  * ========================================================= */
 .world3d-belong {
   position: absolute;
@@ -56,9 +59,7 @@
   user-select: none;
   -webkit-user-select: none;
   font-family: Pretendard, "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.2;
+  color-scheme: only light;
 }
 .world3d-tag,
 .world3d-chip,
@@ -66,133 +67,93 @@
   position: absolute;
   left: 0;
   top: 0;
+  display: block;
   opacity: 0;
   visibility: hidden;
   backface-visibility: hidden;
-  white-space: nowrap;
-}
-
-/* 실제 사람 나무 밑동의 작은 이름명패 */
-.world3d-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 8px 2px 6px;
-  border-radius: 999px;
-  background: rgba(255, 252, 240, 0.8);
-  border: 1px solid rgba(196, 168, 104, 0.5);
-  color: #5a4a2a;
-  font-size: 10.5px;
-  font-weight: 800;
-  box-shadow: 0 2px 7px rgba(60, 70, 40, 0.16);
-}
-.world3d-tag i,
-.world3d-chip-top i {
-  flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #fff6cf, #f5c95e 60%, #e0a63f);
-  box-shadow: 0 0 5px rgba(255, 214, 120, 0.9);
-}
-.world3d-tag b {
-  font: inherit;
-  max-width: 6.5em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* 오솔길을 걸어 가까워지면 떠오르는 유리 온기 칩 (공개 메타: 이름 · 마음 N일째 · 💛 N) */
-.world3d-chip {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  padding: 6px 12px 7px;
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgba(255, 253, 246, 0.93), rgba(255, 243, 210, 0.9));
-  border: 1px solid rgba(226, 188, 110, 0.68);
-  box-shadow: 0 7px 18px rgba(96, 74, 26, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  color: #4a3a1c;
-  text-align: center;
-}
-.world3d-chip::after {
-  content: "";
-  position: absolute;
-  left: 50%;
-  bottom: -5px;
-  width: 9px;
-  height: 9px;
-  background: rgba(255, 243, 210, 0.92);
-  border-right: 1px solid rgba(226, 188, 110, 0.68);
-  border-bottom: 1px solid rgba(226, 188, 110, 0.68);
-  transform: translateX(-50%) rotate(45deg);
-  border-radius: 0 0 3px 0;
-}
-.world3d-chip-top {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 800;
-}
-.world3d-chip-top b {
-  font: inherit;
-  max-width: 8.5em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.world3d-chip-sub {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #806030;
-  letter-spacing: -0.01em;
-}
-
-/* 햇살 드는 빈 자리: 가까우면 「여기에 내 나무 심기」 */
-.world3d-slot-hint {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 12px 5px 9px;
-  border-radius: 999px;
-  background: linear-gradient(180deg, rgba(255, 253, 243, 0.95), rgba(248, 242, 200, 0.93));
-  border: 1px solid rgba(186, 204, 122, 0.78);
-  box-shadow: 0 6px 16px rgba(70, 92, 40, 0.17), inset 0 1px 0 rgba(255, 255, 255, 0.85);
-  color: #47582a;
-  font-size: 11.5px;
-  font-weight: 800;
-}
-.world3d-slot-hint span { font-size: 13px; line-height: 1; }
-.world3d-slot-hint b { font: inherit; }
-
-/* 밤 팔레트: 차분한 남색 유리에 금빛 글자 */
-.world-overlay[data-time="night"] .world3d-tag {
-  background: rgba(48, 54, 88, 0.8);
-  border-color: rgba(214, 190, 130, 0.45);
-  color: #ffe9b8;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
-}
-.world-overlay[data-time="night"] .world3d-chip {
-  background: linear-gradient(180deg, rgba(58, 64, 102, 0.88), rgba(84, 74, 96, 0.84));
-  border-color: rgba(230, 200, 140, 0.5);
-  color: #ffedc6;
-  box-shadow: 0 7px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-}
-.world-overlay[data-time="night"] .world3d-chip::after {
-  background: rgba(84, 74, 96, 0.84);
-  border-color: rgba(230, 200, 140, 0.5);
-}
-.world-overlay[data-time="night"] .world3d-chip-sub { color: #f4d79c; }
-.world-overlay[data-time="night"] .world3d-slot-hint {
-  background: linear-gradient(180deg, rgba(56, 66, 74, 0.9), rgba(68, 78, 66, 0.88));
-  border-color: rgba(200, 214, 150, 0.5);
-  color: #f2f6cf;
+  pointer-events: none;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color-scheme: only light;
+  -webkit-tap-highlight-color: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .world3d-tag, .world3d-chip, .world3d-slot-hint { transition: none; }
 }
+
+/* =========================================================
+ * 강제 다크모드 가드 (2026-12-27 · 실폰 캡처 대응)
+ *  · Android Chrome Auto Dark · WebView algorithmic darkening 은 `color-scheme: only light` 를 존중합니다.
+ *    → 3D 활성(body.world3d-active) 동안 3D 호스트와 「모두의 숲」 HUD 에만 스코프해 선언합니다
+ *      (이 파일 자체가 3D 진입 시에만 로드되므로 2D 화면에는 영향 0).
+ *  · 밤 팔레트(.world-overlay[data-time="night"])는 의도한 남색 테마이므로 건드리지 않고,
+ *    낮·아침·노을(:not([data-time="night"]))에만 밝은 수채화 색을 명시합니다.
+ *  · 참고: Samsung Internet 강제 다크는 color-scheme 까지 무시하고 CSS 색을 자체 변환하므로,
+ *    3D 라벨(이름표·온기 칩·빈 자리 힌트)은 위처럼 2D 캔버스로 그려 그 변환을 받지 않게 했습니다.
+ * ========================================================= */
+body.world3d-active,
+body.world3d-active .world-overlay,
+body.world3d-active .world-shell,
+body.world3d-active .world3d-host,
+body.world3d-active .world3d-belong,
+body.world3d-active .world-topbar,
+body.world3d-active .world-explorer-bar,
+body.world3d-active .world-eco-bar,
+body.world3d-active .world-zone-nav,
+body.world3d-active .world-hint,
+body.world3d-active .world-place-bar,
+body.world3d-active .world-guest-cta,
+body.world3d-active .world-loading,
+body.world3d-active .world-toast { color-scheme: only light; }
+
+/* 3D 활성 중 낮/아침/노을 HUD — 항상 밝은 수채화 톤 (명시적 라이트 배경·글자색) */
+body.world3d-active .world-overlay:not([data-time="night"]) .world-topbar {
+  background: linear-gradient(180deg, rgba(246, 251, 247, 0.94) 0%, rgba(246, 251, 247, 0.6) 62%, rgba(246, 251, 247, 0) 100%);
+}
+body.world3d-active .world-overlay:not([data-time="night"]) .world-topbar h2 { color: #33524a; }
+body.world3d-active .world-overlay:not([data-time="night"]) .world-eyebrow { color: #8ba196; }
+body.world3d-active .world-overlay:not([data-time="night"]) .world-sub { color: #6c877c; }
+body.world3d-active .world-overlay:not([data-time="night"]) .world-icon-button,
+body.world3d-active .world-overlay:not([data-time="night"]) .world-time-badge,
+body.world3d-active .world-overlay:not([data-time="night"]) .world-my-tree-button {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(255, 255, 255, 0.92);
+  color: #3f5d54;
+}
+body.world3d-active .world-overlay:not([data-time="night"]) .world-my-tree-button { background: rgba(238, 250, 241, 0.92); color: #37705a; }
+body.world3d-active .world-overlay:not([data-time="night"]) .world-close-button { background: rgba(255, 240, 244, 0.92); color: #a2586f; }
+body.world3d-active .world-overlay:not([data-time="night"]) .world-explorer-bar {
+  background: rgba(255, 255, 255, 0.86);
+  border-color: rgba(255, 255, 255, 0.92);
+}
+body.world3d-active .world-overlay:not([data-time="night"]) .world-eco-bar {
+  background: rgba(255, 255, 255, 0.84);
+  border-color: rgba(255, 255, 255, 0.92);
+}
+body.world3d-active .world-overlay:not([data-time="night"]) .world-eco-chip { color: #47675c; }
+body.world3d-active .world-overlay:not([data-time="night"]) .world-zone-nav {
+  background: rgba(255, 255, 255, 0.8);
+  border-color: rgba(255, 255, 255, 0.92);
+}
+body.world3d-active .world-overlay:not([data-time="night"]) .world-zone-button { background: transparent; color: #4d675d; }
+body.world3d-active .world-overlay:not([data-time="night"]) .world-zone-button.is-active {
+  background: linear-gradient(180deg, #e7f6ea, #d2eedb);
+  color: #2f6a4a;
+}
+body.world3d-active .world-overlay:not([data-time="night"]) .world-hint { background: rgba(48, 72, 66, 0.62); color: #ffffff; }
+body.world3d-active .world-overlay:not([data-time="night"]) .world-place-bar { background: rgba(48, 76, 62, 0.88); color: #ffffff; }
+body.world3d-active .world-overlay:not([data-time="night"]) .world-guest-cta {
+  background: #fcfffc;
+  border-color: rgba(255, 255, 255, 0.95);
+}
+body.world3d-active .world-overlay:not([data-time="night"]) .world-guest-cta-primary {
+  background: linear-gradient(135deg, #6a9a80, #4c7c66);
+  color: #ffffff;
+}
+body.world3d-active .world-overlay:not([data-time="night"]) .world-guest-cta-quiet { color: #55706a; }
+body.world3d-active .world-overlay:not([data-time="night"]) .world-loading { background: rgba(244, 250, 246, 0.96); color: #3f5d54; }
 
 /* 디버그 패널(?world3d=1&debug=1 일 때만 JS가 주입) */
 #world3dDebug {
