@@ -1458,3 +1458,107 @@ body.garden-b1 #gardenApp.is-heart-fruit-ceremony .b1-hud {
     animation: none;
   }
 }
+
+/* ==========================================================================
+   강제 다크모드 가드 — 2D 내 정원 HUD (2026-12-28)
+   · Android Chrome Auto Dark · WebView algorithmic darkening 은 `color-scheme: only light` 를 존중합니다.
+   · Samsung Internet 강제 다크는 color-scheme 까지 무시하고 CSS 색을 자체 변환하므로(forest-world-3d.css 주석 참고),
+     3D HUD 가드(2026-12-27)와 같은 방식으로 2D 정원의 상·하단 바와 버튼에
+     `color-scheme: only light` 와 명시적인 밝은 수채화 배경·글자·테두리 색을 선언합니다.
+   · 2D 정원 HUD 는 낮·아침·노을·밤 모두 밝은 수채화 팔레트이므로, 강제 변환 뒤에도 읽기 좋은 대비를 유지합니다.
+   ========================================================================== */
+body.garden-b1,
+body.garden-b1 #gardenApp,
+body.garden-b1 #b1Hud,
+body.garden-b1 #b1Actions,
+body.garden-b1 #b1MenuSheet,
+body.garden-b1 #b1MenuBackdrop,
+body.garden-b1 .b1-info-row,
+body.garden-b1 .b1-pills > *,
+body.garden-b1 .b1-tools > .b1-tool,
+body.garden-b1 #guestPreviewBanner,
+body.garden-b1 #gardenStage > .stage-message,
+body.garden-b1 #gardenStage .animal-letter-carrier,
+body.garden-b1 #ofGuestLayer,
+body.garden-b1 #forestDailyChip,
+body.garden-b1 #forestSoundToggle,
+body.garden-b1 #openGardenDecorate,
+body.garden-b1 #openForestWorld,
+body.garden-b1 #b1ApprToggle {
+  color-scheme: only light;
+}
+
+/* 맛보기 배너 */
+body.garden-b1 #guestPreviewBanner {
+  background: rgba(255, 250, 232, 0.97);
+  border-color: rgba(199, 166, 87, 0.28);
+  color: #6c5a2f;
+}
+body.garden-b1 #guestPreviewBanner .guest-preview-banner-text strong { color: #4f6c3d; }
+body.garden-b1 #guestPreviewKakao {
+  background: linear-gradient(180deg, #ffe978 0%, #ffe15b 100%);
+  border-color: rgba(214, 184, 74, 0.55);
+  color: #3d2e22;
+}
+body.garden-b1 #guestPreviewExit { background: transparent; color: #8a7a55; }
+
+/* 상단 미니 알약 · 빠른 도구 */
+body.garden-b1 .b1-pills > .account-pill,
+body.garden-b1 .b1-pills > .heart-fruit-open {
+  background: rgba(255, 255, 255, 0.55);
+  border-color: rgba(255, 255, 255, 0.88);
+  color: #213730;
+}
+body.garden-b1 .b1-pills .heart-fruit-open b,
+body.garden-b1 .b1-pills .heart-fruit-open em { color: #1d3831; }
+body.garden-b1 .b1-tools > .b1-tool::before {
+  background: rgba(255, 255, 255, 0.42);
+  border-color: rgba(255, 255, 255, 0.82);
+}
+body.garden-b1 .b1-tools > .b1-tool,
+body.garden-b1 .b1-tools > .b1-tool > * { color: #1d3831; }
+
+/* 안내 줄 · 다음 목표 칩 */
+body.garden-b1 .b1-info-row .garden-status-bar {
+  background: rgba(255, 255, 255, 0.58);
+  border-color: rgba(255, 255, 255, 0.86);
+  color: #64788a;
+}
+body.garden-b1 .b1-info-row .garden-status-main,
+body.garden-b1 .b1-info-row .garden-status-text { color: #4d6172; }
+body.garden-b1 .b1-info-row .garden-goal-chip {
+  background: rgba(255, 255, 255, 0.62);
+  border-color: rgba(255, 255, 255, 0.88);
+  color: #4f7256;
+}
+body.garden-b1 .b1-info-row .garden-goal-chip .garden-goal-chip-text { color: #4f7256; }
+
+/* 하단 3버튼: 기록 · 오늘 마음 남기기 · 메뉴 */
+body.garden-b1 #b1Actions > .nav-action {
+  background: rgba(255, 255, 255, 0.48);
+  border-color: rgba(255, 255, 255, 0.92);
+  color: #1d3831;
+}
+body.garden-b1 #b1Actions > .nav-action .nav-icon,
+body.garden-b1 #b1Actions > .nav-action .nav-label { color: #1d3831; }
+body.garden-b1 #b1Actions > .nav-primary {
+  background: linear-gradient(135deg, #258553 0%, #1a6c42 100%);
+  color: #ffffff;
+}
+body.garden-b1 #b1Actions > .nav-primary .nav-icon,
+body.garden-b1 #b1Actions > .nav-primary .nav-label { color: #ffffff; }
+
+/* 메뉴 바텀 시트 · 정원 위 작은 안내 */
+body.garden-b1 .b1-menu-sheet {
+  background: #ffffff;
+  border-color: rgba(255, 255, 255, 0.9);
+  color: #22342f;
+}
+body.garden-b1 .b1-menu-sheet .sheet-kicker { color: #8ea08f; }
+body.garden-b1 .b1-menu-sheet .sheet-head h2 { color: #21372f; }
+body.garden-b1 .b1-menu-sheet .b1-menu-row > .nav-action,
+body.garden-b1 .b1-menu-sheet .b1-menu-row > .secondary-action {
+  background: transparent;
+  color: #22342f;
+}
+body.garden-b1 #gardenStage > .stage-message { color: #5c7466; }

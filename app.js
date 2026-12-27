@@ -1105,8 +1105,6 @@ const els = {
   treeNameForm: $("#treeNameForm"),
   treeNameInput: $("#treeNameInput"),
   letterComposerSheet: $("#letterComposerSheet"),
-  openFeedback: $("#openFeedback"),
-  openSupport: $("#openSupport"),
   feedbackWriteTab: $("#feedbackWriteTab"),
   feedbackHistoryTab: $("#feedbackHistoryTab"),
   feedbackWritePanel: $("#feedbackWritePanel"),
@@ -1274,7 +1272,6 @@ const els = {
   welcomeArrivalAdvance: $("#welcomeArrivalAdvance"),
   welcomePlantButton: $("#welcomePlantButton"),
   welcomeKakaoButton: $("#welcomeKakaoButton"),
-  welcomeReplay: $("#welcomeReplay"),
   welcomePreviewHandoff: $("#welcomePreviewHandoff"),
   welcomeNameSheet: $("#welcomeNameSheet"),
   welcomeNameForm: $("#welcomeNameForm"),
@@ -11660,6 +11657,12 @@ async function leaveSharedTreeLight() {
 
   try {
     if (tree.isDevPreview) {
+      // recordDevSharedTreeLightForToday 는 dev/garden-login-test 전용 도우미라 운영 번들에는 없습니다.
+      // 로컬 QA 공유나무에서만 닿는 경로라, 없으면 ReferenceError 대신 안내만 하고 멈춥니다.
+      if (typeof recordDevSharedTreeLightForToday !== "function") {
+        showToast("로컬 검수용 공유나무라 오늘의 빛을 운영에 저장하지 않아요.");
+        return;
+      }
       const saved = recordDevSharedTreeLightForToday();
       if (!saved) {
         showToast("오늘의 빛은 이미 이 나무에 남겼어요. 내일 다시 와요.");
@@ -14133,9 +14136,7 @@ function bindEvents() {
     window.setTimeout(() => els.openFriendInvitePanel?.focus(), 0);
   });
   $("#openLetters").addEventListener("click", () => { void openLettersSheet(); });
-  // 상단 보조 메뉴의 의견 남기기는 더보기 메뉴에 남겨 두고,
-  // 비워진 첫 자리는 원오브텐 바로가기로 사용합니다.
-  els.openFeedback?.addEventListener("click", openFeedbackSheet);
+  // 상단 보조 메뉴의 의견 남기기는 더보기 메뉴에 남겨 두고, 비워진 첫 자리는 원오브텐 바로가기로 사용합니다.
   $("#openOneOfTenShortcut")?.addEventListener("click", () => {
     if (isFirstDayQaMode()) {
       showToast("신규 첫날 QA에서는 원오브텐으로 이동하지 않아요.");
@@ -14204,7 +14205,6 @@ function bindEvents() {
     setMoreMenuOpen(false);
     openAccountMenu();
   }));
-  els.openSupport?.addEventListener("click", openSupportSheet);
   els.feedbackForm.addEventListener("submit", submitGardenFeedback);
   $$("[data-feedback-tab]").forEach((button) => button.addEventListener("click", () => { void selectFeedbackTab(button.dataset.feedbackTab); }));
   $$("[data-feedback-category]").forEach((button) => button.addEventListener("click", () => {
@@ -15092,10 +15092,6 @@ function initWelcomePreview({ liveEntry = false, onboarding = false } = {}) {
     claimWelcomeSandboxDiscovery();
   });
 
-  els.welcomeReplay?.addEventListener("click", () => {
-    resetWelcomePreview();
-    scheduleWelcomeArrivalAction();
-  });
 }
 
 async function init() {
