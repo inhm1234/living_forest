@@ -4894,7 +4894,9 @@ function renderDecorationRecipeDialog() {
 
 function openDecorationRecipeDialog({ recipeKey = "" } = {}) {
   if (!currentUser || isFirstDayQaMode() || isTutorialSandboxPreview()) {
-    showToast("실제 정원에서 모은 장식으로 만들 수 있어요.");
+    showToast(guestPreviewActive
+      ? "카카오로 로그인하면 보관함 장식으로 특별장식을 만들 수 있어요."
+      : "실제 정원에서 모은 장식으로 만들 수 있어요.");
     return;
   }
   if (!gardenDecorateMode || gardenDecorateSaving || !els.decorationRecipeDialog) return;
@@ -4994,6 +4996,18 @@ function gardenLoopRecordsCount() {
 }
 
 function currentGardenGoalChip() {
+  // 맛보기에서는 "기록 → 반짝이 → 눌러서 장식 → 정원 꾸미기" 한 가지 목표만 차례로 안내합니다.
+  if (guestPreviewActive) {
+    if (!guestPreviewRecorded) {
+      return { state: "first_record", icon: "🌱", text: "첫 마음 기록 남기고 첫 정원 장식 받기", action: "record" };
+    }
+    if (canDiscoverFoundItem()) {
+      return { state: "sparkle", icon: "✨", text: "풀숲의 반짝이는 빛을 눌러 오늘의 장식 받기", action: "sparkle" };
+    }
+    if ((state.foundItems || []).some((item) => foundItemCatalog[item.itemKey])) {
+      return { state: "decorate", icon: "🌿", text: "정원 꾸미기로 오늘의 장식 옮겨보기", action: "decorate" };
+    }
+  }
   return computeGardenGoalChip({
     recordsCount: gardenLoopRecordsCount(),
     growth: Number(state.growth || 0),
@@ -5015,11 +5029,15 @@ function renderGardenGoalChip() {
     ? "마음 기록 열기"
     : goal.action === "records"
       ? "마음 기록 보기"
-      : goal.action === "craft"
-        ? "특별장식 만들기 열기"
-        : goal.action === "prepare"
-          ? "정원 꾸미기로 재료 옮기기"
-          : "특별장식 재료 확인하기";
+      : goal.action === "sparkle"
+        ? "반짝이는 빛 받기"
+        : goal.action === "decorate"
+          ? "정원 꾸미기 시작"
+          : goal.action === "craft"
+            ? "특별장식 만들기 열기"
+            : goal.action === "prepare"
+              ? "정원 꾸미기로 재료 옮기기"
+              : "특별장식 재료 확인하기";
   els.gardenGoalChip.setAttribute("aria-label", `${goal.text}${/[.!?]$/.test(goal.text) ? " " : ". "}${actionLabel}`);
   els.gardenGoalChip.hidden = false;
 }
@@ -5048,6 +5066,14 @@ function handleGardenGoalChipClick() {
   if (guestPreviewActive) {
     if (goal.state === "first_record") {
       openGuestRecordSheet();
+      return;
+    }
+    if (goal.state === "sparkle") {
+      els.foundItemSparkle?.click();
+      return;
+    }
+    if (goal.state === "decorate") {
+      if (!gardenDecorateMode) startGardenDecorateMode();
       return;
     }
     showToast("카카오로 시작하면 모은 장식으로 「꽃빛 작은 들판」 특별장식을 만들 수 있어요.");
@@ -5446,6 +5472,34 @@ async function saveGardenDecorateMode() {
     showToast("신규 첫날 QA에서는 장식 배치를 서버에 저장하지 않아요.");
     return;
   }
+  if (guestPreviewActive) {
+    // 맛보기: 서버에 저장하지 않고 이 화면의 맛보기 정원에만 배치를 반영합니다(DB 쓰기 0).
+    if (!gardenDecorateMode || gardenDecorateSaving) return;
+    state.foundItems = (state.foundItems || []).map((item) => {
+      if (!foundItemCatalog[item.itemKey]) return item;
+      const position = gardenDecorateDraftPositions.get(item.id) || savedFoundItemPosition(item);
+      return {
+        ...item,
+        storageState: normalizedFoundItemStorageState(
+          gardenDecorateDraftStorage.get(item.id) || item.storageState
+        ),
+        positionX: position?.x ?? item.positionX,
+        positionY: position?.y ?? item.positionY,
+      };
+    });
+    activeFoundItemDrag = null;
+    closeGardenInventoryManager({ restoreFocus: false });
+    closeDecorationRecipeDialog({ restoreFocus: false });
+    selectedFoundItemId = null;
+    gardenDecorateMode = false;
+    gardenDecorateDraftPositions = new Map();
+    gardenDecorateDraftStorage = new Map();
+    gardenDecorateBaselinePositions = new Map();
+    gardenDecorateBaselineStorage = new Map();
+    renderFoundItems();
+    showToast("맛보기 정원에 배치해 보았어요. 카카오로 시작하면 내 정원에 남는 배치가 돼요.", 4200);
+    return;
+  }
   if (!currentUser || !gardenDecorateMode || gardenDecorateSaving) return;
 
   const items = (state.foundItems || []).filter((item) => foundItemCatalog[item.itemKey]);
@@ -5537,7 +5591,8 @@ function handleFoundItemRewardActionClick() {
   const item = foundItemRewardRevealItem;
   const wasGuest = foundItemRewardRevealGuest || guestPreviewActive;
   hideFoundItemRewardReveal();
-  if (wasGuest) {
+  if (wasGuest && !guestPreviewActive) {
+    // 맛보기 체험이 이미 끝난 뒤라면 같은 동선을 로그인으로 이어 줍니다.
     stopGuestPreview({ showAuth: false });
     void beginKakaoLogin();
     return;
@@ -5583,16 +5638,16 @@ function showFoundItemRewardReveal(item, {
   }
   if (els.foundItemRewardName) els.foundItemRewardName.textContent = catalogItem.name;
 
-  if (isLoopReward) {
-    els.foundItemRewardReveal.classList.add("has-action");
-    if (els.foundItemRewardKicker) {
-      els.foundItemRewardKicker.textContent = day === 1
-        ? "첫 마음 기록 기념! 🌼"
-        : day === 2
-          ? "2일차 마음 기록 보상 🌿"
-          : "3일차 마음 기록 보상 ✨";
-    }
-    if (els.foundItemRewardDetail) {
+  // 새 장식을 받은 날은 첫 3일이든 그 이후든 언제나 카드에서 「정원 꾸미기로 확인하기」로
+  // 바로 이어지게 합니다. 첫 3일은 기념 문구를, 그 이후는 일반 발견 문구를 씁니다.
+  els.foundItemRewardReveal.classList.add("has-action");
+  if (els.foundItemRewardKicker) {
+    els.foundItemRewardKicker.textContent = isLoopReward
+      ? (day === 1 ? "첫 마음 기록 기념! 🌼" : day === 2 ? "2일차 마음 기록 보상 🌿" : "3일차 마음 기록 보상 ✨")
+      : "숲에서 작은 것을 찾았어요";
+  }
+  if (els.foundItemRewardDetail) {
+    if (isLoopReward) {
       els.foundItemRewardDetail.textContent = day === 1
         ? (moodMatched
           ? `${mood.icon} 오늘의 '${mood.label}' 마음에 어울리는 「${catalogItem.name}」이 ${guest ? "맛보기 정원에" : "정원에"} 피어났어요.`
@@ -5600,16 +5655,12 @@ function showFoundItemRewardReveal(item, {
         : (moodMatched
           ? `${mood.icon} 오늘의 '${mood.label}' 마음에 어울리는 작은 것이에요.`
           : catalogItem.detail);
+    } else {
+      els.foundItemRewardDetail.textContent = catalogItem.detail;
     }
-    if (els.foundItemRewardActions) els.foundItemRewardActions.hidden = false;
-    if (els.foundItemRewardAction) {
-      els.foundItemRewardAction.textContent = guest ? "카카오로 시작하고 내 정원에 심기" : "정원 꾸미기로 확인하기";
-    }
-  } else {
-    if (els.foundItemRewardKicker) els.foundItemRewardKicker.textContent = "숲에서 작은 것을 찾았어요";
-    if (els.foundItemRewardDetail) els.foundItemRewardDetail.textContent = catalogItem.detail;
-    if (els.foundItemRewardActions) els.foundItemRewardActions.hidden = true;
   }
+  if (els.foundItemRewardActions) els.foundItemRewardActions.hidden = false;
+  if (els.foundItemRewardAction) els.foundItemRewardAction.textContent = "정원 꾸미기로 확인하기";
   if (els.foundItemRewardDestination) {
     els.foundItemRewardDestination.textContent = alreadyOwnedSameType
       ? "이미 만난 작은 것이라 보관함에 하나 더 넣었어요."
@@ -5620,7 +5671,8 @@ function showFoundItemRewardReveal(item, {
 
   void els.foundItemRewardReveal.offsetWidth;
   els.foundItemRewardReveal.classList.add("is-visible");
-  foundItemRewardRevealTimer = window.setTimeout(() => hideFoundItemRewardReveal(), isLoopReward ? 9000 : 4200);
+  // 꾸미기로 이어지는 버튼이 있는 카드라, 손님이 읽고 누를 시간을 넉넉히 둡니다.
+  foundItemRewardRevealTimer = window.setTimeout(() => hideFoundItemRewardReveal(), guest ? 12000 : 9000);
 }
 
 async function claimFoundItem() {
@@ -5648,6 +5700,20 @@ async function claimFoundItem() {
     renderFoundItems();
     // 마지막 카드를 가리는 토스트 대신, 발견한 들꽃 자체를 잠시 바라보게 합니다.
     showFirstWalkCompletion({ foundItemId: sandboxFoundItemId, itemKey: "pink_wildflower" });
+    return;
+  }
+
+  if (guestPreviewActive) {
+    // 맛보기: 반짝이를 누르면 기분에 어울리는 장식 1개가 메모리 속 맛보기 정원에 피어납니다(DB 쓰기 0).
+    const record = todayGardenRecord();
+    if (!record || foundItemForRecord(record.id)) return;
+    const guestItem = guestFoundItemFromMood();
+    state.foundItems = [
+      ...(state.foundItems || []).filter((item) => String(item.id) !== guestItem.id),
+      guestItem,
+    ];
+    renderFoundItems();
+    showFoundItemRewardReveal(guestItem, { guest: true, moodValue: guestPreviewMood || record.mood || "good" });
     return;
   }
 
@@ -12658,6 +12724,7 @@ function openPublicHomeFromSharedMemory() {
 // =========================================================
 let guestPreviewActive = false;
 let guestPreviewRecorded = false;
+let guestLoginPromptTimer = 0;
 let guestPreviewMood = "";
 let guestPreviewHandlersBound = false;
 
@@ -12709,6 +12776,23 @@ function deactivateGuestPreviewSurface() {
   guestPreviewRecorded = false;
   guestPreviewMood = "";
   guestPreviewFoundItemKey = "";
+  if (gardenDecorateMode) {
+    // 맛보기 정원에서 꾸미던 중이면 배치 초안만 조용히 접어 둡니다(저장할 서버 데이터 없음).
+    activeFoundItemDrag = null;
+    closeGardenInventoryManager({ restoreFocus: false });
+    selectedFoundItemId = null;
+    gardenDecorateMode = false;
+    gardenDecorateDraftPositions = new Map();
+    gardenDecorateDraftStorage = new Map();
+    gardenDecorateBaselinePositions = new Map();
+    gardenDecorateBaselineStorage = new Map();
+    els.gardenDecorateControls?.classList.add("hidden");
+    els.gardenDecorateEditActions?.classList.add("hidden");
+    els.gardenStage?.classList.remove("is-garden-decorating");
+    els.foundItemsLayer?.classList.remove("is-decorating");
+    document.body.classList.remove("is-garden-decorating");
+  }
+  els.guestPreviewBanner?.querySelector("#guestPreviewKakao")?.classList.remove("is-prompted");
   els.guestRecordSheet?.classList.add("hidden");
   els.guestPreviewBanner?.classList.add("hidden");
   els.gardenApp?.classList.remove("guest-preview-garden", "is-guest-bloom");
@@ -12812,14 +12896,6 @@ function saveGuestRecord() {
   guestPreviewRecorded = true;
   const mood = moodMap[guestPreviewMood] ? guestPreviewMood : "good";
   guestPreviewFoundItemKey = preferredDecorationKeyForMood(mood);
-  const guestFoundItem = {
-    id: "guest-preview-found-item",
-    recordId: "guest-preview-record",
-    itemKey: guestPreviewFoundItemKey,
-    placementSlot: BASIC_DECORATION_PLACEMENT_SLOTS[guestPreviewFoundItemKey] || "front_bed_left",
-    storageState: FOUND_ITEM_STORAGE.PLACED,
-    foundAt: new Date().toISOString(),
-  };
   state = {
     ...cloneDefault(),
     profileName: "숲지기",
@@ -12835,9 +12911,10 @@ function saveGuestRecord() {
       isPublic: false,
       createdAt: new Date().toISOString(),
     }],
-    // 맛보기에서도 첫 기록 뒤 기분에 어울리는 기본 장식 1개가 피어나는 모습만 보여 줍니다.
-    // 이 장식은 메모리 속에만 있고 어떤 DB 요청도 보내지 않습니다.
-    foundItems: [guestFoundItem],
+    // 맛보기에서도 "기록 → 반짝이 → 눌러서 장식 → 정원 꾸미기" 흐름을 그대로 보여 주려고
+    // 장식은 바로 주지 않고 풀숲의 반짝이(#foundItemSparkle)를 누르게 합니다.
+    // 여기서 받는 장식은 메모리 속에만 있고 어떤 DB 요청도 보내지 않습니다.
+    foundItems: [],
   };
   closeGuestRecordSheet();
   els.gardenApp?.classList.add("is-guest-bloom");
@@ -12846,12 +12923,52 @@ function saveGuestRecord() {
   window.requestAnimationFrame(() => syncGardenWorldScale());
   window.setTimeout(() => {
     if (!guestPreviewActive) return;
-    showFoundItemRewardReveal(guestFoundItem, { guest: true, moodValue: mood, dayNumber: 1 });
-  }, 380);
-  window.setTimeout(() => {
-    if (!guestPreviewActive) return;
-    showToast("맛보기 기록이 나무에 닿았어요! 실제로는 하루 한 번, 30일을 채우면 꽃과 마음 열매가 맺혀요.", 5200);
-  }, 900);
+    showToast("맛보기 기록이 나무에 닿았어요! 풀숲의 반짝이는 빛을 눌러 보세요.", 2800);
+  }, 700);
+}
+
+function guestFoundItemFromMood() {
+  const itemKey = foundItemCatalog[guestPreviewFoundItemKey]
+    ? guestPreviewFoundItemKey
+    : preferredDecorationKeyForMood(guestPreviewMood || "good");
+  guestPreviewFoundItemKey = itemKey;
+  return {
+    id: "guest-preview-found-item",
+    recordId: "guest-preview-record",
+    itemKey,
+    placementSlot: BASIC_DECORATION_PLACEMENT_SLOTS[itemKey] || "front_bed_left",
+    storageState: FOUND_ITEM_STORAGE.PLACED,
+    foundAt: new Date().toISOString(),
+  };
+}
+
+// 맛보기 중 계정이 필요한 버튼을 누르면 조용히 무시하지 않고 짧은 안내와 함께
+// 상단 "카카오로 시작하기" 버튼을 살짝 비춰 줍니다.
+const GUEST_LOGIN_REQUIRED_HINTS = Object.freeze([
+  ["#openLetters", "카카오로 로그인하면 편지를 볼 수 있어요."],
+  ["#openFriends", "카카오로 로그인하면 친구를 볼 수 있어요."],
+  ["#openRecords", "카카오로 로그인하면 마음 기록을 볼 수 있어요."],
+  ["#openSpecialFriendShortcut", "카카오로 로그인하면 특별친구를 만날 수 있어요."],
+  ["#openHeartFruits", "카카오로 로그인하면 마음 열매를 볼 수 있어요."],
+  ["#openOneOfTenShortcut", "카카오로 로그인하면 원오브텐 대전을 할 수 있어요."],
+  ["#accountButton", "카카오로 로그인하면 계정 메뉴를 열 수 있어요."],
+  ["#b1MenuButton", "카카오로 로그인하면 메뉴를 열 수 있어요."],
+  ["#openMoreMenu", "카카오로 로그인하면 더보기 메뉴를 열 수 있어요."],
+]);
+
+function promptGuestLogin(target) {
+  const matched = GUEST_LOGIN_REQUIRED_HINTS.find(([selector]) => target?.closest?.(selector));
+  showToast(matched ? matched[1] : "카카오로 로그인하면 이 기능을 쓸 수 있어요.", 3200);
+  const kakao = els.guestPreviewBanner?.querySelector("#guestPreviewKakao");
+  if (!kakao) return;
+  if (guestLoginPromptTimer) window.clearTimeout(guestLoginPromptTimer);
+  kakao.classList.remove("is-prompted");
+  void kakao.offsetWidth;
+  kakao.classList.add("is-prompted");
+  guestLoginPromptTimer = window.setTimeout(() => {
+    guestLoginPromptTimer = 0;
+    kakao.classList.remove("is-prompted");
+  }, 1800);
 }
 
 function bindGuestPreviewControls() {
@@ -12884,11 +13001,20 @@ function bindGuestPreviewControls() {
       closeGuestRecordSheet();
     }
   });
-  // 맛보기 중에는 실제 정원 버튼(저장 RPC·편지·꾸미기 등)이 동작하지 않도록
-  // 캡처 단계에서 막고, '마음 남기기'만 맛보기 기록 시트로 연결합니다.
+  // 맛보기 중에는 서버 저장·계정이 필요한 버튼만 캡처 단계에서 막습니다.
+  // - DB 쓰기 없이 체험할 수 있는 것: 정원 꾸미기(배치·보관함), 반짝이 → 장식 받기,
+  //   모두의 숲 2D/3D 구경, 감상 모드·소리·미션 칩·나무 쓰다듬기 등은 그대로 동작합니다.
+  // - 계정이 필요한 것: 조용히 무시하지 않고 짧은 토스트와 로그인 유도로 바꿉니다.
+  const guestAllowedClick = [
+    "#guestPreviewBanner", "#guestRecordSheet", "#foundItemRewardReveal", "#foundItemSparkle",
+    "#gardenGoalChip", "#animalLetterCarrier", "#forestSoundToggle", "#forestDailyChip",
+    "#treeCallHitbox", "#treeImage", "#forestPetHitbox", "#b1ApprToggle",
+    "#openGardenDecorate", "#gardenDecorateControls", "#gardenInventoryManager", "#foundItemsLayer",
+    "#openForestWorld",
+  ].join(", ");
   els.gardenApp?.addEventListener("click", (event) => {
     if (!guestPreviewActive) return;
-    if (event.target?.closest?.("#guestPreviewBanner, #guestRecordSheet, #foundItemRewardReveal, #gardenGoalChip, #animalLetterCarrier, #forestSoundToggle, #forestDailyChip, #treeCallHitbox, #treeImage, #forestPetHitbox, #b1ApprToggle")) return;
+    if (event.target?.closest?.(guestAllowedClick)) return;
     if (event.target?.closest?.("#openRecord")) {
       event.preventDefault();
       event.stopImmediatePropagation();
@@ -12897,6 +13023,8 @@ function bindGuestPreviewControls() {
     }
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (event.target?.closest?.("#guestPreviewKakao, #guestPreviewExit")) return;
+    promptGuestLogin(event.target);
   }, true);
   els.gardenApp?.addEventListener("submit", (event) => {
     if (!guestPreviewActive) return;
