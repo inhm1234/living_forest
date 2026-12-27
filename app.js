@@ -10,7 +10,7 @@ import {
   preferredDecorationKeyForMood,
   computeGardenGoalChip,
   computeRewardRecipeHint,
-} from "./decoration-recipes.js?v=decoration-recipes-v1-5";
+} from "./decoration-recipes.js?v=decoration-recipes-v1-6";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -760,6 +760,12 @@ let activeInviteLink = "";
 let pendingFriendInvite = null;
 let invitePreviewHandled = false;
 let toastTimer = null;
+// 창 복귀(focus) 시 전체 재조회는 60초 이상 자리를 비웠고, 마지막 자동 재조회 후 60초가 지났을 때만 합니다.
+let lastWindowBlurAt = 0;
+let lastHiddenAt = 0;
+let lastFocusAutoRefreshAt = 0;
+const FOCUS_REFRESH_MIN_AWAY_MS = 60000;
+const FOCUS_REFRESH_MIN_INTERVAL_MS = 60000;
 let authBusy = false;
 let authRetryHandler = null;
 let authLoadFailed = false;
@@ -5048,7 +5054,8 @@ function renderGardenGoalChip() {
   gardenGoalChipState = goal;
   els.gardenGoalChip.dataset.goalState = goal.state;
   if (els.gardenGoalChipIcon) els.gardenGoalChipIcon.textContent = goal.icon;
-  if (els.gardenGoalChipText) els.gardenGoalChipText.textContent = goal.text;
+  // 좁은 폰(390px)에서 레시피 이름이 잘리지 않도록 칩에는 짧은 문구를, 읽어 주는 이름에는 전체 문구를 둡니다.
+  if (els.gardenGoalChipText) els.gardenGoalChipText.textContent = goal.shortLabel || goal.text;
   const actionLabel = goal.action === "record"
     ? "마음 기록 열기"
     : goal.action === "records"
@@ -5595,6 +5602,7 @@ function hideFoundItemRewardReveal() {
   if (foundItemRewardRevealTimer) window.clearTimeout(foundItemRewardRevealTimer);
   foundItemRewardRevealTimer = null;
   foundItemRewardRevealRecipe = null;
+  document.body.classList.remove("is-reward-reveal-open");
   els.foundItemRewardReveal?.classList.remove("is-visible");
   if (!els.foundItemRewardReveal) return;
   window.setTimeout(() => {
@@ -5659,6 +5667,10 @@ function showFoundItemRewardReveal(item, {
 } = {}) {
   const catalogItem = foundItemCatalog[item?.itemKey];
   if (!catalogItem || !els.foundItemRewardReveal) return;
+
+  // 보상 카드가 열리면 그 위를 가리던 이전 토스트(맛보기 안내 등)를 즉시 닫습니다.
+  hideToast();
+  document.body.classList.add("is-reward-reveal-open");
 
   if (foundItemRewardRevealTimer) window.clearTimeout(foundItemRewardRevealTimer);
   foundItemRewardRevealItem = { id: item.id, itemKey: item.itemKey };
@@ -12724,9 +12736,18 @@ async function removeFriend(friendId, name, isDevTest = false, options = {}) {
 
 function showToast(message, duration = 3200) {
   clearTimeout(toastTimer);
+  if (!els.toast) return;
   els.toast.textContent = message;
   els.toast.classList.remove("hidden");
   toastTimer = window.setTimeout(() => els.toast.classList.add("hidden"), duration);
+}
+
+// 열려 있는 일반 토스트를 즉시 닫고 예약된 숨김 타이머도 함께 정리합니다.
+// 보상 카드(showFoundItemRewardReveal)가 뜰 때 이전 안내 토스트가 버튼 위를 가리지 않게 합니다.
+function hideToast() {
+  if (toastTimer) window.clearTimeout(toastTimer);
+  toastTimer = null;
+  els.toast?.classList.add("hidden");
 }
 
 function escapeHTML(value) {
@@ -13010,6 +13031,8 @@ function saveGuestRecord() {
   window.requestAnimationFrame(() => syncGardenWorldScale());
   window.setTimeout(() => {
     if (!guestPreviewActive) return;
+    // 700ms 안에 반짝이를 먼저 눌러 보상 카드가 열렸다면 카드 위에 토스트가 겹치지 않게 건너뜁니다.
+    if (els.foundItemRewardReveal?.classList.contains("is-visible")) return;
     showToast("맛보기 기록이 나무에 닿았어요! 풀숲의 반짝이는 빛을 눌러 보세요.", 2800);
   }, 700);
 }
@@ -14111,9 +14134,13 @@ function bindEvents() {
   window.addEventListener("pointermove", moveFoundItemDrag, { capture: true, passive: false });
   window.addEventListener("pointerup", endFoundItemDrag, { capture: true });
   window.addEventListener("pointercancel", endFoundItemDrag, { capture: true });
-  window.addEventListener("blur", () => endFoundItemDrag());
+  window.addEventListener("blur", () => {
+    lastWindowBlurAt = Date.now();
+    endFoundItemDrag();
+  });
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      lastHiddenAt = Date.now();
       endFoundItemDrag();
       clearAnimalVisitArrivalTimer();
       return;
@@ -14507,6 +14534,16 @@ function bindEvents() {
   els.sharedTreeKeepsakeShare?.addEventListener("click", () => { void shareSharedTreeKeepsakeImage(); });
   window.addEventListener("focus", async () => {
     if (!currentUser) return;
+    if (document.visibilityState === "hidden") return;
+    const now = Date.now();
+    // 앱 전환·탭 전환으로 60초 이상 자리를 비웠을 때만 전체 재조회합니다.
+    // 짧은 창 전환마다 loadGardenState()를 부르던 비용을 줄이고, 기록 저장·보상 수령·로그아웃의
+    // 명시적 새로고침은 그대로 둡니다.
+    const awaySince = Math.max(lastWindowBlurAt || 0, lastHiddenAt || 0);
+    const awayMs = awaySince > 0 ? now - awaySince : 0;
+    if (awayMs < FOCUS_REFRESH_MIN_AWAY_MS) return;
+    if (lastFocusAutoRefreshAt && now - lastFocusAutoRefreshAt < FOCUS_REFRESH_MIN_INTERVAL_MS) return;
+    lastFocusAutoRefreshAt = now;
     try {
       await loadGardenState();
       await syncMyGardenAnimalVisit({ beginWhenReady: true, silent: true });

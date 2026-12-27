@@ -359,6 +359,8 @@ export function computeGardenGoalChip({
       state: "craftable",
       icon: "✨",
       text: `지금 「${craftable.name}」 특별 장식을 만들 수 있어요!`,
+      // 목표 칩(390px)에서 레시피 이름이 잘리지 않게 하는 짧은 표시 문구입니다.
+      shortLabel: `「${craftable.name}」 만들기`,
       recipeKey: craftable.key,
       action: "craft",
     };
@@ -371,6 +373,7 @@ export function computeGardenGoalChip({
       state: "ready",
       icon: "✨",
       text: `「${readyRecipe.name}」 재료가 다 모였어요 · 보관함에 넣고 만들기`,
+      shortLabel: `「${readyRecipe.name}」 재료 완성`,
       recipeKey: readyRecipe.key,
       missing: inventoryStatus.missing,
       action: "prepare",
@@ -406,6 +409,7 @@ export function computeGardenGoalChip({
       state: "missing",
       icon: "🌼",
       text: `${targetRecipe.name}까지 ${missingName} ${missingQuantity}개 남음`,
+      shortLabel: firstMissing ? `「${targetRecipe.name}」 ${missingQuantity}개 남음` : "",
       recipeKey: targetRecipe.key,
       missing: ownedStatus.missing,
       action: "recipe",

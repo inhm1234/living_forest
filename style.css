@@ -544,6 +544,8 @@ button:focus-visible, textarea:focus-visible { outline: 3px solid rgba(115, 173,
   transition: opacity .22s ease;
 }
 .found-item-reward-reveal[hidden] { display: none; }
+/* 보상 카드가 열려 있는 동안에는 일반 토스트가 카드·버튼 위를 가리지 않게 숨깁니다. */
+body.is-reward-reveal-open .toast { display: none !important; }
 .found-item-reward-reveal.is-visible { opacity: 1; }
 .found-item-reward-glow {
   position: absolute;

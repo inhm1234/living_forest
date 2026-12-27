@@ -1,15 +1,21 @@
-/* 오늘의숲 · 🌳 '모두의 숲 앞문'(?guestPreview=1&world=1) 게스트 전용 도우미 (world-front-door-v2)
-   대문의 「모두의 숲 먼저 구경하기」로 들어온 비로그인 게스트만 해당합니다.
+/* 오늘의숲 · 🌳 '모두의 숲 앞문'(?guestPreview=1&world=1 · ?world=1&world3d=1) 도우미 (world-front-door-v3)
+   [게스트] guestPreview=1&world=1 로 들어온 비로그인 게스트
    1) 650ms 뒤 자동으로 뜨는 맛보기 기록 시트를 건너뛰고
    2) 모두의 숲(TodayForestWorld)이 준비되면 자동으로 열고
    3) 숲 위에 '내 나무 심기' 게스트 CTA 바를 한 번 주입합니다.
+   [로그인 사용자] world=1 또는 world3d=1 로 들어온 로그인 사용자(guestPreview=1 링크 포함)
+   1) 초기 정원 로드가 끝나면 모두의 숲을 한 번만 자동으로 열고( world3d=1 이면 3D 모드)
+   2) 닫기(X)를 눌러도 다시 열리지 않게 1회성 플래그로 처리하며
+   3) 모두의 숲과 3D 부트가 준비된 뒤 주소에서 world·world3d 쿼리를 정리합니다.
    로그인 사용자·일반 진입(guestPreview=1만)에서는 아무것도 하지 않습니다.
    DB·네트워크 호출 0 · app.js 무수정 · Supabase를 직접 부르지 않습니다. */
 (function () {
   "use strict";
 
   var params = new URLSearchParams(window.location.search);
-  if (params.get("guestPreview") !== "1" || params.get("world") !== "1") return;
+  var guestWorldRequested = params.get("guestPreview") === "1" && params.get("world") === "1";
+  var signedInWorldRequested = params.get("world") === "1" || params.get("world3d") === "1";
+  if (!guestWorldRequested && !signedInWorldRequested) return;
 
   var CTA_ID = "worldGuestCta";
   var HIDE_CLASS = "is-guest-cta-hidden";
@@ -164,6 +170,87 @@
     observer.observe(overlay, { subtree: true, attributes: true, attributeFilter: ["class"] });
   }
 
+  /* ---------- 4) 로그인 사용자: world=1 / world3d=1 한 번 자동 열기 ---------- */
+  var LOGIN_OPEN_DEADLINE_MS = 15000;
+  var loginAttempted = false;  // 이번 화면에서 자동 열기를 한 번 시도했는지(닫기 X 뒤 재실행 금지)
+  var loginOpened = false;
+
+  function isSignedInGardenReady() {
+    if (isGuestPreview()) return false;
+    var body = document.body;
+    if (!body) return false;
+    if (body.classList.contains("is-auth-entry") ||
+        body.classList.contains("is-public-home") ||
+        body.classList.contains("is-shared-memory-entry")) return false;
+    var app = document.getElementById("gardenApp");
+    if (!app || app.classList.contains("hidden")) return false; // 초기 정원 로드·온보딩 전에는 기다립니다.
+    var snapshot = null;
+    try {
+      snapshot = typeof window.__todayForestGetGardenSnapshot === "function"
+        ? window.__todayForestGetGardenSnapshot()
+        : null;
+    } catch (e) { snapshot = null; }
+    return Boolean(snapshot && !snapshot.guest && snapshot.userId);
+  }
+
+  function clearWorldQueryParams() {
+    try {
+      var url = new URL(window.location.href);
+      var changed = false;
+      if (url.searchParams.has("world")) { url.searchParams.delete("world"); changed = true; }
+      if (url.searchParams.has("world3d")) { url.searchParams.delete("world3d"); changed = true; }
+      if (changed) {
+        window.history.replaceState(null, "", url.pathname + (url.search ? url.search : "") + (url.hash || ""));
+      }
+    } catch (e) { /* 주소 정리가 막혀도 화면 흐름에는 영향 없음 */ }
+  }
+
+  // world3d-boot.js가 world3d=1을 읽어 3D로 들어가고 토글을 만들 때까지 기다렸다가 주소만 정리합니다.
+  // (주소를 먼저 지우면 3D 부트가 world3d=1을 보지 못합니다.)
+  function cleanupUrlAfterSignedInOpen() {
+    var deadline = Date.now() + 5000;
+    var check = function () {
+      if (document.getElementById("world3dToggle") || Date.now() >= deadline) {
+        clearWorldQueryParams();
+        return;
+      }
+      window.setTimeout(check, 120);
+    };
+    check();
+  }
+
+  function onSignedInWorldOpened() {
+    if (loginOpened) return;
+    loginOpened = true;
+    track("world_front_door_open", { source: "signed_in" });
+    cleanupUrlAfterSignedInOpen();
+  }
+
+  function openSignedInWorldWhenReady() {
+    if (loginAttempted || loginOpened) return;
+    var deadline = Date.now() + LOGIN_OPEN_DEADLINE_MS;
+    var attempt = function () {
+      if (loginAttempted || loginOpened) return;
+      if (isWorldOverlayOpen()) { onSignedInWorldOpened(); return; }
+      if (!isSignedInGardenReady()) {
+        if (Date.now() < deadline) window.setTimeout(attempt, 150);
+        return;
+      }
+      var api = window.TodayForestWorld;
+      var entry = document.getElementById("openForestWorld");
+      if (api && entry) {
+        loginAttempted = true; // 닫기(X)를 눌러도 다시 열리지 않게 1회성입니다.
+        entry.click(); // forest-world.js의 기존 document 캡처 리스너 → openWorld()
+        window.setTimeout(function () {
+          if (isWorldOverlayOpen()) onSignedInWorldOpened();
+        }, 250);
+        return;
+      }
+      if (Date.now() < deadline) window.setTimeout(attempt, 150);
+    };
+    attempt();
+  }
+
   /* ---------- 시작 ---------- */
   function boot() {
     watchGuestSheet();
@@ -181,12 +268,18 @@
   }
 
   window.addEventListener("todayforest:world-opened", function () {
-    if (isGuestPreview()) onWorldOpened();
+    if (isGuestPreview()) { onWorldOpened(); return; }
+    if (signedInWorldRequested && loginAttempted) onSignedInWorldOpened();
   });
 
+  function start() {
+    if (guestWorldRequested) waitForGuestPreview();
+    if (signedInWorldRequested) openSignedInWorldWhenReady();
+  }
+
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", waitForGuestPreview, { once: true });
+    document.addEventListener("DOMContentLoaded", start, { once: true });
   } else {
-    waitForGuestPreview();
+    start();
   }
 })();

@@ -606,9 +606,18 @@ body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="daily"] {
 }
 
 body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="craftable"],
-body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="ready"] {
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="ready"],
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="missing"] {
   border-color: rgba(255, 236, 158, .96);
   background: rgba(255, 250, 226, .82);
+}
+
+/* 레시피 이름이 들어가는 목표 칩은 줄지 않게 두고 옆의 소식 칩이 양보하게 해
+   390px 폭에서도 「꽃빛 작은 들판」 같은 이름이 잘리지 않습니다. */
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="craftable"],
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="ready"],
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="missing"] {
+  flex: 0 0 auto;
 }
 
 body.garden-b1 .b1-info-row .garden-goal-chip .garden-goal-chip-icon {
