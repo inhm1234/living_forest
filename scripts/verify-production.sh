@@ -30,9 +30,13 @@ if find "$DIST_DIR" -type f -name '*.sql' -print -quit | grep -q .; then
   fail "SQL file leaked into production artifact"
 fi
 
-if find "$DIST_DIR" -maxdepth 1 -type f -name '*.txt' ! -name 'ads.txt' ! -name 'robots.txt' -print -quit | grep -q .; then
+if find "$DIST_DIR" -maxdepth 1 -type f -name '*.txt' ! -name 'ads.txt' ! -name 'robots.txt' ! -name '7120f6a25b31c2fcf1ac50c27bca9f20.txt' -print -quit | grep -q .; then
   fail "internal root .txt file leaked into production artifact"
 fi
+
+# IndexNow key file must ship at the site root with the exact key inside.
+[[ -f "$DIST_DIR/7120f6a25b31c2fcf1ac50c27bca9f20.txt" ]] || fail "IndexNow key file is missing"
+grep -qx '7120f6a25b31c2fcf1ac50c27bca9f20' "$DIST_DIR/7120f6a25b31c2fcf1ac50c27bca9f20.txt" || fail "IndexNow key file content does not match the key"
 
 # robots.txt must ship as a crawler directive file, never as the landing HTML fallback.
 if grep -q '<html' "$DIST_DIR/robots.txt"; then

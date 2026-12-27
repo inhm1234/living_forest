@@ -53,6 +53,9 @@ rsync -a --delete \
 cp "$ROOT_DIR/ads.txt" "$DIST_DIR/ads.txt"
 cp "$ROOT_DIR/robots.txt" "$DIST_DIR/robots.txt"
 
+# IndexNow key file (crawler ownership proof, Bing/Naver/Yandex crawl notification).
+cp "$ROOT_DIR/7120f6a25b31c2fcf1ac50c27bca9f20.txt" "$DIST_DIR/7120f6a25b31c2fcf1ac50c27bca9f20.txt"
+
 # PWA 업데이트 확인용 배포 버전(no-cache). 배포마다 달라져 pwa-update.js가 새 버전을 감지합니다.
 BUILD_VERSION="$(date -u +%Y%m%dT%H%M%SZ)-$(printf '%s' "${GITHUB_SHA:-local}" | cut -c1-7)"
 printf '{"version":"%s"}\n' "$BUILD_VERSION" > "$DIST_DIR/version.json"
