@@ -1,5 +1,11 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v3)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v4)
+ *
+ *  함께 걷기(2026-12-27 · 6.6절): 다른 방문자의 여행자가 실시간으로 함께 보이고(닉네임·캐릭터만 · 일기 0),
+ *  먼저 다녀간 사람의 익명 발자국(5m 격자·30분 버킷)이 길 위에 은은하게 남으며, 「모습 숨기기」로 내 모습·발자국을 끌 수 있습니다.
+ *  · 실시간 위치는 Supabase Realtime broadcast 채널로만 오갑니다(서버 저장 0 · 발신 필드 k·n·v·s·x·z·d·w 뿐).
+ *  · guestPreview=1 에서는 쓰기(INSERT/UPDATE/RPC) 0 — 읽기(받기·발자국 SELECT)만 합니다.
+ *  · ?debug=1 검증 모드는 기본 '관찰 전용'(송신·발자국 기록 없음)이고, debug.together.inject() 로 수신부에 더미 메시지를 흘려보낼 수 있습니다.
  *
  *  3단계 탐험(2026-12-27): 땅을 톡 누르면 수채화 숲 여행자 캐릭터가 그 자리로 걸어가고,
  *  카메라가 캐릭터 뒤에서 부드럽게 따라가는 3인칭 추적 카메라.
@@ -27,7 +33,7 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v3";
+export const VERSION = "world3d-v4";
 const ASSET = "./assets/world3d/v1/";
 const PI = Math.PI, TWO_PI = PI * 2;
 
@@ -128,6 +134,51 @@ const CAM_YAW_FOLLOW = 7.0;         // 드래그 시선 추종(1/s) — 기존 �
 const CAM_MIN_CLEAR = 0.55;         // 카메라가 지형을 뚫지 않게 하는 최소 여유(m)
 const PITCH_PER_PX = 0.0020;        // 세로 드래그 1px = 시선 기울기(rad)
 
+/* 함께 걷기(2026-12-27): 실시간 여행자 · 익명 발자국 · 모습 숨기기
+   · 실시간: 섹터별 Supabase Realtime broadcast 채널. 걷는 동안 1.5초 간격으로 위치를 보내고, 5초 무입력이면 bye(자동 숨김).
+     받는 쪽은 5.6초 소식이 없으면 사라뜨립니다. 전송 값은 표시명·색조·섹터·좌표·방향·걷기 여부뿐(user_id·일기·포인트 없음). */
+const TOGETHER_MAX_VISITORS = 12;      // 같은 섹터에서 그리는 최대 인원(가까운 순)
+const TOGETHER_DRAW_MAX_DIST = 44;    // 이 거리 밖은 그리지 않음(m, 플레이어 기준)
+const TOGETHER_FADE_FROM = 30;        // 이 거리부터 서서히 페이드
+const TOGETHER_SEND_MS = 1500;        // 걷는 동안 위치 브로드캐스트 간격
+const TOGETHER_IDLE_MS = 5000;        // 5초 무입력이면 자동 숨김(송신 중지 + bye)
+const TOGETHER_STALE_MS = 5600;       // 수신: 이 시간 동안 소식이 없으면 자동 제거
+const TOGETHER_CHANNEL_PREFIX = "todayforest-world3d-s";
+const TOGETHER_NAME_MAX = 16;         // 받은 표시명 최대 길이
+/* 발자국: 5m 격자 칸 + 30분 버킷 + 7일 보존 — 정확한 좌표·시각·사용자 식별자 없음 */
+const FOOT_GRID = 5;
+const FOOT_BUCKET_MIN = 30;
+const FOOT_STORE_DAYS = 7;
+const FOOT_MAX_CELLS = 28;            // 한 번에 그리는 최대 흔적 칸
+const FOOT_DRAW_MAX_DIST = 46;
+const FOOT_FADE_FROM = 32;
+const FOOT_NEAR = 7.5, FOOT_FULL = 5.5;  // 「누군가 …」 문구가 뜨는 플레이어–흔적 거리(m)
+const FOOT_RECORD_MIN_MS = 12000;     // 발자국 INSERT 최소 간격(1인당 12초) · 새 칸에 들어갔을 때만
+const FOOT_REFRESH_MS = 60000;        // 발자국 목록 다시 읽기 간격
+const HIDE_STORE_KEY = "todayforest_world3d_hide_me";   // 모습 숨기기 기기 저장(기본 보이기)
+
+/* 30분 버킷 시각 → 정직한 「누군가 …」 문구(버킷 폭 안에서만 말하고 정확한 분을 지어내지 않음) */
+export function footprintBucketText(bucketMs, nowMs) {
+  const ago = Math.max(0, nowMs - bucketMs) / 60000;
+  const dayKey = (ms) => new Date(ms + 9 * 3600000).toISOString().slice(0, 10);   // KST 날짜
+  if (ago < FOOT_BUCKET_MIN) return "누군가 30분 안에 이 길을 지났어요";
+  if (ago < FOOT_BUCKET_MIN * 2) return "누군가 1시간 안팎 전에 지났어요";
+  if (ago < 360) return "누군가 약 " + Math.max(1, Math.round(ago / 60)) + "시간 전에 지났어요";
+  if (dayKey(bucketMs) === dayKey(nowMs)) return "누군가 오늘 이 길을 걸었어요";
+  if (dayKey(bucketMs) === dayKey(nowMs - 86400000)) return "누군가 어제 이 길을 걸었어요";
+  return "누군가 며칠 전 이 길을 걸었어요";
+}
+/* 좌표 → 5m 격자 칸 인덱스(내림) — 서버에도 이 값만 보냅니다 */
+export function footprintCellOf(x, z) {
+  return { cx: Math.floor(x / FOOT_GRID), cz: Math.floor(z / FOOT_GRID) };
+}
+/* 검증(test)용 상수 목록 — 함께 걷기 계약값(빈도·격자·보존 등)을 테스트가 읽습니다 */
+export const TOGETHER_CONSTANTS = Object.freeze({
+  TOGETHER_MAX_VISITORS, TOGETHER_DRAW_MAX_DIST, TOGETHER_FADE_FROM, TOGETHER_SEND_MS, TOGETHER_IDLE_MS, TOGETHER_STALE_MS,
+  TOGETHER_CHANNEL_PREFIX, TOGETHER_NAME_MAX, FOOT_GRID, FOOT_BUCKET_MIN, FOOT_STORE_DAYS, FOOT_MAX_CELLS,
+  FOOT_DRAW_MAX_DIST, FOOT_FADE_FROM, FOOT_NEAR, FOOT_FULL, FOOT_RECORD_MIN_MS, FOOT_REFRESH_MS, HIDE_STORE_KEY,
+});
+
 /* 오솔길 산책 경로(섹터 로컬 x,z): 돌길 뜰 → 갈림길 → 개울가 → 징검다리 → 햇살 언덕 → 달빛 숲
    · 서쪽 흙길(돌길 뜰)에서 시작해 실제 2D 오솔길(PATH_MAIN)을 따라 내려와, 개울가 갈림길(PATH_BRANCH)에서
      징검다리(STONES)를 건너 동쪽 햇살 언덕과 달빛 숲 능선을 돕니다. 카메라는 언제나 이 경로 위를 걷습니다.
@@ -160,6 +211,7 @@ export async function create({ host, api, flags = {} }) {
   const interact = flags.interact !== false;
   const reducedMotion = Boolean(flags.reducedMotion);
   const debugPanel = Boolean(flags.debug);
+  const perfNow = () => ((typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now());
   const onError = typeof flags.onError === "function" ? flags.onError : () => {};
   let alive = true;
   let disposed = false;
@@ -1981,6 +2033,726 @@ export async function create({ host, api, flags = {} }) {
     return null;
   }
 
+  /* ============================================================
+     6.6 함께 걷기 (2026-12-27) — 실시간 여행자 · 익명 발자국 · 모습 숨기기
+       · 실시간 접속자: 섹터별 Supabase Realtime broadcast 채널로만 위치를 주고받습니다(서버 저장 0).
+         보내는 값: k(페이지마다 새로 만드는 임시 세션 키) · n(공개 표시명, 손님은 빈 문자열) · v(색조 0~3) ·
+         s(섹터) · x·z(좌표, 0.01m) · d(바라보는 방향) · w(걷는 중 1/0) — user_id·이메일·일기·마음·포인트 없음.
+       · 받는 쪽: 같은 섹터 · 44m 안의 가까운 여행자 최대 12명 → 인스턴스 빌보드 1드로우콜(색조 4종 아틀라스).
+         이름표는 기존 나무 이름표와 같은 2D canvas 라벨(강제 다크모드에서도 밝은 수채화 톤 유지).
+       · 발자국: garden_world_footprints(5m 칸·30분 버킷·7일 보존)를 읽어 최근 흔적 칸 위에 은은한 발자국 빛(인스턴스 1드로우콜)
+         + 가까이 가면 「누군가 …」 문구. 기록은 로그인한 보이는 사용자가 새 칸에 들어갔을 때 12초에 1회 RPC 1개로만.
+         guestPreview=1 에서는 INSERT/UPDATE/RPC 0.
+       · 모습 숨기기: 켜면 송신·bye·발자국 기록을 멈춥니다(localStorage 저장, 기본 보이기).
+       · ?debug=1 검증 모드: 기본 관찰 전용(silent) — debug.together.configure({silent:false, channelSuffix, nameOverride}) 로만 송신,
+         debug.together.inject()/injectFootprints() 로 로컬 더미 메시지를 수신부에 흘려보냅니다.
+     ============================================================ */
+
+  /* ---- A. 다른 여행자 색조 4종 아틀라스 — 기존 character_traveler.webp 를 캔버스에서 색조 변환(새 에셋 0) ---- */
+  const TRAVELER_VARIANTS = [
+    null,                                                          // 0: 원본 — 초록 모자 · 황토 망토
+    { hat: [0.55, 0.9, 0.72], cloak: [0.60, 0.85, 0.60] },         // 1: 청록 모자 · 푸른 망토
+    { hat: [0.92, 0.9, 0.70], cloak: [0.035, 0.8, 0.60] },         // 2: 장미빛 모자 · 살구 망토
+    { hat: [0.76, 0.9, 0.72], cloak: [0.80, 0.8, 0.58] },          // 3: 보랏빛 모자 · 라일락 망토
+  ];
+  const travelerAtlasCanvas = document.createElement("canvas");
+  const travelerAtlasTex = new THREE.CanvasTexture(travelerAtlasCanvas);
+  travelerAtlasTex.colorSpace = THREE.SRGBColorSpace;
+  travelerAtlasTex.premultiplyAlpha = true;
+  travelerAtlasTex.minFilter = THREE.LinearMipmapLinearFilter; travelerAtlasTex.magFilter = THREE.LinearFilter;
+  let travelerAtlasReady = false;
+  function hueToward(h, target, blend) { const d = (((target - h + 0.5) % 1) + 1) % 1 - 0.5; return (((h + d * blend) % 1) + 1) % 1; }
+  const _hsvOut = [0, 0, 0];
+  function hsvToRgb(h, s, v, out) {
+    const i = Math.floor(h * 6), f = h * 6 - i, p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s);
+    switch (i % 6) {
+      case 0: out[0] = v; out[1] = t; out[2] = p; break;
+      case 1: out[0] = q; out[1] = v; out[2] = p; break;
+      case 2: out[0] = p; out[1] = v; out[2] = t; break;
+      case 3: out[0] = p; out[1] = q; out[2] = v; break;
+      case 4: out[0] = t; out[1] = p; out[2] = v; break;
+      default: out[0] = v; out[1] = p; out[2] = q;
+    }
+  }
+  function buildTravelerAtlas() {
+    if (travelerAtlasReady) return true;
+    const img = charTex.image;
+    if (!img || !img.width || !img.height) return false;
+    const W = img.width, H = img.height;
+    travelerAtlasCanvas.width = W * 4; travelerAtlasCanvas.height = H;
+    const g = travelerAtlasCanvas.getContext("2d");
+    g.clearRect(0, 0, W * 4, H);
+    g.drawImage(img, 0, 0);
+    const tmp = document.createElement("canvas"); tmp.width = W; tmp.height = H;
+    const tg = tmp.getContext("2d");
+    for (let vi = 1; vi < 4; vi++) {
+      const cfg = TRAVELER_VARIANTS[vi];
+      tg.clearRect(0, 0, W, H); tg.drawImage(img, 0, 0);
+      const id = tg.getImageData(0, 0, W, H), d = id.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 8) continue;
+        const y = Math.floor(i / 4 / W);
+        const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255;
+        const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), df = mx - mn;
+        const ss = mx === 0 ? 0 : df / mx, vv = mx;
+        let hh = 0;
+        if (df > 0) {
+          if (mx === r) hh = ((gg - b) / df + (gg < b ? 6 : 0)) / 6;
+          else if (mx === gg) hh = ((b - r) / df + 2) / 6;
+          else hh = ((r - gg) / df + 4) / 6;
+        }
+        const hd = hh * 360;
+        let rule = null;
+        if (y < 165 && hd >= 38 && hd <= 100 && ss >= 0.13 && vv >= 0.25) rule = cfg.hat;                          // 모자(초록 계열)
+        else if (y >= 185 && y <= 474 && hd >= 27 && hd <= 58 && ss >= 0.30 && vv >= 0.3) rule = cfg.cloak;       // 망토(황토 계열)
+        if (!rule) continue;
+        const nh = hueToward(hh, rule[0], rule[1]), ns = Math.min(1, ss * rule[2] + 0.04), nv = Math.min(1, vv * 1.03);
+        hsvToRgb(nh, ns, nv, _hsvOut);
+        d[i] = Math.round(_hsvOut[0] * 255); d[i + 1] = Math.round(_hsvOut[1] * 255); d[i + 2] = Math.round(_hsvOut[2] * 255);
+      }
+      tg.putImageData(id, 0, 0);
+      g.drawImage(tmp, W * vi, 0);
+    }
+    travelerAtlasTex.needsUpdate = true;
+    travelerAtlasReady = true;
+    return true;
+  }
+
+  /* ---- B. 다른 여행자 — 인스턴스 빌보드 1드로우콜(최대 12명 · 색조 4종 아틀라스 · 같은 아장아장/좌우 반전) ---- */
+  const VISIT_CAP = TOGETHER_MAX_VISITORS;
+  const VISIT_VS = `
+    attribute vec3 aPos; attribute vec2 aScale; attribute float aVariant; attribute float aFlip; attribute float aHop; attribute float aTilt; attribute float aBreath; attribute float aAlpha;
+    uniform vec3 uCam;
+    varying vec2 vUv; varying float vFogDepth; varying float vAlpha;
+    void main(){
+      vUv = vec2((uv.x + aVariant) * 0.25, uv.y);
+      float sy = aScale.y * (1.0 + aBreath * 0.016);
+      float sx = aScale.x * (1.0 - aBreath * 0.010);
+      float fx = (uv.x - 0.5) * aFlip;
+      vec3 base = aPos;
+      vec3 toCam = uCam - base; toCam.y = 0.0;
+      toCam = normalize(toCam + vec3(0.0001, 0.0, 0.0001));
+      vec3 right = vec3(toCam.z, 0.0, -toCam.x);
+      float lean = uv.y * sy;
+      float ct = cos(aTilt), st = sin(aTilt);
+      vec3 wp = base + right * (fx * sx * ct + lean * st) + vec3(0.0, aHop + lean * ct, 0.0);
+      vec4 mv = viewMatrix * vec4(wp, 1.0);
+      vFogDepth = -mv.z;
+      vAlpha = aAlpha;
+      gl_Position = projectionMatrix * mv;
+    }`;
+  const VISIT_FS = `
+    precision highp float;
+    uniform sampler2D uMap; uniform vec3 uTint, uWarm, uFogColor; uniform float uFogDensity, uAlphaTest, uWarmAmt;
+    varying vec2 vUv; varying float vFogDepth; varying float vAlpha;
+    void main(){
+      vec4 tx = texture2D(uMap, vUv);
+      float ta = tx.a;
+      if (ta < uAlphaTest) discard;
+      float a = ta * vAlpha;
+      vec3 col = tx.rgb * uTint;
+      col += uWarm * a * uWarmAmt * 0.45;
+      float fogF = 1.0 - exp(-uFogDensity * uFogDensity * vFogDepth * vFogDepth);
+      col = mix(col, uFogColor * a, fogF);
+      gl_FragColor = vec4(col, a);
+      #include <colorspace_fragment>
+      gl_FragColor = vec4(gl_FragColor.rgb * vAlpha, gl_FragColor.a * vAlpha);
+    }`;
+  const visitMesh = (function () {
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = billBaseGeo.index;
+    geo.setAttribute("position", billBaseGeo.attributes.position);
+    geo.setAttribute("uv", billBaseGeo.attributes.uv);
+    const aPos = new Float32Array(VISIT_CAP * 3), aScale = new Float32Array(VISIT_CAP * 2), aVariant = new Float32Array(VISIT_CAP),
+      aFlip = new Float32Array(VISIT_CAP), aHop = new Float32Array(VISIT_CAP), aTilt = new Float32Array(VISIT_CAP),
+      aBreath = new Float32Array(VISIT_CAP), aAlpha = new Float32Array(VISIT_CAP);
+    geo.setAttribute("aPos", new THREE.InstancedBufferAttribute(aPos, 3));
+    geo.setAttribute("aScale", new THREE.InstancedBufferAttribute(aScale, 2));
+    geo.setAttribute("aVariant", new THREE.InstancedBufferAttribute(aVariant, 1));
+    geo.setAttribute("aFlip", new THREE.InstancedBufferAttribute(aFlip, 1));
+    geo.setAttribute("aHop", new THREE.InstancedBufferAttribute(aHop, 1));
+    geo.setAttribute("aTilt", new THREE.InstancedBufferAttribute(aTilt, 1));
+    geo.setAttribute("aBreath", new THREE.InstancedBufferAttribute(aBreath, 1));
+    geo.setAttribute("aAlpha", new THREE.InstancedBufferAttribute(aAlpha, 1));
+    geo.instanceCount = 0;
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uMap: { value: travelerAtlasTex }, uCam: { value: new THREE.Vector3() },
+        uTint: { value: new THREE.Color(MOODS.day.tint) }, uWarm: { value: new THREE.Color(MOODS.day.warm) }, uWarmAmt: { value: MOODS.day.warmAmt },
+        uFogColor: { value: new THREE.Color(MOODS.day.fog) }, uFogDensity: { value: MOODS.day.fogDensity }, uAlphaTest: { value: 0.1 },
+      },
+      vertexShader: VISIT_VS, fragmentShader: VISIT_FS,
+      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.name = "togetherTravelers"; mesh.visible = false; scene.add(mesh);
+    return { geo, mat, mesh, aPos, aScale, aVariant, aFlip, aHop, aTilt, aBreath, aAlpha, count: 0,
+      nPos: geo.attributes.aPos, nScale: geo.attributes.aScale, nVariant: geo.attributes.aVariant, nFlip: geo.attributes.aFlip,
+      nHop: geo.attributes.aHop, nTilt: geo.attributes.aTilt, nBreath: geo.attributes.aBreath, nAlpha: geo.attributes.aAlpha };
+  })();
+
+  /* ---- C. 발자국 빛 — 5m 격자 칸 위에 은은하게 누운 작은 발자국 빛(인스턴스 1드로우콜 · Additive) ---- */
+  const footTex = (function () {
+    const S = 128, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
+    g.clearRect(0, 0, S, S);
+    const halo = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    halo.addColorStop(0, "rgba(255,248,206,0.30)"); halo.addColorStop(0.5, "rgba(255,238,176,0.11)"); halo.addColorStop(1, "rgba(255,232,160,0)");
+    g.fillStyle = halo; g.fillRect(0, 0, S, S);
+    function step(cx, cy, rot) {
+      g.save(); g.translate(cx, cy); g.rotate(rot);
+      const gr = g.createRadialGradient(0, 0, 2, 0, 1, 16);
+      gr.addColorStop(0, "rgba(255,255,244,0.98)"); gr.addColorStop(0.62, "rgba(255,250,214,0.86)"); gr.addColorStop(1, "rgba(255,246,200,0)");
+      g.fillStyle = gr; g.beginPath(); g.ellipse(0, 2, 8.5, 15.5, 0, 0, TWO_PI); g.fill();
+      g.beginPath(); g.ellipse(0, -16, 6.2, 5.2, 0, 0, TWO_PI); g.fill();
+      g.restore();
+    }
+    function stepPair(cx, cy, rot) {
+      const px = Math.cos(rot) * 9.5, py = Math.sin(rot) * 9.5;
+      step(cx - px, cy - py, rot - 0.08); step(cx + px, cy + py, rot + 0.06);
+    }
+    stepPair(44, 90, -0.34); stepPair(82, 44, -0.26);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = false; return t;
+  })();
+  const footBaseGeo = (function () { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-PI / 2); return g; })();
+  const footPool = (function () {
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = footBaseGeo.index;
+    geo.setAttribute("position", footBaseGeo.attributes.position);
+    geo.setAttribute("uv", footBaseGeo.attributes.uv);
+    const aPos = new Float32Array(FOOT_MAX_CELLS * 3), aScale = new Float32Array(FOOT_MAX_CELLS * 2), aAlpha = new Float32Array(FOOT_MAX_CELLS), aPhase = new Float32Array(FOOT_MAX_CELLS);
+    geo.setAttribute("aPos", new THREE.InstancedBufferAttribute(aPos, 3));
+    geo.setAttribute("aScale", new THREE.InstancedBufferAttribute(aScale, 2));
+    geo.setAttribute("aAlpha", new THREE.InstancedBufferAttribute(aAlpha, 1));
+    geo.setAttribute("aPhase", new THREE.InstancedBufferAttribute(aPhase, 1));
+    geo.instanceCount = 0;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: true, side: THREE.DoubleSide, fog: false,
+      blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { uMap: { value: footTex }, uTime: { value: 0 }, uColor: { value: new THREE.Color(0xfffbdf) } },
+      vertexShader: `
+        attribute vec3 aPos; attribute vec2 aScale; attribute float aAlpha; attribute float aPhase;
+        varying vec2 vUv; varying float vAlpha; varying float vPhase;
+        void main(){
+          vUv = uv; vAlpha = aAlpha; vPhase = aPhase;
+          vec3 wp = aPos + vec3(position.x * aScale.x, 0.0, position.z * aScale.y);
+          gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+        }`,
+      fragmentShader: `
+        precision highp float; uniform sampler2D uMap; uniform vec3 uColor; uniform float uTime; varying vec2 vUv; varying float vAlpha; varying float vPhase;
+        void main(){
+          float a = texture2D(uMap, vUv).a;
+          float tw = 0.80 + 0.20 * sin(uTime * 1.25 + vPhase * 6.283);
+          float al = clamp(a * vAlpha * tw, 0.0, 1.0);
+          gl_FragColor = vec4(uColor, al);
+          #include <colorspace_fragment>
+          gl_FragColor = vec4(gl_FragColor.rgb * al, al);
+        }`,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.name = "togetherFootprints"; mesh.visible = false; scene.add(mesh);
+    return { geo, mat, mesh, aPos, aScale, aAlpha, aPhase, count: 0, nPos: geo.attributes.aPos, nScale: geo.attributes.aScale, nAlpha: geo.attributes.aAlpha, nPhase: geo.attributes.aPhase };
+  })();
+
+  /* ---- D. 발자국 문구 — 나무 이름표와 같은 2D canvas 라벨(강제 다크모드 불변) ---- */
+  function drawFootLabel(c) {
+    const theme = labelTheme(), g = c.getContext("2d"), w = c._w, h = c._h;
+    g.setTransform(LABEL_DPR, 0, 0, LABEL_DPR, 0, 0);
+    g.clearRect(0, 0, w, h);
+    roundRect(g, 0.5, 0.5, w - 1, h - 1, (h - 1) / 2);
+    g.save(); g.shadowColor = theme.hintShadow; g.shadowBlur = 12; g.shadowOffsetY = 4;
+    const grad = g.createLinearGradient(0, 0, 0, h); grad.addColorStop(0, theme.hintTop); grad.addColorStop(1, theme.hintBot);
+    g.fillStyle = grad; g.fill(); g.restore();
+    g.lineWidth = 1; g.strokeStyle = theme.hintBorder; g.stroke();
+    g.save(); g.fillStyle = theme.hintText; g.globalAlpha = 0.78;
+    g.beginPath(); g.ellipse(13.5, h / 2 + 3, 2.4, 4.0, -0.32, 0, TWO_PI); g.fill();
+    g.beginPath(); g.ellipse(20.5, h / 2 - 2, 2.4, 4.0, 0.12, 0, TWO_PI); g.fill();
+    g.restore();
+    g.font = "800 11.5px " + LABEL_FONT; g.textBaseline = "middle"; g.textAlign = "left"; g.fillStyle = theme.hintText;
+    g.fillText(c._shown || "", 29, h / 2 + 0.5);
+  }
+  const footLabelEl = makeLabelCanvas("world3d-slot-hint world3d-foot-hint", 190, 26, drawFootLabel);
+  footLabelEl._shown = "";
+  const _footMeasure = document.createElement("canvas").getContext("2d");
+  function setFootLabelText(text) {
+    if (footLabelEl._shown === text) return;
+    _footMeasure.font = "800 11.5px " + LABEL_FONT;
+    const tw = Math.ceil(_footMeasure.measureText(text).width);
+    const w = 29 + tw + 12, h = 26;
+    footLabelEl.width = Math.round(w * LABEL_DPR); footLabelEl.height = Math.round(h * LABEL_DPR);
+    footLabelEl.style.width = w + "px"; footLabelEl.style.height = h + "px";
+    footLabelEl._w = w; footLabelEl._h = h; footLabelEl._shown = text; footLabelEl.dataset.text = text;
+    drawFootLabel(footLabelEl);
+  }
+  const footState = { labelA: 0, labelStr: "", labelLastA: -1, labelVis: false };
+
+  /* ---- E. 모습 숨기기 토글 (3D HUD · 기기 저장 · 기본 보이기) ---- */
+  let hideMe = false;
+  try { hideMe = window.localStorage.getItem(HIDE_STORE_KEY) === "1"; } catch (e) { hideMe = false; }
+  const hideBtn = document.createElement("button");
+  hideBtn.type = "button"; hideBtn.id = "world3dHideToggle"; hideBtn.className = "world3d-hide-toggle";
+  (document.getElementById("worldShell") || host).appendChild(hideBtn);
+  function updateHideButton() {
+    hideBtn.setAttribute("aria-pressed", hideMe ? "true" : "false");
+    hideBtn.dataset.hidden = hideMe ? "1" : "0";
+    hideBtn.innerHTML = hideMe
+      ? '<span class="world3d-hide-ico" aria-hidden="true">👀</span><b>모습 보이기</b>'
+      : '<span class="world3d-hide-ico" aria-hidden="true">🙈</span><b>모습 숨기기</b>';
+    hideBtn.setAttribute("aria-label", hideMe ? "모습 보이기 — 눌러서 다른 사람에게 내 여행자 모습을 다시 보이기" : "모습 숨기기 — 눌러서 다른 사람에게 내 여행자 모습을 보이지 않기");
+    hideBtn.title = hideMe ? "모습 보이기" : "모습 숨기기";
+  }
+  updateHideButton();
+
+  /* ---- F. 상태 · 신원 · 채널 ---- */
+  let togetherClient = null, togetherChannel = null, togetherChannelName = "", togetherReady = false, togetherSector = -1;
+  let togetherRetryTimer = 0, togetherRetryMs = 3000, togetherClosed = true;
+  const togetherCfg = { silent: debugPanel, channelSuffix: "", nameOverride: "", variantOverride: -1 };
+  const myKey = (function () {
+    try { const a = new Uint8Array(6); (window.crypto || window.msCrypto).getRandomValues(a); return Array.from(a).map((x) => x.toString(16).padStart(2, "0")).join(""); }
+    catch (e) { return Math.random().toString(36).slice(2, 10); }
+  })();
+  let myVariant = 0, myName = "", myGuest = true, myLoggedIn = false, guestPreviewMode = false;
+  let lastTogetherSentAt = 0, lastTogetherInputAt = 0, togetherWalkingSent = false, autoHidden = false;
+  let togetherLastPayload = null, togetherSentCount = 0, togetherByeCount = 0;
+  const remoteVisitors = new Map();        // k → 방문자 상태(임시 세션 키별)
+  function readSnapshotSafe() { try { return typeof window.__todayForestGetGardenSnapshot === "function" ? window.__todayForestGetGardenSnapshot() : null; } catch (e) { return null; } }
+  function refreshIdentity() {
+    const snap = readSnapshotSafe();
+    const st = safeStates();
+    const urlGuest = new URLSearchParams(window.location.search).get("guestPreview") === "1";
+    guestPreviewMode = urlGuest || Boolean(snap && snap.guest) || Boolean(st && st.isGuest);
+    const uid = snap && snap.userId ? String(snap.userId) : "";
+    myLoggedIn = Boolean(uid) && !(snap && snap.guest) && !guestPreviewMode;
+    if (togetherCfg.nameOverride) { myName = String(togetherCfg.nameOverride).slice(0, TOGETHER_NAME_MAX); myGuest = false; }
+    else if (myLoggedIn) { myName = String((snap && (snap.treeName || snap.profileName)) || "").slice(0, TOGETHER_NAME_MAX); myGuest = !myName; }
+    else { myName = ""; myGuest = true; }
+    myVariant = togetherCfg.variantOverride >= 0 ? (togetherCfg.variantOverride | 0) % 4 : (myName ? hashString(myName) % 4 : hashString(myKey) % 4);
+  }
+  function canLeaveFootprint() {
+    return active && !disposed && !hideMe && myLoggedIn && !guestPreviewMode && !document.hidden && interact && !togetherCfg.silent;
+  }
+  function togetherChannelNameFor(sector) { return TOGETHER_CHANNEL_PREFIX + sector + (togetherCfg.channelSuffix ? "-" + togetherCfg.channelSuffix : ""); }
+  function sendTogether(event, payload) {
+    if (togetherCfg.silent) return false;
+    const ch = togetherChannel;
+    if (!ch || !togetherReady) return false;
+    try {
+      const p = ch.send({ type: "broadcast", event, payload });
+      if (p && typeof p.catch === "function") p.catch(() => {});
+      return true;
+    } catch (e) { return false; }
+  }
+  function buildTogetherPayload(walking) {
+    return { k: myKey, n: myName, v: myVariant, s: currentSector,
+      x: Math.round(player.x * 100) / 100, z: Math.round(player.z * 100) / 100, d: Math.round(player.yaw * 100) / 100, w: walking ? 1 : 0 };
+  }
+  function sendTogetherPos(walking) {
+    if (hideMe) return false;
+    const payload = buildTogetherPayload(walking);
+    const ok = sendTogether("pos", payload);
+    if (ok) { togetherLastPayload = payload; togetherSentCount += 1; }
+    return ok;
+  }
+  function sendTogetherBye(force) {
+    if (!togetherReady) { togetherWalkingSent = false; return false; }
+    if (!force && togetherSentCount === 0) { togetherWalkingSent = false; return false; }
+    const ok = sendTogether("bye", { k: myKey, s: currentSector });
+    if (ok && !togetherCfg.silent) togetherByeCount += 1;
+    togetherWalkingSent = false;
+    return ok;
+  }
+  function scheduleTogetherRetry() {
+    if (togetherRetryTimer || togetherClosed || disposed) return;
+    togetherRetryTimer = window.setTimeout(() => {
+      togetherRetryTimer = 0; togetherRetryMs = Math.min(15000, Math.round(togetherRetryMs * 1.6));
+      if (!togetherClosed && !disposed && active) void joinTogetherChannel(currentSector);
+    }, togetherRetryMs);
+  }
+  function leaveTogetherChannel(skipBye) {
+    if (!skipBye && togetherReady && togetherSentCount > 0) sendTogetherBye(false);
+    const ch = togetherChannel;
+    togetherChannel = null; togetherReady = false; togetherChannelName = ""; togetherSector = -1;
+    if (togetherRetryTimer) { window.clearTimeout(togetherRetryTimer); togetherRetryTimer = 0; }
+    if (ch) { try { const c = togetherClient; if (c && typeof c.removeChannel === "function") { const p = c.removeChannel(ch); if (p && typeof p.catch === "function") p.catch(() => {}); } } catch (e) { /* ignore */ } }
+  }
+  async function joinTogetherChannel(sector) {
+    if (disposed || togetherClosed || !active) return;
+    const name = togetherChannelNameFor(sector);
+    if (togetherChannel && togetherChannelName === name) return;
+    let client;
+    try { client = await getClient(); } catch (e) { scheduleTogetherRetry(); return; }
+    if (disposed || togetherClosed || !active) return;
+    if (togetherChannel && togetherChannelName === name) return;
+    togetherClient = client;
+    leaveTogetherChannel(false);
+    togetherSector = sector; togetherChannelName = name;
+    try {
+      const ch = client.channel(name, { config: { broadcast: { self: false, ack: false } } });
+      ch.on("broadcast", { event: "pos" }, (msg) => { if (msg && msg.payload) onTogetherMessage(msg.payload); });
+      ch.on("broadcast", { event: "bye" }, (msg) => { if (msg && msg.payload) onTogetherMessage(Object.assign({ bye: 1 }, msg.payload)); });
+      togetherChannel = ch;
+      ch.subscribe((status) => {
+        if (ch !== togetherChannel) return;
+        if (status === "SUBSCRIBED") { togetherReady = true; togetherRetryMs = 3000; lastTogetherSentAt = 0; togetherWalkingSent = false; }
+        else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") { togetherReady = false; scheduleTogetherRetry(); }
+      });
+    } catch (e) { scheduleTogetherRetry(); }
+  }
+  function sanitizeVisitorName(raw) {
+    return String(raw == null ? "" : raw).replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, TOGETHER_NAME_MAX);
+  }
+  function makeTogetherTagEl(display) {
+    const txt = belongText(display, TOGETHER_NAME_MAX) || "여행자";
+    const m = document.createElement("canvas").getContext("2d"); m.font = "800 10.5px " + LABEL_FONT;
+    const shown = ellipsize(m, txt, 72);
+    const tw = Math.ceil(m.measureText(shown).width);
+    const w = Math.ceil(6 + 6 + 4 + tw + 8), h = 22;
+    const c = makeLabelCanvas("world3d-tag world3d-visitor-tag", w, h, drawTagLabel);
+    c._shown = shown; c.dataset.text = txt; c.setAttribute("aria-label", txt + " 이름표");
+    drawTagLabel(c);
+    return c;
+  }
+  function removeVisitor(k) {
+    const v = remoteVisitors.get(k);
+    if (!v) return;
+    if (v.tagEl && v.tagEl.parentNode) v.tagEl.parentNode.removeChild(v.tagEl);
+    remoteVisitors.delete(k);
+  }
+  function onTogetherMessage(p) {
+    if (disposed || !p || typeof p !== "object") return;
+    const k = String(p.k || "").slice(0, 24);
+    if (!k || k === myKey) return;
+    if (p.bye) { removeVisitor(k); return; }
+    const sector = Number(p.s);
+    if (!Number.isFinite(sector) || sector !== currentSector) return;
+    const x = Number(p.x), z = Number(p.z);
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > 46 || Math.abs(z) > 46) return;
+    const now = perfNow();
+    const nm = sanitizeVisitorName(p.n);
+    const variant = clamp(Math.round(Number(p.v) || 0), 0, 3);
+    let v = remoteVisitors.get(k);
+    if (!v) {
+      if (remoteVisitors.size >= 48) {
+        let oldest = null; for (const it of remoteVisitors.values()) if (!oldest || it.lastAt < oldest.lastAt) oldest = it;
+        if (oldest) removeVisitor(oldest.k);
+      }
+      const display = nm || "여행자";
+      v = { k, name: nm, display, guest: !nm, variant, x, z, y: groundYAt(x, z), tx: x, tz: z, yaw: Number(p.d) || 0,
+        walking: !!p.w, lastAt: now, bornAt: now, alpha: 0, leaving: false, flip: 1, flipTarget: 1, hopPhase: 0, stepAmp: 0,
+        phase: (hashString(k) % 628) / 100, tagEl: makeTogetherTagEl(display), tagStr: "", tagA: 0, tagLastA: -1, tagVis: false, test: !!p.test };
+      remoteVisitors.set(k, v);
+      return;
+    }
+    const display = nm || "여행자";
+    if (display !== v.display || nm !== v.name) {
+      if (v.tagEl && v.tagEl.parentNode) v.tagEl.parentNode.removeChild(v.tagEl);
+      v.tagEl = makeTogetherTagEl(display); v.tagStr = ""; v.tagA = 0; v.tagLastA = -1; v.tagVis = false;
+      v.name = nm; v.display = display; v.guest = !nm;
+    }
+    v.tx = x; v.tz = z; v.variant = variant; v.walking = !!p.w; v.lastAt = now; v.leaving = false;
+    if (Number.isFinite(Number(p.d))) v.yaw = Number(p.d);
+    if (p.test) v.test = true;
+  }
+  function startTogether() {
+    togetherClosed = false;
+    refreshIdentity();
+    updateHideButton();
+    if (togetherRetryTimer) { window.clearTimeout(togetherRetryTimer); togetherRetryTimer = 0; }
+    togetherRetryMs = 3000;
+    lastTogetherSentAt = 0; lastTogetherInputAt = perfNow(); togetherWalkingSent = false; autoHidden = false; togetherSentCount = 0; togetherByeCount = 0;
+    footLastCellKey = ""; footLastInsertAt = 0;
+    if (!active || disposed) return;
+    void joinTogetherChannel(currentSector);
+    void fetchFootprints(currentSector, true);
+  }
+  function stopTogether() {
+    togetherClosed = true;
+    if (!hideMe && togetherReady && togetherSentCount > 0) sendTogetherBye(false);
+    for (const k of Array.from(remoteVisitors.keys())) removeVisitor(k);
+    leaveTogetherChannel(true);
+    footState.labelA = 0; footState.labelVis = false; footLabelEl.style.visibility = "hidden";
+  }
+  function setHideMe(v, persist) {
+    const nv = !!v;
+    if (nv !== hideMe) {
+      hideMe = nv;
+      if (persist !== false) { try { window.localStorage.setItem(HIDE_STORE_KEY, hideMe ? "1" : "0"); } catch (e) { /* ignore */ } }
+      if (hideMe) { if (togetherReady && togetherSentCount > 0) sendTogetherBye(true); autoHidden = true; }
+      else { autoHidden = false; lastTogetherSentAt = 0; lastTogetherInputAt = perfNow(); }
+    }
+    updateHideButton();
+    return hideMe;
+  }
+  hideBtn.addEventListener("click", (e) => { e.stopPropagation(); setHideMe(!hideMe, true); });
+  hideBtn.addEventListener("pointerdown", (e) => e.stopPropagation());
+  function onVisibilityTogether() {
+    if (document.hidden) {
+      if (!hideMe && togetherReady && togetherSentCount > 0) sendTogetherBye(false);
+      togetherWalkingSent = false;
+    } else { lastTogetherSentAt = 0; lastTogetherInputAt = perfNow(); autoHidden = false; }
+  }
+  function onPageHideTogether() { if (!hideMe && togetherReady && togetherSentCount > 0) sendTogetherBye(false); }
+  document.addEventListener("visibilitychange", onVisibilityTogether);
+  window.addEventListener("pagehide", onPageHideTogether);
+
+  /* ---- G. 발자국 읽기 · 그리기 · 기록 ---- */
+  const foot = { sector: -1, fetchedAt: 0, rows: [], cells: [], loading: false, disabled: false, error: "", injected: false };
+  let footLastCellKey = "", footLastInsertAt = 0, footSending = false, footInsertedCount = 0, footRecordError = "";
+  function footCellAnchor(cx, cz) {
+    /* 칸 안의 위치는 저장하지 않은 채 — 오솔길이 이 칸을 지나면 그 길 위의 점(칸 중앙에 가장 가까운),
+       아니면 칸 안에서 가장 가운데에 가까운 걸을 수 있는 땅 한 점만 칸 정보로 계산합니다. */
+    const x0 = cx * FOOT_GRID, z0 = cz * FOOT_GRID;
+    const mx = x0 + FOOT_GRID / 2, mz = z0 + FOOT_GRID / 2;
+    let best = null, bd = 1e9;
+    for (let k = 0; k < WALK_N; k += 8) {
+      const x = walkPath.X[k], z = walkPath.Z[k];
+      if (x < x0 || x >= x0 + FOOT_GRID || z < z0 || z >= z0 + FOOT_GRID) continue;
+      const d = Math.hypot(x - mx, z - mz);
+      if (d < bd) { bd = d; best = { x, z }; }
+    }
+    if (!best) {
+      bd = 1e9;
+      for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+        const x = mx + i * 1.7, z = mz + j * 1.7;
+        if (x < x0 + 0.6 || x > x0 + FOOT_GRID - 0.6 || z < z0 + 0.6 || z > z0 + FOOT_GRID - 0.6) continue;
+        if (!walkableAt(x, z)) continue;
+        const score = Math.abs(i) + Math.abs(j) + (i && j ? 0.4 : 0);
+        if (score < bd) { bd = score; best = { x, z }; }
+      }
+    }
+    if (!best) return null;
+    return { x: best.x, z: best.z, y: groundYAt(best.x, best.z) };
+  }
+  function rebuildFootCells() {
+    const map = new Map(), nowMs = Date.now();
+    for (const r of foot.rows) {
+      const cx = Math.round(Number(r.cell_x)), cz = Math.round(Number(r.cell_z));
+      if (!Number.isFinite(cx) || !Number.isFinite(cz)) continue;
+      const bt = Date.parse(r.bucket_at);
+      if (!Number.isFinite(bt)) continue;
+      if (nowMs - bt > FOOT_STORE_DAYS * 86400000 || bt > nowMs + 6 * 3600000) continue;
+      const key = cx + ":" + cz;
+      const cur = map.get(key);
+      if (!cur || bt > cur.t) map.set(key, { key, cx, cz, t: bt });
+    }
+    const out = [];
+    for (const c of map.values()) {
+      const a = footCellAnchor(c.cx, c.cz);
+      if (!a) continue;
+      const age = nowMs - c.t;
+      out.push({ key: c.key, cx: c.cx, cz: c.cz, t: c.t, x: a.x, z: a.z, y: a.y, weight: age < 86400000 ? 1 : (age < 3 * 86400000 ? 0.8 : 0.62) });
+    }
+    foot.cells = out;
+  }
+  async function fetchFootprints(sector, force) {
+    if (foot.disabled || foot.loading) return;
+    if (!force && foot.sector === sector && Date.now() - foot.fetchedAt < FOOT_REFRESH_MS) return;
+    foot.loading = true;
+    try {
+      const client = await getClient();
+      const since = new Date(Date.now() - FOOT_STORE_DAYS * 86400000).toISOString();
+      const { data, error } = await client.from("garden_world_footprints").select("cell_x,cell_z,bucket_at").eq("sector", sector).gte("bucket_at", since).order("bucket_at", { ascending: false }).limit(500);
+      if (error) { foot.error = String(error.message || error.code || error); foot.fetchedAt = Date.now(); if (error.code === "PGRST205" || error.code === "42P01") foot.disabled = true; return; }
+      if (sector !== currentSector) return;
+      foot.sector = sector; foot.fetchedAt = Date.now(); foot.error = ""; foot.injected = false;
+      foot.rows = Array.isArray(data) ? data : [];
+      rebuildFootCells();
+    } catch (e) { foot.error = String((e && e.message) || e); foot.fetchedAt = Date.now(); }
+    finally { foot.loading = false; }
+  }
+  function updateFootprintRecorder(now) {
+    if (!canLeaveFootprint() || !player.moving) return;
+    const cell = footprintCellOf(player.x, player.z);
+    const key = cell.cx + ":" + cell.cz;
+    if (key === footLastCellKey) return;
+    if (now - footLastInsertAt < FOOT_RECORD_MIN_MS || footSending) return;
+    footSending = true;
+    const sector = currentSector, cx = cell.cx, cz = cell.cz;
+    (async () => {
+      try {
+        const client = await getClient();
+        const { error } = await client.rpc("world3d_leave_footprint", { p_sector: sector, p_cell_x: cx, p_cell_z: cz });
+        if (!error) { footLastInsertAt = perfNow(); footLastCellKey = key; footInsertedCount += 1; footRecordError = ""; }
+        else footRecordError = String(error.message || error.code || error);
+      } catch (e) { footRecordError = String((e && e.message) || e); }
+      footSending = false;
+    })();
+  }
+  function onSectorBuiltTogether(sector, prevSector) {
+    if (sector === prevSector) {
+      if (active && !disposed && !togetherClosed && foot.sector !== sector) void fetchFootprints(sector, true);
+      return;
+    }
+    for (const k of Array.from(remoteVisitors.keys())) removeVisitor(k);
+    foot.rows = []; foot.cells = []; foot.sector = -1; foot.fetchedAt = 0; foot.injected = false; foot.error = "";
+    footLastCellKey = "";
+    if (active && !disposed && !togetherClosed) { void joinTogetherChannel(sector); void fetchFootprints(sector, true); }
+  }
+
+  /* ---- H. 매 프레임: 송신 · 다른 여행자 · 발자국 ---- */
+  function updateTogetherSender(now) {
+    if (!togetherReady || togetherClosed || disposed || togetherCfg.silent) return;
+    if (hideMe) return;
+    if (player.moving) {
+      lastTogetherInputAt = now;
+      autoHidden = false;
+      if (lastTogetherSentAt === 0 || now - lastTogetherSentAt >= TOGETHER_SEND_MS) {
+        if (sendTogetherPos(true)) { lastTogetherSentAt = now; togetherWalkingSent = true; }
+      }
+    } else if (togetherWalkingSent && now - lastTogetherSentAt >= 220) {
+      if (sendTogetherPos(false)) { lastTogetherSentAt = now; togetherWalkingSent = false; }
+    } else if (!autoHidden && now - lastTogetherInputAt > TOGETHER_IDLE_MS) {
+      if (togetherSentCount > 0) sendTogetherBye(false);
+      autoHidden = true; lastTogetherSentAt = 0;
+    }
+  }
+  function updateTogetherVisitors(t, dt, now) {
+    const px = player.x, pz = player.z;
+    const anim = reducedMotion ? 0 : 1;
+    const picks = [];
+    for (const v of remoteVisitors.values()) {
+      if (now - v.lastAt > TOGETHER_STALE_MS) v.leaving = true;
+      const dPlayer = Math.hypot(v.tx - px, v.tz - pz);
+      if (!v.leaving && dPlayer < TOGETHER_DRAW_MAX_DIST) picks.push({ v, d: dPlayer });
+    }
+    picks.sort((a, b) => a.d - b.d);
+    const chosen = picks.slice(0, TOGETHER_MAX_VISITORS);
+    const chosenSet = new Set(chosen.map((p) => p.v));
+    /* 1) 상태·모션 */
+    for (const v of Array.from(remoteVisitors.values())) {
+      let target = 0;
+      if (chosenSet.has(v) && !v.leaving) {
+        const d = Math.hypot(v.tx - px, v.tz - pz);
+        target = 1 - smooth(TOGETHER_FADE_FROM, TOGETHER_DRAW_MAX_DIST, d);
+        if (target < 0.02) target = 0;
+      }
+      v.alpha += (target - v.alpha) * Math.min(1, dt * (v.leaving ? 6.5 : 3.5));
+      if (v.leaving && v.alpha < 0.02) { removeVisitor(v.k); continue; }
+      const dx = v.tx - v.x, dz = v.tz - v.z, dist = Math.hypot(dx, dz);
+      if (dist > 0.012) {
+        const kk = 1 - Math.exp(-dt * 3.6);
+        v.x += dx * kk; v.z += dz * kk;
+        if (Math.hypot(v.tx - v.x, v.tz - v.z) < 0.02) { v.x = v.tx; v.z = v.tz; }
+        const side = -dx * Math.cos(cam.yaw) + dz * Math.sin(cam.yaw);
+        if (Math.abs(side) > dist * 0.08) v.flipTarget = side >= 0 ? 1 : -1;
+      }
+      const movingNow = !v.leaving && v.walking && dist > 0.05;
+      const ampTarget = movingNow ? 1 : 0;
+      v.stepAmp += (ampTarget - v.stepAmp) * Math.min(1, dt * (movingNow ? 9 : 6));
+      if (v.stepAmp < 0.002) v.stepAmp = 0;
+      if (movingNow) v.hopPhase += dt * CHAR_STEP_RATE;
+      v.flip += (v.flipTarget - v.flip) * Math.min(1, dt * 16);
+      const gy = groundYAt(v.x, v.z);
+      v.y += (gy - v.y) * Math.min(1, dt * 10);
+    }
+    /* 2) 인스턴스 기록(가까운 최대 12명) */
+    let n = 0;
+    for (const { v } of chosen) {
+      if (v.alpha <= 0.01) continue;
+      const i = n++;
+      visitMesh.aPos[i * 3] = v.x; visitMesh.aPos[i * 3 + 1] = v.y + 0.02; visitMesh.aPos[i * 3 + 2] = v.z;
+      visitMesh.aScale[i * 2] = CHAR_H * CHAR_ASPECT; visitMesh.aScale[i * 2 + 1] = CHAR_H;
+      visitMesh.aVariant[i] = v.variant;
+      visitMesh.aFlip[i] = Math.abs(v.flip) < 0.25 ? (v.flip < 0 ? -0.25 : 0.25) : v.flip;
+      visitMesh.aHop[i] = anim ? Math.abs(Math.sin(v.hopPhase)) * CHAR_HOP_H * v.stepAmp : 0;
+      visitMesh.aTilt[i] = anim ? (Math.sin(v.hopPhase) * 1.1 + v.flipTarget * 0.45) * CHAR_TILT * v.stepAmp : 0;
+      visitMesh.aBreath[i] = anim ? Math.sin(t * CHAR_BREATH_RATE + v.phase) * (1 - v.stepAmp) : 0;
+      visitMesh.aAlpha[i] = v.alpha;
+    }
+    if (visitMesh.count !== n || n > 0) {
+      visitMesh.count = n; visitMesh.geo.instanceCount = n; visitMesh.mesh.visible = n > 0;
+      visitMesh.nPos.needsUpdate = true; visitMesh.nScale.needsUpdate = true; visitMesh.nVariant.needsUpdate = true; visitMesh.nFlip.needsUpdate = true;
+      visitMesh.nHop.needsUpdate = true; visitMesh.nTilt.needsUpdate = true; visitMesh.nBreath.needsUpdate = true; visitMesh.nAlpha.needsUpdate = true;
+    }
+    visitMesh.mat.uniforms.uCam.value.copy(camera.position);
+    /* 3) 머리 위 이름표(DOM canvas · 강제 다크모드 불변) */
+    const { w: vw, h: vh } = viewportSize();
+    const band = safeBand();
+    for (const v of remoteVisitors.values()) {
+      const el = v.tagEl; if (!el) continue;
+      let a = 0, sx = -999, sy = -999;
+      if (v.alpha > 0.02 && !v.leaving && !cardOpen) {
+        const s = toScreen(v.x, v.y + CHAR_H + 0.16, v.z);
+        if (s && s.x > -80 && s.x < vw + 80 && s.y > -40 && s.y < vh + 40) {
+          const cd = Math.hypot(v.x - camera.position.x, v.z - camera.position.z);
+          a = v.alpha * (1 - smooth(28, 40, cd)) * hudFade(s.y, band);
+          const hw = el._w / 2 + 6;
+          sx = clamp(s.x, hw, Math.max(hw, vw - hw));
+          sy = clamp(s.y, band.top + el._h + 2, Math.max(band.top + el._h + 2, band.bottom - 6));
+        }
+      }
+      v.tagA += (a - v.tagA) * (reducedMotion ? 1 : Math.min(1, dt * 10));
+      if (v.tagA < 0.004) v.tagA = 0;
+      if (v.tagA > 0.004 && sx > -900) {
+        const bob = reducedMotion ? 0 : Math.sin(t * 1.1 + v.phase) * 0.9;
+        const str = "translate3d(" + sx.toFixed(1) + "px," + (sy + bob).toFixed(1) + "px,0) translate(-50%,-100%)";
+        if (str !== v.tagStr) { v.tagStr = str; el.style.transform = str; }
+        if (Math.abs(v.tagA - v.tagLastA) > 0.01) { v.tagLastA = v.tagA; el.style.opacity = v.tagA.toFixed(2); }
+        if (!v.tagVis) { el.style.visibility = "visible"; v.tagVis = true; }
+      } else if (v.tagVis) { el.style.visibility = "hidden"; v.tagVis = false; }
+    }
+  }
+  function updateTogetherFootprints(t, dt, now) {
+    if (!foot.disabled && active && !foot.loading && !foot.injected && Date.now() - foot.fetchedAt >= FOOT_REFRESH_MS) void fetchFootprints(currentSector, false);
+    const px = player.x, pz = player.z;
+    const near = [];
+    for (const c of foot.cells) {
+      const d = Math.hypot(c.x - px, c.z - pz);
+      if (d <= FOOT_DRAW_MAX_DIST) near.push({ c, d });
+    }
+    near.sort((a, b) => a.d - b.d);
+    const shown = near.slice(0, FOOT_MAX_CELLS);
+    let n = 0;
+    for (const { c, d } of shown) {
+      const i = n++;
+      const fade = (1 - smooth(FOOT_FADE_FROM, FOOT_DRAW_MAX_DIST, d)) * c.weight;
+      footPool.aPos[i * 3] = c.x; footPool.aPos[i * 3 + 1] = c.y + 0.2; footPool.aPos[i * 3 + 2] = c.z;
+      const sc = 2.8 + ((hashString(c.key) % 100) / 100) * 0.5;
+      footPool.aScale[i * 2] = sc; footPool.aScale[i * 2 + 1] = sc;
+      footPool.aAlpha[i] = 0.8 * fade;
+      footPool.aPhase[i] = (hashString(c.key) % 628) / 100;
+    }
+    if (footPool.count !== n || n > 0) {
+      footPool.count = n; footPool.geo.instanceCount = n; footPool.mesh.visible = n > 0;
+      footPool.nPos.needsUpdate = true; footPool.nScale.needsUpdate = true; footPool.nAlpha.needsUpdate = true; footPool.nPhase.needsUpdate = true;
+    }
+    footPool.mat.uniforms.uTime.value = reducedMotion ? 0 : t;
+    /* 가장 가까운 흔적 칸에만 「누군가 …」 문구 — 흔적이 없으면 아무 것도 표시하지 않음 */
+    const { w: vw, h: vh } = viewportSize();
+    const band = safeBand();
+    let a = 0, sx = -999, sy = -999, text = "";
+    if (near.length && near[0].d <= FOOT_NEAR) {
+      const pick = near[0];
+      const s = toScreen(pick.c.x, pick.c.y + 0.95, pick.c.z);
+      if (s && s.x > -60 && s.x < vw + 60 && s.y > -30 && s.y < vh + 30) {
+        text = footprintBucketText(pick.c.t, Date.now());
+        a = smooth(FOOT_NEAR, FOOT_FULL, pick.d) * hudFade(s.y, band) * (cardOpen ? 0 : 1);
+        if (a > 0.01) {
+          if (text !== footLabelEl._shown) setFootLabelText(text);
+          const hw = (footLabelEl._w || 180) / 2 + 6;
+          sx = clamp(s.x, hw, Math.max(hw, vw - hw));
+          sy = clamp(s.y, band.top + 34, Math.max(band.top + 34, band.bottom - 8));
+        } else a = 0;
+      }
+    }
+    footState.labelA += (a - footState.labelA) * (reducedMotion ? 1 : Math.min(1, dt * 8));
+    if (footState.labelA < 0.004) footState.labelA = 0;
+    if (footState.labelA > 0.004 && sx > -900) {
+      const bob = reducedMotion ? 0 : Math.sin(t * 1.3) * 1.5;
+      const str = "translate3d(" + sx.toFixed(1) + "px," + (sy + bob).toFixed(1) + "px,0) translate(-50%,-100%)";
+      if (str !== footState.labelStr) { footState.labelStr = str; footLabelEl.style.transform = str; }
+      if (Math.abs(footState.labelA - footState.labelLastA) > 0.01) { footState.labelLastA = footState.labelA; footLabelEl.style.opacity = footState.labelA.toFixed(2); }
+      if (!footState.labelVis) { footLabelEl.style.visibility = "visible"; footState.labelVis = true; }
+    } else if (footState.labelVis) { footLabelEl.style.visibility = "hidden"; footState.labelVis = false; }
+  }
+  function updateTogether(t, dt) {
+    const now = perfNow();
+    updateTogetherSender(now);
+    updateTogetherVisitors(t, dt, now);
+    updateTogetherFootprints(t, dt, now);
+    updateFootprintRecorder(now);
+  }
+
   function disposeTreeMeshes() {
     for (const t of realTrees) {
       if (t.ui) {
@@ -2365,6 +3137,7 @@ export async function create({ host, api, flags = {} }) {
 
   function buildSector(sector, rows) {
     const keepFocusUser = focusTree ? focusTree.user_id : pendingFocusUserId;
+    const prevSector = currentSector;
     currentSector = sector;
     anchorsNow = resolveSectorAnchors(sector);
     disposeTreeMeshes();
@@ -2390,6 +3163,7 @@ export async function create({ host, api, flags = {} }) {
     const propCount = buildScatter(sector);
     updateFades(0, true);
     buildBelonging(sector);
+    onSectorBuiltTogether(sector, prevSector);
     lastBuilt = { sector, trees: realTrees.length, empty: emptySlots.length, props: propCount, deco: decoCount, decoLayers };
   }
   let lastBuilt = { sector: -1, trees: 0, empty: 0, props: 0, deco: 0, decoLayers: null };
@@ -3160,6 +3934,8 @@ export async function create({ host, api, flags = {} }) {
     }
     charMat.uniforms.uTint.value.copy(cur.c_tint); charMat.uniforms.uWarm.value.copy(cur.c_warm); charMat.uniforms.uWarmAmt.value = cur.warmAmt;
     charMat.uniforms.uFogColor.value.copy(scene.fog.color); charMat.uniforms.uFogDensity.value = scene.fog.density;
+    visitMesh.mat.uniforms.uTint.value.copy(cur.c_tint); visitMesh.mat.uniforms.uWarm.value.copy(cur.c_warm); visitMesh.mat.uniforms.uWarmAmt.value = cur.warmAmt;
+    visitMesh.mat.uniforms.uFogColor.value.copy(scene.fog.color); visitMesh.mat.uniforms.uFogDensity.value = scene.fog.density;
     if (godRayMat) { godRayMat.uniforms.uColor.value.copy(cur.c_god); godRayMat.uniforms.uGodOp.value = cur.godOp; }
     if (pollen) { pollen.mat.uniforms.uColor.value.copy(cur.c_pollen); pollen.mat.uniforms.uFogColor.value.copy(scene.fog.color); pollen.mat.uniforms.uFogDensity.value = scene.fog.density; }
   }
@@ -3272,6 +4048,7 @@ export async function create({ host, api, flags = {} }) {
     /* 빈 자리 마커: 링 펄스(합친 메시 1개) + 스프라이트 둥실 */
     updateSlotRings(t);
     updateBelonging(t, dt);
+    updateTogether(t, dt);
     slotMarkers.forEach((m, i) => {
       if (!m.tr) return;
       const bob = reducedMotion ? 0 : Math.sin(t * 1.6 + m.phase) * 0.08;
@@ -3426,10 +4203,11 @@ export async function create({ host, api, flags = {} }) {
       zoneSyncKey = "";
       resetWalk();
       startLoop();
+      startTogether();
       later(applyHintText3D, 120);
     }
   }
-  function onWorldClosed() { active = false; stopLoop(); releaseFocus(); }
+  function onWorldClosed() { active = false; stopLoop(); stopTogether(); releaseFocus(); }
   function onWorldLoaded() { /* 2D가 새로 읽음 → 캐시 무효화 후 현재 섹터 재구성 */ if (active) { sectorCache.delete(currentSector); void loadSector(currentSector, { resetView: false }); } }
   function onTreePlaced() { if (active) { sectorCache.delete(currentSector); void loadSector(currentSector, { resetView: false }); } }
   function onTimeChanged(e) { const slot = e && e.detail && e.detail.slot; if (slot) setTime(slot); }
@@ -3465,6 +4243,7 @@ export async function create({ host, api, flags = {} }) {
       + `player x ${player.x.toFixed(1)} z ${player.z.toFixed(1)} y ${player.y.toFixed(1)} · yaw ${(player.yaw * 180 / PI).toFixed(0)}° · ${player.moving ? (player.dashing ? "돌진" : "걷는 중") : "정지"}\n`
       + `cam x ${camera.position.x.toFixed(1)} y ${camera.position.y.toFixed(1)} z ${camera.position.z.toFixed(1)} · dist ${(Math.hypot(camera.position.x - player.x, camera.position.y - player.y, camera.position.z - player.z)).toFixed(1)}m\n`
       + `focus ${focusTree ? focusTree.garden_name : "-"} · fade [${blockerIds.map((id) => { const t = realTrees.find((x) => x.user_id === id); return t ? t.garden_name + " " + t.fade.toFixed(2) : id; }).join(", ")}]\n`
+      + `함께 ${remoteVisitors.size}명(그림 ${visitMesh.count}) · 발자국 ${foot.cells.length}칸(그림 ${footPool.count})${hideMe ? " · 모습 숨김" : ""} · ${togetherReady ? "채널" + togetherChannelName : "채널 연결 중"}${togetherCfg.silent ? "(관찰 전용)" : ""}\n`
       + `time ${timeSlot} · ${glInfo.slice(0, 24)}`;
   }
 
@@ -3477,6 +4256,7 @@ export async function create({ host, api, flags = {} }) {
       if (disposed) throw new Error("disposed");
       /* 자산 로딩 대기(타임아웃은 boot 가 관리) */
       if (pendingTex > 0) await texPromise;
+      buildTravelerAtlas();      // 다른 여행자 색조 4종 아틀라스(기존 캐릭터 이미지 재사용)
       /* 정적 씬 (1회) */
       scene.add(buildTerrain());
       buildWater();
@@ -3502,6 +4282,7 @@ export async function create({ host, api, flags = {} }) {
       render();
       active = true;
       startLoop();
+      startTogether();
       mirrorTimer = window.setInterval(mirrorTick, 250);
       later(applyHintText3D, 80);
       later(applyHintText3D, 420);
@@ -3509,8 +4290,8 @@ export async function create({ host, api, flags = {} }) {
     },
     refresh() { sectorCache.delete(currentSector); return loadSector(currentSector, { resetView: false }); },
     setTime,
-    pause() { stopLoop(); },
-    resume() { if (active && !running) startLoop(); },
+    pause() { stopLoop(); stopTogether(); },
+    resume() { if (active && !running) { startLoop(); startTogether(); } },
     isActive() { return active && !disposed; },
     stats() {
       const tN = playerPathT();
@@ -3541,6 +4322,7 @@ export async function create({ host, api, flags = {} }) {
         fades: realTrees.map((t) => ({ user: t.user_id, name: t.garden_name, slot: t.slotKey, fade: Math.round(t.fade * 100) / 100, target: Math.round(t.fadeTarget * 100) / 100 })),
         blockers: blockerIds.slice(), clickCount, textureFailures: texFailures.slice(),
         belonging: { glowSpots: belongState.glow, fireflies: belongState.fireflies, beams: belongState.beams, sprouts: belongState.sprouts, chips: belongState.chips, tags: belongState.tags, hint: belongState.hint },
+        together: { hidden: hideMe, channelReady: togetherReady, channel: togetherChannelName, visitors: remoteVisitors.size, drawn: visitMesh.count, sent: togetherSentCount, byes: togetherByeCount, footprintCells: foot.cells.length, footprintsDrawn: footPool.count, footprintLabel: footState.labelVis ? footLabelEl._shown : null, guestPreview: guestPreviewMode, silent: togetherCfg.silent },
         perf: { dpr: Math.round(renderer.getPixelRatio() * 100) / 100, antialias: antialiasOn, canvas: [canvas.width, canvas.height], pixels: canvas.width * canvas.height, lowTier: tier === "low", mobileLike, qualityStep, propCount: lastBuilt.props },
       };
     },
@@ -3585,6 +4367,70 @@ export async function create({ host, api, flags = {} }) {
           dom: { tags: belongLayer.querySelectorAll(".world3d-tag").length, chips: belongLayer.querySelectorAll(".world3d-chip").length, hint: !!belongLayer.querySelector(".world3d-slot-hint") },
           constants: { WARM_NEAR, WARM_FULL, WARM_MAX_CHIPS, TAG_FAR, SLOT_HINT_NEAR, SLOT_HINT_FULL },
         };
+      },
+      /* 함께 걷기 검증 전용(숨김 모드 · ?debug=1 에서만) — 가짜 메시지 주입 · 채널 격리 · 상태 읽기
+         · ?debug=1 기본은 silent(관찰 전용): 실시간 채널에 송신하지 않고 발자국 RPC 도 부르지 않습니다.
+         · 실제 송수신 E2E 는 configure({silent:false, channelSuffix:'e2e-…', nameOverride:'테스트 여행자'}) 로
+           전용 채널 이름을 붙여서만 합니다(운영 채널·운영 DB 에 테스트 데이터 0). */
+      together: {
+        inject(p) {
+          const o = Object.assign({ k: (p && p.k) || "test-1", s: currentSector, test: 1 }, p || {});
+          onTogetherMessage(o);
+          return remoteVisitors.size;
+        },
+        injectFootprints(rows) {
+          foot.injected = true;
+          foot.rows = (rows || []).map((r) => ({ cell_x: r.cell_x, cell_z: r.cell_z, bucket_at: typeof r.bucket_at === "number" ? new Date(r.bucket_at).toISOString() : r.bucket_at }));
+          foot.sector = currentSector; foot.fetchedAt = Date.now(); foot.error = "";
+          rebuildFootCells();
+          updateTogether(T, 0.016); render();
+          return foot.cells.length;
+        },
+        remove(k) { removeVisitor(k); return remoteVisitors.size; },
+        clear() {
+          for (const k of Array.from(remoteVisitors.keys())) removeVisitor(k);
+          foot.rows = []; foot.cells = []; foot.sector = -1; foot.fetchedAt = 0; foot.injected = false;
+          return true;
+        },
+        setHidden(v) { return setHideMe(!!v, false); },
+        toggle() { hideBtn.click(); return hideMe; },
+        footProbe() {
+          return { visible: footPool.mesh.visible, count: footPool.count, inst: footPool.geo.instanceCount, parent: !!footPool.mesh.parent,
+            pos: Array.from(footPool.aPos.slice(0, 9)).map((v) => Math.round(v * 100) / 100), scale: Array.from(footPool.aScale.slice(0, 6)).map((v) => Math.round(v * 100) / 100),
+            alpha: Array.from(footPool.aAlpha.slice(0, 6)).map((v) => Math.round(v * 100) / 100), phase: Array.from(footPool.aPhase.slice(0, 4)).map((v) => Math.round(v * 100) / 100),
+            cells: foot.cells.map((c) => ({ x: Math.round(c.x * 100) / 100, z: Math.round(c.z * 100) / 100, y: Math.round(c.y * 100) / 100, screen: (() => { const s = toScreen(c.x, c.y + 0.2, c.z); return s ? [Math.round(s.x), Math.round(s.y)] : null; })() })),
+            cam: [Math.round(camera.position.x * 100) / 100, Math.round(camera.position.y * 100) / 100, Math.round(camera.position.z * 100) / 100],
+            calls: renderer.info.render.calls, tris: renderer.info.render.triangles };
+        },
+        configure(cfg) {
+          Object.assign(togetherCfg, cfg || {});
+          refreshIdentity();
+          leaveTogetherChannel(true);
+          void joinTogetherChannel(currentSector);
+          return { silent: togetherCfg.silent, channelSuffix: togetherCfg.channelSuffix, nameOverride: togetherCfg.nameOverride, name: myName || "여행자", variant: myVariant };
+        },
+        state() {
+          return {
+            guestPreview: guestPreviewMode, loggedIn: myLoggedIn, name: myName || "여행자", guest: myGuest, variant: myVariant, key: myKey,
+            hidden: hideMe, autoHidden, silent: togetherCfg.silent, channel: togetherChannelName, sector: togetherSector, ready: togetherReady,
+            sent: togetherSentCount, byes: togetherByeCount, lastPayload: togetherLastPayload,
+            lastSentAgoMs: togetherSentCount ? Math.round(perfNow() - lastTogetherSentAt) : null,
+            visitors: Array.from(remoteVisitors.values()).map((v) => ({ k: v.k, name: v.display, guest: v.guest, variant: v.variant,
+              x: Math.round(v.x * 100) / 100, z: Math.round(v.z * 100) / 100, tx: v.tx, tz: v.tz, walking: v.walking, leaving: !!v.leaving,
+              alpha: Math.round(v.alpha * 100) / 100, stepAmp: Math.round(v.stepAmp * 100) / 100, flip: Math.round(v.flip * 100) / 100,
+              tag: v.tagEl ? v.tagEl.dataset.text : null, tagVisible: !!v.tagVis, tagOpacity: Math.round(v.tagA * 100) / 100,
+              tagRect: v.tagEl && v.tagVis ? (() => { const r = v.tagEl.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() : null, test: !!v.test })),
+            drawn: visitMesh.count,
+            motionSample: { hop: Math.round(visitMesh.aHop[0] * 1000) / 1000, tilt: Math.round(visitMesh.aTilt[0] * 1000) / 1000, breath: Math.round(visitMesh.aBreath[0] * 1000) / 1000 },
+            footprints: { sector: foot.sector, rows: foot.rows.length, cells: foot.cells.length, drawn: footPool.count, injected: foot.injected, disabled: foot.disabled, error: foot.error || null,
+              label: footState.labelVis ? footLabelEl._shown : null, labelOpacity: Math.round(footState.labelA * 100) / 100,
+              labelRect: footState.labelVis ? (() => { const r = footLabelEl.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() : null,
+              cellsList: foot.cells.slice(0, 6).map((c) => ({ cx: c.cx, cz: c.cz, x: Math.round(c.x * 100) / 100, z: Math.round(c.z * 100) / 100, t: c.t })) },
+            recorder: { canWrite: canLeaveFootprint(), inserted: footInsertedCount, lastCell: footLastCellKey, sending: footSending, error: footRecordError || null },
+            toggle: { text: hideBtn.textContent, pressed: hideBtn.getAttribute("aria-pressed"), hidden: hideBtn.dataset.hidden,
+              rect: (() => { const r = hideBtn.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]; })() },
+          };
+        },
       },
       getCam() {
         const tN = playerPathT();
@@ -3699,12 +4545,21 @@ export async function create({ host, api, flags = {} }) {
         CHAR_ASPECT, CHAR_H, CHAR_WALK_SPEED, CHAR_DASH_SPEED, CHAR_TURN_RATE, CHAR_STEP_RATE, CHAR_HOP_H, CHAR_TILT, CHAR_BREATH_RATE, CHAR_SHADOW_SIZE,
         TREE_STAND_DIST, SLOT_STAND_DIST, DEST_RING_LIFE, TAP_MOVE_PX, RIVER_WADE, BRIDGE_HALF, BRIDGE_EXT, WALK_BOUND,
         CAM_DIST, CAM_PITCH_THIRD, CAM_PITCH_MIN, CAM_PITCH_MAX, CAM_LOOK_H, CAM_AHEAD, CAM_POS_FOLLOW, CAM_LOOK_FOLLOW, CAM_YAW_FOLLOW, CAM_MIN_CLEAR, PITCH_PER_PX,
+        TOGETHER_MAX_VISITORS, TOGETHER_DRAW_MAX_DIST, TOGETHER_FADE_FROM, TOGETHER_SEND_MS, TOGETHER_IDLE_MS, TOGETHER_STALE_MS, TOGETHER_CHANNEL_PREFIX, TOGETHER_NAME_MAX,
+        FOOT_GRID, FOOT_BUCKET_MIN, FOOT_STORE_DAYS, FOOT_MAX_CELLS, FOOT_DRAW_MAX_DIST, FOOT_FADE_FROM, FOOT_NEAR, FOOT_FULL, FOOT_RECORD_MIN_MS, FOOT_REFRESH_MS, HIDE_STORE_KEY,
         bridge: { bankA: bridgeLine.bankA, bankB: bridgeLine.bankB, len: bridgeLine.len } },
     },
     dispose() {
       if (disposed) return;
-      disposed = true; alive = false; active = false;
+      disposed = true; alive = false;
+      try { stopTogether(); } catch (e) { /* ignore */ }
+      active = false;
       stopLoop();
+      if (togetherRetryTimer) { window.clearTimeout(togetherRetryTimer); togetherRetryTimer = 0; }
+      document.removeEventListener("visibilitychange", onVisibilityTogether);
+      window.removeEventListener("pagehide", onPageHideTogether);
+      for (const k of Array.from(remoteVisitors.keys())) removeVisitor(k);
+      if (hideBtn && hideBtn.parentNode) hideBtn.parentNode.removeChild(hideBtn);
       if (mirrorTimer) window.clearInterval(mirrorTimer);
       retryTimers.forEach((id) => window.clearTimeout(id)); retryTimers = [];
       window.removeEventListener("todayforest:world-opened", onWorldOpened);
@@ -3737,7 +4592,7 @@ export async function create({ host, api, flags = {} }) {
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
       if (dbgEl && dbgEl.parentNode) dbgEl.parentNode.removeChild(dbgEl);
       if (belongLayer && belongLayer.parentNode) belongLayer.parentNode.removeChild(belongLayer);
-      try { beamTex.dispose(); sproutTex.dispose(); charTex.dispose(); charGroundTex.dispose(); destRingTex.dispose(); } catch (e) { /* ignore */ }
+      try { beamTex.dispose(); sproutTex.dispose(); charTex.dispose(); charGroundTex.dispose(); destRingTex.dispose(); travelerAtlasTex.dispose(); footTex.dispose(); footBaseGeo.dispose(); } catch (e) { /* ignore */ }
     },
   };
 

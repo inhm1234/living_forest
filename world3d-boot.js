@@ -15,7 +15,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "world3d-v3";
+  var VERSION = "world3d-v4";
   var ASSET_BASE = "./assets/world3d/v1/";
   var STORE_KEY = "todayforest_world_mode";
   var TOGGLE_ID = "world3dToggle";

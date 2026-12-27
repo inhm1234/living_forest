@@ -155,6 +155,84 @@ body.world3d-active .world-overlay:not([data-time="night"]) .world-guest-cta-pri
 body.world3d-active .world-overlay:not([data-time="night"]) .world-guest-cta-quiet { color: #55706a; }
 body.world3d-active .world-overlay:not([data-time="night"]) .world-loading { background: rgba(244, 250, 246, 0.96); color: #3f5d54; }
 
+/* =========================================================
+ * 함께 걷기(2026-12-27) — 모습 숨기기 토글 · 다른 여행자 이름표 · 발자국 문구
+ *  · 3D 진입 시에만 로드되는 파일이라 2D 화면에는 영향 0.
+ *  · 모습 숨기기 토글은 world3d-boot.js 가 만드는 3D 전용 HUD 알약 버튼(JS가 #worldShell 에 주입).
+ *    3D 활성(.world-shell.is-world3d)일 때만 보이고, 좁은 폰(390px)에서는 게스트 CTA 바(하단 56~106px)
+ *    위·오른쪽에 띄워 구역 버튼·CTA 와 겹치지 않습니다. 카드(z 27)가 열리면 그 뒤로 가려집니다(z 24).
+ *  · 다른 여행자 이름표는 기존 나무 이름표와 같은 2D <canvas> 라벨(.world3d-tag) 클래스를 그대로 씁니다
+ *    (Samsung Internet 강제 다크모드에서도 밝은 크림 톤 유지).
+ * ========================================================= */
+.world3d-hide-toggle {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  z-index: 24;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 34px;
+  padding: 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 247, 221, 0.95);
+  background: linear-gradient(180deg, rgba(255, 253, 244, 0.96), rgba(255, 241, 204, 0.94));
+  color: #6a5320;
+  box-shadow: 0 6px 16px rgba(50, 80, 64, 0.16);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  color-scheme: only light;
+  transition: transform 0.14s ease, background 0.14s ease, opacity 0.14s ease;
+}
+.world-shell.is-world3d .world3d-hide-toggle { display: inline-flex; }
+.world3d-hide-toggle b { font: inherit; letter-spacing: inherit; }
+.world3d-hide-toggle .world3d-hide-ico { font-size: 1.15em; line-height: 1; }
+.world3d-hide-toggle:hover { background: linear-gradient(180deg, #fffef9, #ffedbf); }
+.world3d-hide-toggle:active { transform: scale(0.95); }
+.world3d-hide-toggle:focus-visible { outline: 2px solid #4f8a6c; outline-offset: 2px; }
+/* 숨김 상태: 차분한 회색빛 알약 */
+.world3d-hide-toggle[data-hidden="1"] {
+  border-color: rgba(196, 204, 190, 0.95);
+  background: linear-gradient(180deg, rgba(244, 246, 240, 0.94), rgba(228, 232, 222, 0.92));
+  color: #5c6660;
+}
+.world3d-hide-toggle[data-hidden="1"]:hover { background: linear-gradient(180deg, #fbfdf9, #e3e8dc); }
+/* 밤 팔레트: 남색 유리 + 금빛 글자 */
+.world-overlay[data-time="night"] .world3d-hide-toggle {
+  border-color: rgba(214, 190, 130, 0.5);
+  background: linear-gradient(180deg, rgba(58, 64, 102, 0.93), rgba(84, 74, 96, 0.90));
+  color: #ffe9b8;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
+}
+.world-overlay[data-time="night"] .world3d-hide-toggle[data-hidden="1"] {
+  background: linear-gradient(180deg, rgba(48, 54, 88, 0.90), rgba(60, 58, 82, 0.88));
+  color: #c9d2e8;
+}
+@media (max-width: 720px) {
+  .world3d-hide-toggle {
+    right: 10px;
+    bottom: calc(112px + env(safe-area-inset-bottom));
+    height: 32px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  .world3d-hide-toggle { box-shadow: 0 4px 12px rgba(40, 68, 52, 0.16); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world3d-hide-toggle { transition: none; }
+}
+
 /* 디버그 패널(?world3d=1&debug=1 일 때만 JS가 주입) */
 #world3dDebug {
   position: absolute;
