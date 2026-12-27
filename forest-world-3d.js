@@ -1,5 +1,5 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v4)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v5)
  *
  *  함께 걷기(2026-12-27 · 6.6절): 다른 방문자의 여행자가 실시간으로 함께 보이고(닉네임·캐릭터만 · 일기 0),
  *  먼저 다녀간 사람의 익명 발자국(5m 격자·30분 버킷)이 길 위에 은은하게 남으며, 「모습 숨기기」로 내 모습·발자국을 끌 수 있습니다.
@@ -33,7 +33,7 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v4";
+export const VERSION = "world3d-v5";
 const ASSET = "./assets/world3d/v1/";
 const PI = Math.PI, TWO_PI = PI * 2;
 
@@ -285,7 +285,7 @@ export async function create({ host, api, flags = {} }) {
     uniforms: {
       uTop: { value: new THREE.Color(MOODS.day.skyTop) }, uMid: { value: new THREE.Color(MOODS.day.skyMid) }, uHorizon: { value: new THREE.Color(MOODS.day.skyHorizon) },
       uFog: { value: new THREE.Color(MOODS.day.fog) }, uSunDir: { value: MOODS.day.vSunDir.clone() }, uSunColor: { value: new THREE.Color(MOODS.day.sun) },
-      uTime: { value: 0 }, uDusk: { value: 0 },
+      uTime: { value: 0 }, uDusk: { value: 0 }, uCloudMul: { value: 1 },
     },
     vertexShader: `
       varying vec3 vDir;
@@ -299,7 +299,7 @@ export async function create({ host, api, flags = {} }) {
       precision highp float;
       varying vec3 vDir;
       uniform vec3 uTop, uMid, uHorizon, uFog, uSunColor, uSunDir;
-      uniform float uTime, uDusk;
+      uniform float uTime, uDusk, uCloudMul;
       float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
         float a=h21(i), b=h21(i+vec2(1.0,0.0)), c=h21(i+vec2(0.0,1.0)), d=h21(i+vec2(1.0,1.0));
@@ -317,7 +317,7 @@ export async function create({ host, api, flags = {} }) {
         float cl = fb(cp + vec2(uTime * 0.006, 0.0));
         cl = smoothstep(0.50, 0.82, cl) * smoothstep(0.015, 0.2, h) * (1.0 - smoothstep(0.55, 0.92, h));
         vec3 cloudCol = mix(vec3(1.0, 0.985, 0.955), uSunColor, 0.35);
-        col = mix(col, cloudCol, cl * 0.58 * (1.0 - uDusk * 0.35));
+        col = mix(col, cloudCol, cl * 0.58 * (1.0 - uDusk * 0.35) * uCloudMul);
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`,
@@ -3868,7 +3868,7 @@ export async function create({ host, api, flags = {} }) {
      9. Mood (아침·낮·노을·밤) — 2D data-time 자동 연동
      ============================================================ */
   const MOOD_COLOR_KEYS = ["fog", "sun", "hemiSky", "hemiGround", "tint", "warm", "waterDeep", "waterShallow", "foam", "waterSun", "god", "pollen", "skyTop", "skyMid", "skyHorizon"];
-  const MOOD_NUM_KEYS = ["fogDensity", "sunI", "hemiI", "warmAmt", "godOp"];
+  const MOOD_NUM_KEYS = ["fogDensity", "sunI", "hemiI", "warmAmt", "godOp", "cloudMul"];
   let moodAnimating = true;
   function snapMood() {
     for (const key of MOOD_NUM_KEYS) cur[key] = moodTarget[key];
@@ -3919,6 +3919,7 @@ export async function create({ host, api, flags = {} }) {
     skyMat.uniforms.uSunColor.value.copy(sun.color);
     skyMat.uniforms.uSunDir.value.copy(cur.vSunDir);
     skyMat.uniforms.uDusk.value = timeSlot === "sunset" ? 1 : 0;
+    skyMat.uniforms.uCloudMul.value = cur.cloudMul;
     ridges.forEach((rm, i) => { rm.uniforms.uTop.value.copy(cur.cRidge[i]); rm.uniforms.uBottom.value.copy(scene.fog.color); rm.uniforms.uMist.value.copy(scene.fog.color); });
     waterUniforms.uDeep.value.copy(cur.c_waterDeep); waterUniforms.uShallow.value.copy(cur.c_waterShallow);
     waterUniforms.uFoamC.value.copy(cur.c_foam); waterUniforms.uSunC.value.copy(cur.c_waterSun);
@@ -4610,7 +4611,7 @@ function buildMoods(THREE) {
       sun: 0xfff1c4, sunI: 2.6, hemiSky: 0xfff9e4, hemiGround: 0x8fae70, hemiI: 1.7,
       tint: 0xfffcf3, warm: 0xffefb0, warmAmt: 0.16,
       waterDeep: 0x21758f, waterShallow: 0x9fe0d2, foam: 0xfbfffb, waterSun: 0xfff3c2,
-      god: 0xffefb5, godOp: 0.16, pollen: 0xffe9a0,
+      god: 0xffefb5, godOp: 0.16, cloudMul: 1, pollen: 0xffe9a0,
       ridge: [0xa9c8b4, 0xbfd9c6, 0xd3e5d5],
       sunDir: [-0.42, 0.62, -0.66],
     },
@@ -4620,7 +4621,7 @@ function buildMoods(THREE) {
       sun: 0xffe7b8, sunI: 2.35, hemiSky: 0xfff4dc, hemiGround: 0x8fae70, hemiI: 1.65,
       tint: 0xfff7ea, warm: 0xffe6a8, warmAmt: 0.24,
       waterDeep: 0x2a7b98, waterShallow: 0xa8e3da, foam: 0xfbfffb, waterSun: 0xffeec0,
-      god: 0xffeab8, godOp: 0.20, pollen: 0xffe9a0,
+      god: 0xffeab8, godOp: 0.20, cloudMul: 1, pollen: 0xffe9a0,
       ridge: [0xb2cdbd, 0xc6dccd, 0xd8e8da],
       sunDir: [-0.55, 0.42, -0.62],
     },
@@ -4630,18 +4631,18 @@ function buildMoods(THREE) {
       sun: 0xff9a5e, sunI: 2.7, hemiSky: 0xffc9a8, hemiGround: 0x6e5d70, hemiI: 1.6,
       tint: 0xffe3cc, warm: 0xff9a58, warmAmt: 0.30,
       waterDeep: 0x3c4f80, waterShallow: 0xf0a888, foam: 0xffe8d6, waterSun: 0xffb066,
-      god: 0xff9d64, godOp: 0.24, pollen: 0xffb070,
+      god: 0xff9d64, godOp: 0.24, cloudMul: 1, pollen: 0xffb070,
       ridge: [0xa98fb0, 0xc79fa4, 0xe8bca6],
       sunDir: [-0.72, 0.24, -0.55],
     },
     night: {
-      fog: 0x1c2a48, fogDensity: 0.0135,
-      skyTop: 0x0c1836, skyMid: 0x1e3260, skyHorizon: 0x3e5384,
-      sun: 0xd7e0ff, sunI: 1.35, hemiSky: 0x8ea6e8, hemiGround: 0x39436a, hemiI: 1.15,
-      tint: 0xd9e2ff, warm: 0x7f9cff, warmAmt: 0.22,
+      fog: 0x22345c, fogDensity: 0.0118,
+      skyTop: 0x12214a, skyMid: 0x1e3260, skyHorizon: 0x3e5384,
+      sun: 0xd7e0ff, sunI: 1.50, hemiSky: 0x8ea6e8, hemiGround: 0x39436a, hemiI: 1.30,
+      tint: 0xeee9ee, warm: 0xffe3b0, warmAmt: 0.18,
       waterDeep: 0x122a52, waterShallow: 0x3d6c9a, foam: 0xdce8ff, waterSun: 0xbfd2ff,
-      god: 0xbcd0ff, godOp: 0.10, pollen: 0xbcd0ff,
-      ridge: [0x27375c, 0x33466f, 0x445b86],
+      god: 0xbcd0ff, godOp: 0.10, cloudMul: 0.38, pollen: 0xbcd0ff,
+      ridge: [0x2e426f, 0x3a5284, 0x4c6698],
       sunDir: [0.35, 0.55, -0.55],
     },
   };
