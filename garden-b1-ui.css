@@ -612,11 +612,14 @@ body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="missing"] {
   background: rgba(255, 250, 226, .82);
 }
 
-/* 레시피 이름이 들어가는 목표 칩은 줄지 않게 두고 옆의 소식 칩이 양보하게 해
-   390px 폭에서도 「꽃빛 작은 들판」 같은 이름이 잘리지 않습니다. */
+/* 목표 칩은 내용만큼 너비를 지키고 옆의 소식 칩이 양보하게 해
+   390px 폭에서도 「꽃빛 작은 들판」 같은 레시피 이름·안내 문구가 잘리지 않습니다. */
 body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="craftable"],
 body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="ready"],
-body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="missing"] {
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="missing"],
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="first_record"],
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="sparkle"],
+body.garden-b1 .b1-info-row .garden-goal-chip[data-goal-state="decorate"] {
   flex: 0 0 auto;
 }
 

@@ -338,6 +338,7 @@ export function computeGardenGoalChip({
       state: "first_record",
       icon: "🌱",
       text: "첫 마음 기록 남기고 첫 정원 장식 받기",
+      shortLabel: "첫 마음 기록 남기기",
       action: "record",
     };
   }

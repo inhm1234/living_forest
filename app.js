@@ -10,7 +10,7 @@ import {
   preferredDecorationKeyForMood,
   computeGardenGoalChip,
   computeRewardRecipeHint,
-} from "./decoration-recipes.js?v=decoration-recipes-v1-6";
+} from "./decoration-recipes.js?v=decoration-recipes-v1-7";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -5029,13 +5029,13 @@ function currentGardenGoalChip() {
   // 맛보기에서는 "기록 → 반짝이 → 눌러서 장식 → 정원 꾸미기" 한 가지 목표만 차례로 안내합니다.
   if (guestPreviewActive) {
     if (!guestPreviewRecorded) {
-      return { state: "first_record", icon: "🌱", text: "첫 마음 기록 남기고 첫 정원 장식 받기", action: "record" };
+      return { state: "first_record", icon: "🌱", text: "첫 마음 기록 남기고 첫 정원 장식 받기", shortLabel: "첫 마음 기록 남기기", action: "record" };
     }
     if (canDiscoverFoundItem()) {
-      return { state: "sparkle", icon: "✨", text: "풀숲의 반짝이는 빛을 눌러 오늘의 장식 받기", action: "sparkle" };
+      return { state: "sparkle", icon: "✨", text: "풀숲의 반짝이는 빛을 눌러 오늘의 장식 받기", shortLabel: "반짝이는 빛 눌러 받기", action: "sparkle" };
     }
     if ((state.foundItems || []).some((item) => foundItemCatalog[item.itemKey])) {
-      return { state: "decorate", icon: "🌿", text: "정원 꾸미기로 오늘의 장식 옮겨보기", action: "decorate" };
+      return { state: "decorate", icon: "🌿", text: "정원 꾸미기로 오늘의 장식 옮겨보기", shortLabel: "정원 꾸미기로 옮겨보기", action: "decorate" };
     }
   }
   return computeGardenGoalChip({
