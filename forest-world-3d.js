@@ -2553,7 +2553,7 @@ export async function create({ host, api, flags = {} }) {
       const since = new Date(Date.now() - FOOT_STORE_DAYS * 86400000).toISOString();
       const { data, error } = await client.from("garden_world_footprints").select("cell_x,cell_z,bucket_at").eq("sector", sector).gte("bucket_at", since).order("bucket_at", { ascending: false }).limit(500);
       if (error) { foot.error = String(error.message || error.code || error); foot.fetchedAt = Date.now(); if (error.code === "PGRST205" || error.code === "42P01") foot.disabled = true; return; }
-      if (sector !== currentSector) return;
+      if (sector !== currentSector || foot.injected) return;   // 검증 주입 중에는 늦게 도착한 조회 응답이 덮어쓰지 않음
       foot.sector = sector; foot.fetchedAt = Date.now(); foot.error = ""; foot.injected = false;
       foot.rows = Array.isArray(data) ? data : [];
       rebuildFootCells();
