@@ -42,6 +42,158 @@
 /* 3D 모드에서 2D 뷰포트의 드래그 커서가 겹치지 않게 */
 .world-shell.is-world3d .world-viewport { cursor: default; }
 
+/* =========================================================
+ * 함께하기 3요소(2026-12-27): 사람 나무 이름표 · 온기 칩 · 햇살 드는 빈 자리 힌트
+ *  · 3D 캔버스(host) 안의 DOM 오버레이. pointer-events:none → 탭·드래그·휠은 캔버스로 그대로 통과.
+ *  · 수채화 톤: 따뜻한 크림·금빛·풀빛만. 형광/네온 없음. 2D 화면에는 이 파일 자체가 로드되지 않음.
+ * ========================================================= */
+.world3d-belong {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+  font-family: Pretendard, "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+.world3d-tag,
+.world3d-chip,
+.world3d-slot-hint {
+  position: absolute;
+  left: 0;
+  top: 0;
+  opacity: 0;
+  visibility: hidden;
+  backface-visibility: hidden;
+  white-space: nowrap;
+}
+
+/* 실제 사람 나무 밑동의 작은 이름명패 */
+.world3d-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 252, 240, 0.8);
+  border: 1px solid rgba(196, 168, 104, 0.5);
+  color: #5a4a2a;
+  font-size: 10.5px;
+  font-weight: 800;
+  box-shadow: 0 2px 7px rgba(60, 70, 40, 0.16);
+}
+.world3d-tag i,
+.world3d-chip-top i {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #fff6cf, #f5c95e 60%, #e0a63f);
+  box-shadow: 0 0 5px rgba(255, 214, 120, 0.9);
+}
+.world3d-tag b {
+  font: inherit;
+  max-width: 6.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 오솔길을 걸어 가까워지면 떠오르는 유리 온기 칩 (공개 메타: 이름 · 마음 N일째 · 💛 N) */
+.world3d-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 6px 12px 7px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(255, 253, 246, 0.93), rgba(255, 243, 210, 0.9));
+  border: 1px solid rgba(226, 188, 110, 0.68);
+  box-shadow: 0 7px 18px rgba(96, 74, 26, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  color: #4a3a1c;
+  text-align: center;
+}
+.world3d-chip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  background: rgba(255, 243, 210, 0.92);
+  border-right: 1px solid rgba(226, 188, 110, 0.68);
+  border-bottom: 1px solid rgba(226, 188, 110, 0.68);
+  transform: translateX(-50%) rotate(45deg);
+  border-radius: 0 0 3px 0;
+}
+.world3d-chip-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.world3d-chip-top b {
+  font: inherit;
+  max-width: 8.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.world3d-chip-sub {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #806030;
+  letter-spacing: -0.01em;
+}
+
+/* 햇살 드는 빈 자리: 가까우면 「여기에 내 나무 심기」 */
+.world3d-slot-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px 5px 9px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 253, 243, 0.95), rgba(248, 242, 200, 0.93));
+  border: 1px solid rgba(186, 204, 122, 0.78);
+  box-shadow: 0 6px 16px rgba(70, 92, 40, 0.17), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  color: #47582a;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+.world3d-slot-hint span { font-size: 13px; line-height: 1; }
+.world3d-slot-hint b { font: inherit; }
+
+/* 밤 팔레트: 차분한 남색 유리에 금빛 글자 */
+.world-overlay[data-time="night"] .world3d-tag {
+  background: rgba(48, 54, 88, 0.8);
+  border-color: rgba(214, 190, 130, 0.45);
+  color: #ffe9b8;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+.world-overlay[data-time="night"] .world3d-chip {
+  background: linear-gradient(180deg, rgba(58, 64, 102, 0.88), rgba(84, 74, 96, 0.84));
+  border-color: rgba(230, 200, 140, 0.5);
+  color: #ffedc6;
+  box-shadow: 0 7px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+}
+.world-overlay[data-time="night"] .world3d-chip::after {
+  background: rgba(84, 74, 96, 0.84);
+  border-color: rgba(230, 200, 140, 0.5);
+}
+.world-overlay[data-time="night"] .world3d-chip-sub { color: #f4d79c; }
+.world-overlay[data-time="night"] .world3d-slot-hint {
+  background: linear-gradient(180deg, rgba(56, 66, 74, 0.9), rgba(68, 78, 66, 0.88));
+  border-color: rgba(200, 214, 150, 0.5);
+  color: #f2f6cf;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .world3d-tag, .world3d-chip, .world3d-slot-hint { transition: none; }
+}
+
 /* 디버그 패널(?world3d=1&debug=1 일 때만 JS가 주입) */
 #world3dDebug {
   position: absolute;

@@ -65,12 +65,32 @@ const PITCH_BASE = -0.15;           // 기본 시선: 수평에서 약 8.6° 아
 const YAW_LIMIT = PI / 2;           // 길 진행 방향 기준 좌우 ±90° 자유 시선
 const ZOOM_MIN = 0.66, ZOOM_MAX = 1.65;
 const WALK_M_PER_PX = 0.045;        // 세로 드래그 1px = 0.045m 산책(위로 끌면 앞으로)
-const WALK_INERTIA = 9.0;           // 손을 뗀 뒤 관성 감쇠(1/s)
-const WALK_VEL_MAX = 0.42;          // pathT/s 최대 관성 속도
+/* 어지러움 완화(2026-12-27): 좌우 회전 감도·관성을 20~30% 부드럽게, 길 굽이·걷기 스무딩 미세 조정.
+   기존값 → 새값: 회전 감도(화면 폭 62%→80% 드래그 = ±90°, −22.5%) · 시선 추종 9.5→7.0/s(−26%) ·
+   위치 추종 9.5→8.2/s(−14%) · 관성 감쇠 9.0→7.2/s(−20%) · 최대 관성 속도 0.42→0.36 ·
+   길 굽이 추종 8→6/s(−25%)·최대 회전 1.35→1.0 rad/s(≈77→57°/s) · 발걸음 흔들림 0.045→0.030m · 8.2→7.0 rad/s */
+const YAW_DRAG_FRAC = 0.80;         // 화면 폭의 80% 드래그 = ±90° (기존 0.62)
+const YAW_FOLLOW = 7.0;             // 좌우 시선 추종(1/s) (기존 9.5)
+const WALK_FOLLOW = 8.2;            // 오솔길 위치 추종(1/s) (기존 9.5)
+const WALK_INERTIA = 7.2;           // 손을 뗀 뒤 관성 감쇠(1/s) (기존 9.0)
+const WALK_VEL_MAX = 0.36;          // pathT/s 최대 관성 속도 (기존 0.42)
+const PATH_TURN_FOLLOW = 6.0;       // 길 굽이 진행 방향 추종(1/s) (기존 8)
+const PATH_TURN_MAX = 1.0;          // 길 굽이 최대 회전(rad/s, ≈57°/s) (기존 1.35 ≈ 77°/s)
+const BOB_AMP = 0.030;              // 발걸음 위아래 흔들림(m) (기존 0.045)
+const BOB_RATE = 7.0;               // 발걸음 주기(rad/s) (기존 8.2)
 const WHEEL_M_PER_UNIT = 2.4 / 100; // 휠 deltaY 100 = 2.4m
 const WATER_FLOOR = WATER_Y + 0.25; // 개울·징검다리 위 최저 발밑 높이(수면 위)
 const FADE_ALPHA = 0.32;            // 앞 나무 반투명 목표 alpha (0.30~0.38)
 const FADE_OVERLAP = 0.20;          // 대상 나무 화면 사각형을 20% 이상 가리면 반투명
+
+/* 함께하기 3요소(2026-12-27): 실제 나무(realTrees)에만 보이는 흔적·온기, 빈 자리 햇살 단서.
+   · 공개 메타데이터(나무 이름·마음 N일째(record_days)·받은 마음(cheer_count))만 사용 — 일기 본문 없음 */
+const WARM_NEAR = 10.5;             // 온기 칩이 떠오르기 시작하는 카메라–나무 거리(m)
+const WARM_FULL = 8.2;              // 이 안에서는 칩이 완전히 보임
+const WARM_MAX_CHIPS = 2;           // 한 번에 최대 2그루까지만
+const TAG_FAR = 32;                 // 나무 이름표가 사라지는 거리(m) — 먼 새싹도 이름은 읽히게
+const SLOT_HINT_NEAR = 13.0;        // 빈 자리 「여기에 내 나무 심기」 힌트 거리(m)
+const SLOT_HINT_FULL = 9.5;
 
 /* 오솔길 산책 경로(섹터 로컬 x,z): 돌길 뜰 → 갈림길 → 개울가 → 징검다리 → 햇살 언덕 → 달빛 숲
    · 서쪽 흙길(돌길 뜰)에서 시작해 실제 2D 오솔길(PATH_MAIN)을 따라 내려와, 개울가 갈림길(PATH_BRANCH)에서
@@ -1216,8 +1236,457 @@ export async function create({ host, api, flags = {} }) {
     if (any) { slotRingGeo.attributes.position.needsUpdate = true; slotRingGeo.attributes.color.needsUpdate = true; }
   }
 
+  /* ============================================================
+     6.4 함께하기 3요소 — 사람 나무 흔적 · 스쳐 가는 온기 칩 · 햇살 드는 빈 자리
+       · 사람 나무(realTrees)에만: 따뜻한 지면 빛무리(1메시) + 은은한 반딧불(Points 1메시) + 작은 이름표(DOM)
+       · 오솔길을 걸어 가까워지면(≤ WARM_NEAR) 가장 가까운 1~2그루에 공개 메타만 담은 유리 온기 칩(DOM)이 떠오름
+       · 빈 자리(emptySlots): 햇살 기둥(Instanced 1메시) + 작은 새싹(Instanced 1메시) + 가까우면 「여기에 내 나무 심기」 힌트(DOM)
+       · 장식 나무(decoItems)에는 어떤 표식도 붙지 않음 · 쓰기/새 조회 0 · 드로우콜 +4 이내
+     ============================================================ */
+
+  /* ---- DOM 오버레이 (캔버스 위 · pointer-events:none → 탭/드래그/휠은 캔버스로 그대로) ---- */
+  const belongLayer = document.createElement("div");
+  belongLayer.className = "world3d-belong";
+  belongLayer.setAttribute("aria-hidden", "true");
+  host.appendChild(belongLayer);
+  const slotHintEl = document.createElement("div");
+  slotHintEl.className = "world3d-slot-hint";
+  slotHintEl.innerHTML = '<span aria-hidden="true">🌱</span><b>여기에 내 나무 심기</b>';
+  slotHintEl.style.visibility = "hidden";
+  belongLayer.appendChild(slotHintEl);
+
+  function belongText(v, max) { return String(v == null ? "" : v).slice(0, max || 40); }
+
+  /* ---- A. 지면 빛무리: 사람 나무 = 따뜻한 금빛 / 빈 자리 = 햇살 든 연둣빛 (합친 메시 하나 · 드로우콜 1) ---- */
+  const GLOW_SEG = 14, GLOW_CAP = 24, GLOW_V = 1 + GLOW_SEG * 2;      // 중심 1 + 안쪽 링 14 + 바깥 링 14
+  const GLOW_IDX_PER = GLOW_SEG * 9;                                    // 중심 부채 14삼각형 + 링 띠 28삼각형 = 42삼각형
+  const glowTex = (function () {
+    const S = 128, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
+    const gr = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+    gr.addColorStop(0, "rgba(255,255,255,0.95)"); gr.addColorStop(0.36, "rgba(255,255,255,0.60)");
+    gr.addColorStop(0.72, "rgba(255,255,255,0.19)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, S, S);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const glowGeo = (function () {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(GLOW_CAP * GLOW_V * 3), 3));
+    geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(GLOW_CAP * GLOW_V * 2), 2));
+    geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(GLOW_CAP * GLOW_V * 4), 4));
+    const idx = [];
+    for (let s = 0; s < GLOW_CAP; s++) {
+      const b = s * GLOW_V;
+      for (let k = 0; k < GLOW_SEG; k++) {
+        const k1 = (k + 1) % GLOW_SEG;
+        idx.push(b, b + 1 + k1, b + 1 + k);                                       // 중심 부채(위를 향함)
+        const i0 = b + 1 + k, i1 = b + 1 + k1, o0 = b + 1 + GLOW_SEG + k, o1 = b + 1 + GLOW_SEG + k1;
+        idx.push(i0, i1, o0, i1, o1, o0);                                         // 안쪽 링 → 바깥 링(위를 향함 · FrontSide)
+      }
+    }
+    geo.setIndex(idx);
+    geo.setDrawRange(0, 0);
+    return geo;
+  })();
+  const glowMesh = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({
+    map: glowTex, transparent: true, vertexColors: true, depthWrite: false, depthTest: true,
+    blending: THREE.AdditiveBlending, side: THREE.FrontSide, fog: false,
+  }));
+  glowMesh.frustumCulled = false; glowMesh.renderOrder = 2; glowMesh.name = "belongGlow"; scene.add(glowMesh);
+  const GLOW_TREE_COL = [1.0, 0.84, 0.5], GLOW_SLOT_COL = [0.9, 0.95, 0.58];
+  const glowSpots = [];
+  function bakeGlow() {
+    glowSpots.length = 0;
+    for (const t of realTrees) {
+      glowSpots.push({ x: t.x, z: t.z, r: clamp(t.w * 0.62, 1.45, 3.1), phase: t.phase || 0, base: 0.58, col: GLOW_TREE_COL });
+    }
+    for (const s of emptySlots) {
+      glowSpots.push({ x: s.x, z: s.z, r: 1.95, phase: glowSpots.length * 1.9 + 0.6, base: 0.32, col: GLOW_SLOT_COL });
+    }
+    const n = Math.min(glowSpots.length, GLOW_CAP);
+    const pos = glowGeo.attributes.position.array, uv = glowGeo.attributes.uv.array, col = glowGeo.attributes.color.array;
+    for (let s = 0; s < n; s++) {
+      const g = glowSpots[s], b = s * GLOW_V, rIn = g.r * 0.52;
+      const put = (vi, x, z, u, v) => {
+        const o = vi * 3; pos[o] = x; pos[o + 1] = Math.max(getTerrainHeight(x, z), WATER_Y) + 0.11; pos[o + 2] = z;
+        const q = vi * 2; uv[q] = u; uv[q + 1] = v;
+      };
+      put(b, g.x, g.z, 0.5, 0.5);
+      for (let k = 0; k < GLOW_SEG; k++) {
+        const a = k / GLOW_SEG * TWO_PI, ca = Math.cos(a), sa = Math.sin(a);
+        put(b + 1 + k, g.x + ca * rIn, g.z + sa * rIn, 0.5 + ca * 0.26, 0.5 + sa * 0.26);
+        put(b + 1 + GLOW_SEG + k, g.x + ca * g.r, g.z + sa * g.r, 0.5 + ca * 0.5, 0.5 + sa * 0.5);
+      }
+      for (let k = 0; k < GLOW_V; k++) { const c = (b + k) * 4; col[c] = g.col[0]; col[c + 1] = g.col[1]; col[c + 2] = g.col[2]; col[c + 3] = 0; }
+    }
+    glowSpots.length = n;
+    glowGeo.setDrawRange(0, n * GLOW_IDX_PER);
+    glowGeo.attributes.position.needsUpdate = true; glowGeo.attributes.uv.needsUpdate = true; glowGeo.attributes.color.needsUpdate = true;
+    glowMesh.visible = n > 0;
+    return n;
+  }
+  function updateGlow(t) {
+    const col = glowGeo.attributes.color.array;
+    const cx = camera.position.x, cz = camera.position.z;
+    for (let s = 0; s < glowSpots.length; s++) {
+      const g = glowSpots[s];
+      const d = Math.hypot(g.x - cx, g.z - cz);
+      const fade = 1 - smooth(22, 36, d);
+      const pulse = reducedMotion ? 1 : 0.84 + 0.16 * Math.sin(t * (g.base > 0.4 ? 1.15 : 1.7) + g.phase);
+      const a = g.base * pulse * fade;
+      const b = s * GLOW_V;
+      for (let k = 0; k < GLOW_V; k++) col[(b + k) * 4 + 3] = a;
+    }
+    glowGeo.attributes.color.needsUpdate = true;
+  }
+
+  /* ---- B. 반딧불: 사람 나무 주변에만 느리게 떠도는 작은 금빛 점 (Points 1메시 · 셰이더 애니메이션) ---- */
+  const FF_CAP = 96;
+  const fireflies = (function () {
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(FF_CAP * 3), 3));
+    geo.setAttribute("aPhase", new THREE.BufferAttribute(new Float32Array(FF_CAP), 1));
+    geo.setAttribute("aSize", new THREE.BufferAttribute(new Float32Array(FF_CAP), 1));
+    geo.setDrawRange(0, 0);
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, fog: false,
+      uniforms: { uTime: { value: 0 }, uPR: { value: 1 }, uColor: { value: new THREE.Color(0xffdf9c) } },
+      vertexShader: `
+        attribute float aPhase; attribute float aSize;
+        uniform float uTime, uPR; varying float vA;
+        void main(){
+          float s = aPhase;
+          vec3 p = position;
+          p.x += sin(uTime * 0.52 + s * 6.28) * 0.30 + sin(uTime * 0.19 + s * 13.0) * 0.18;
+          p.z += cos(uTime * 0.47 + s * 7.7) * 0.30 + cos(uTime * 0.17 + s * 9.0) * 0.18;
+          p.y += sin(uTime * 0.78 + s * 11.0) * 0.26 + sin(uTime * 0.30 + s * 4.0) * 0.14;
+          vec4 mv = viewMatrix * vec4(p, 1.0);
+          float dist = -mv.z;
+          gl_PointSize = clamp(aSize * uPR * (32.0 / max(dist, 1.0)), 1.5, 14.0);
+          float tw = 0.5 + 0.5 * pow(max(0.0, sin(uTime * 1.45 + s * 24.0)), 1.6);
+          vA = tw * (1.0 - smoothstep(26.0, 42.0, dist)) * smoothstep(0.8, 2.4, dist);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        precision highp float; uniform vec3 uColor; varying float vA;
+        void main(){
+          vec2 d = gl_PointCoord - 0.5; float r = length(d);
+          float a = smoothstep(0.5, 0.05, r);
+          gl_FragColor = vec4(uColor * (0.85 + 0.35 * a) * vA, a * a * vA);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const pts = new THREE.Points(geo, mat);
+    pts.frustumCulled = false; pts.renderOrder = 9; pts.visible = false; pts.name = "belongFireflies";
+    scene.add(pts);
+    return { geo, mat, pts };
+  })();
+  function bakeFireflies(sector) {
+    const pos = fireflies.geo.attributes.position.array, ph = fireflies.geo.attributes.aPhase.array, sz = fireflies.geo.attributes.aSize.array;
+    let n = 0;
+    const per = tier === "low" ? 5 : 8;
+    for (const t of realTrees) {
+      const rng = mulberry32(hashString(`belong:${sector}:${t.user_id}`));
+      for (let i = 0; i < per && n < FF_CAP; i++) {
+        const a = rng() * TWO_PI, rr = (0.30 + rng() * 0.36) * t.w;
+        const canopy = i < per - 2;
+        const y = canopy ? t.y + t.h * (0.14 + rng() * 0.4) : t.y + 0.30 + rng() * 0.5;
+        pos[n * 3] = t.x + Math.cos(a) * rr; pos[n * 3 + 1] = Math.max(y, WATER_Y + 0.3); pos[n * 3 + 2] = t.z + Math.sin(a) * rr;
+        ph[n] = rng(); sz[n] = 1.9 + rng() * 1.4;
+        n++;
+      }
+    }
+    fireflies.geo.setDrawRange(0, n);
+    fireflies.geo.attributes.position.needsUpdate = true; fireflies.geo.attributes.aPhase.needsUpdate = true; fireflies.geo.attributes.aSize.needsUpdate = true;
+    fireflies.pts.visible = n > 0;
+    return n;
+  }
+
+  /* ---- C. 빈 자리 햇살 기둥(Instanced 1메시 · 카메라를 향해 Y축 빌보드 · Additive) ---- */
+  const beamTex = (function () {
+    const Wd = 64, Hd = 256, c = document.createElement("canvas"); c.width = Wd; c.height = Hd; const g = c.getContext("2d");
+    const img = g.createImageData(Wd, Hd);
+    for (let y = 0; y < Hd; y++) {
+      const v = 1 - y / Hd;                          // 0 = 아래(땅), 1 = 위
+      const vert = Math.pow(1 - v, 1.55) * smooth(0.0, 0.06, v) * (0.55 + 0.45 * Math.exp(-v * 7));
+      for (let x = 0; x < Wd; x++) {
+        const u = (x + 0.5) / Wd;
+        const gs = Math.exp(-Math.pow((u - 0.5) / 0.17, 2)) * 0.82 + Math.exp(-Math.pow((u - 0.5) / 0.36, 2)) * 0.18;
+        const edge = Math.pow(Math.sin(PI * u), 0.6);
+        const a = clamp(vert * gs * edge * 1.15, 0, 1);
+        const i = (y * Wd + x) * 4;
+        img.data[i] = 255; img.data[i + 1] = 255; img.data[i + 2] = 255; img.data[i + 3] = Math.round(a * 255);
+      }
+    }
+    g.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.NoColorSpace; return t;
+  })();
+  const beamPool = (function () {
+    const CAP = 12;
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = billBaseGeo.index;
+    geo.setAttribute("position", billBaseGeo.attributes.position);
+    geo.setAttribute("uv", billBaseGeo.attributes.uv);
+    const aPos = new Float32Array(CAP * 3), aScale = new Float32Array(CAP * 2), aPhase = new Float32Array(CAP);
+    geo.setAttribute("aPos", new THREE.InstancedBufferAttribute(aPos, 3));
+    geo.setAttribute("aScale", new THREE.InstancedBufferAttribute(aScale, 2));
+    geo.setAttribute("aPhase", new THREE.InstancedBufferAttribute(aPhase, 1));
+    geo.instanceCount = 0;
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
+      uniforms: { uMap: { value: beamTex }, uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uColor: { value: new THREE.Color(0xffeab4) }, uOp: { value: 0.72 } },
+      vertexShader: `
+        attribute vec3 aPos; attribute vec2 aScale; attribute float aPhase;
+        uniform vec3 uCam; uniform float uTime; varying vec2 vUv;
+        void main(){
+          vUv = uv;
+          vec3 toCam = uCam - aPos; toCam.y = 0.0; toCam = normalize(toCam + vec3(0.0001, 0.0, 0.0001));
+          vec3 right = vec3(toCam.z, 0.0, -toCam.x);
+          float widen = mix(0.42, 1.0, uv.y);
+          float sway = sin(uTime * 0.7 + aPhase) * 0.06 * uv.y * uv.y * aScale.y;
+          vec3 wp = aPos + right * ((uv.x - 0.5) * aScale.x * widen + sway) + vec3(0.0, uv.y * aScale.y, 0.0);
+          gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
+        }`,
+      fragmentShader: `
+        precision highp float; uniform sampler2D uMap; uniform vec3 uColor; uniform float uOp, uTime; varying vec2 vUv;
+        void main(){
+          float a = texture2D(uMap, vUv).a;
+          float shimmer = 0.86 + 0.14 * sin(uTime * 0.9 + vUv.y * 5.0);
+          gl_FragColor = vec4(uColor, a * uOp * shimmer);
+          #include <colorspace_fragment>
+        }`,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false; mesh.renderOrder = 8; mesh.name = "belongBeams"; mesh.visible = false; scene.add(mesh);
+    return { geo, mat, mesh, aPos, aScale, aPhase, nPos: geo.attributes.aPos, nScale: geo.attributes.aScale, nPhase: geo.attributes.aPhase, count: 0 };
+  })();
+  function bakeBeams() {
+    const n = Math.min(emptySlots.length, 12);
+    for (let i = 0; i < n; i++) {
+      const s = emptySlots[i];
+      beamPool.aPos[i * 3] = s.x; beamPool.aPos[i * 3 + 1] = s.y + 0.02; beamPool.aPos[i * 3 + 2] = s.z;
+      beamPool.aScale[i * 2] = 2.9; beamPool.aScale[i * 2 + 1] = 4.6;
+      beamPool.aPhase[i] = i * 1.37;
+    }
+    beamPool.count = n;
+    beamPool.geo.instanceCount = n;
+    beamPool.nPos.needsUpdate = true; beamPool.nScale.needsUpdate = true; beamPool.nPhase.needsUpdate = true;
+    beamPool.mesh.visible = n > 0;
+    return n;
+  }
+
+  /* ---- D. 빈 자리 작은 새싹 (Instanced 1메시 · 기존 빌보드 셰이더 풀 재사용 → 바람에 살랑) ---- */
+  const sproutTex = (function () {
+    const S = 128, c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
+    g.clearRect(0, 0, S, S);
+    g.fillStyle = "rgba(112, 84, 52, 0.55)";
+    g.beginPath(); g.ellipse(64, 112, 27, 8, 0, 0, TWO_PI); g.fill();
+    g.strokeStyle = "#5e8f52"; g.lineWidth = 6; g.lineCap = "round";
+    g.beginPath(); g.moveTo(64, 110); g.quadraticCurveTo(61, 86, 64, 62); g.stroke();
+    function leaf(cx, cy, rx, ry, rot, c1, c2) {
+      g.save(); g.translate(cx, cy); g.rotate(rot);
+      const gr = g.createLinearGradient(-rx, -ry, rx, ry); gr.addColorStop(0, c1); gr.addColorStop(1, c2);
+      g.fillStyle = gr; g.beginPath(); g.moveTo(-rx, 0); g.quadraticCurveTo(0, -ry * 1.5, rx, 0); g.quadraticCurveTo(0, ry * 1.5, -rx, 0); g.fill();
+      g.strokeStyle = "rgba(255,255,255,0.42)"; g.lineWidth = 2;
+      g.beginPath(); g.moveTo(-rx * 0.72, 0); g.quadraticCurveTo(0, -ry * 0.16, rx * 0.72, 0); g.stroke();
+      g.restore();
+    }
+    leaf(40, 66, 25, 13, -0.62, "#a9d67f", "#6ea557");
+    leaf(89, 62, 27, 14, 0.52, "#b8de8b", "#79b061");
+    leaf(64, 47, 12, 8, -1.5, "#c4e697", "#8cbf6c");
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.premultiplyAlpha = true; return t;
+  })();
+  const sproutPool = makeBillPool(sproutTex, { name: "belongSprout", alphaTest: 0.10, shadeBottom: 0.90, shadeTop: 1.06, renderOrder: 5 });
+  function bakeSprouts() {
+    const items = emptySlots.map((s, i) => ({ x: s.x, z: s.z, y: s.y + 0.02, w: 0.66, h: 0.66, sway: 0.16, phase: i * 1.3, tint: [1, 1, 1] }));
+    sproutPool.set(items);
+    return items.length;
+  }
+
+  /* ---- E. 사람 나무 이름표·온기 칩 (DOM) — 공개 메타데이터만 ---- */
+  function chipSubText(t) {
+    const days = Math.max(0, Math.round(Number(t.record_days) || 0));
+    const cheers = Math.max(0, Math.round(Number(t.cheer_count) || 0));
+    const parts = [];
+    if (days > 0) parts.push("마음 " + days + "일째");
+    if (cheers > 0) parts.push("💛 " + cheers);
+    return parts.join(" · ");
+  }
+  function makeTagEl(name) {
+    const el = document.createElement("div");
+    el.className = "world3d-tag";
+    const dot = document.createElement("i"); dot.setAttribute("aria-hidden", "true");
+    const b = document.createElement("b"); b.textContent = name;
+    el.appendChild(dot); el.appendChild(b);
+    el.style.visibility = "hidden";
+    belongLayer.appendChild(el);
+    return el;
+  }
+  function makeChipEl(t) {
+    const el = document.createElement("div");
+    el.className = "world3d-chip";
+    const top = document.createElement("span"); top.className = "world3d-chip-top";
+    const dot = document.createElement("i"); dot.setAttribute("aria-hidden", "true");
+    const b = document.createElement("b"); b.textContent = belongText(t.garden_name, 40);
+    top.appendChild(dot); top.appendChild(b); el.appendChild(top);
+    const sub = chipSubText(t);
+    if (sub) { const s = document.createElement("span"); s.className = "world3d-chip-sub"; s.textContent = sub; el.appendChild(s); }
+    el.style.visibility = "hidden";
+    belongLayer.appendChild(el);
+    return el;
+  }
+
+  const _bp = new THREE.Vector3(), _bv = new THREE.Vector3();
+  const belongState = { chips: 0, tags: 0, hint: 0, hintA: 0, hintVis: false, hintStr: "", lastHintA: -1, hintSnap: null,
+    glow: 0, fireflies: 0, beams: 0, sprouts: 0, snapshot: null, all: [] };
+  let hudCache = null, hudAt = -999;
+  function safeBand() {
+    /* HUD(상단 바·하단 구역 버튼/CTA)에 가리지 않는 세로 범위(host 기준 px) — 1초에 한 번만 잽니다 */
+    const now = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
+    if (hudCache && now - hudAt < 1000) return hudCache;
+    const hr = host.getBoundingClientRect();
+    let top = 0, bottom = hr.height || viewportSize().h;
+    const q = (sel) => { const el = document.querySelector(sel); if (!el) return null; const r = el.getBoundingClientRect(); return (r.width > 0 && r.height > 0) ? r : null; };
+    for (const r of [q(".world-topbar"), q(".world-explorer-bar"), q(".world-eco-bar")]) if (r) top = Math.max(top, r.bottom - hr.top);
+    for (const r of [q(".world-zone-nav"), q(".world-guest-cta"), q(".world-place-bar")]) if (r) bottom = Math.min(bottom, r.top - hr.top);
+    if (bottom < top + 100) bottom = top + 100;
+    hudCache = { top: top + 2, bottom: bottom - 2 }; hudAt = now;
+    return hudCache;
+  }
+  function hudFade(py, band) {
+    return Math.min(clamp((py - (band.top - 24)) / 24, 0, 1), clamp(((band.bottom + 24) - py) / 24, 0, 1));
+  }
+  function toScreen(x, y, z) {
+    _bv.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+    if (_bv.z > -0.3) return null;                 // 등 뒤·카메라 코앞
+    _bp.set(x, y, z).project(camera);
+    if (_bp.z > 1 || _bp.z < -1) return null;
+    return { x: (_bp.x + 1) * 0.5 * viewportSize().w, y: (1 - _bp.y) * 0.5 * viewportSize().h };
+  }
+  function buildBelonging(sector) {
+    for (const t of realTrees) {
+      t.ui = { tag: makeTagEl(belongText(t.garden_name, 40)), chip: makeChipEl(t), sub: chipSubText(t),
+        tagA: 0, chipA: 0, tagStr: "", chipStr: "", lastTagA: -1, lastChipA: -1, tagVis: false, chipVis: false };
+    }
+    belongState.glow = bakeGlow();
+    belongState.fireflies = bakeFireflies(sector);
+    belongState.beams = bakeBeams();
+    belongState.sprouts = bakeSprouts();
+    belongState.chips = 0; belongState.tags = 0; belongState.hint = 0;
+    belongState.snapshot = null; belongState.all = []; belongState.hintSnap = null;
+    updateBelonging(0, 0);
+  }
+  function updateBelonging(t, dt) {
+    const { w: vw, h: vh } = viewportSize();
+    const band = safeBand();
+    const cx = camera.position.x, cz = camera.position.z;
+    updateGlow(t);
+    const animT = reducedMotion ? 0 : t;
+    fireflies.mat.uniforms.uTime.value = animT;
+    beamPool.mat.uniforms.uTime.value = animT; beamPool.mat.uniforms.uCam.value.copy(camera.position);
+    sproutPool.mat.uniforms.uTime.value = animT; sproutPool.mat.uniforms.uCam.value.copy(camera.position);
+    /* 온기 칩 후보: 가까운 실제 나무(≤ WARM_NEAR) 중 화면 안에 있고 거리순 상위 WARM_MAX_CHIPS 그루만 */
+    const chipPicks = [];
+    for (const tr of realTrees) {
+      const dist = Math.hypot(tr.x - cx, tr.z - cz);
+      if (dist > WARM_NEAR) continue;
+      const s = toScreen(tr.x, tr.y + Math.min(tr.h * 0.72, 3.6) + 0.3, tr.z);
+      if (!s || s.x < -40 || s.x > vw + 40 || s.y < -300 || s.y > vh + 20) continue;
+      /* 칩은 HUD 안쪽 안전 영역으로 살짝 접어 넣습니다(높은 언덕 나무도 칩이 HUD 뒤로 숨지 않게) */
+      const sx = clamp(s.x, 36, vw - 36), sy = clamp(s.y, band.top + 60, band.bottom - 44);
+      let a = smooth(WARM_NEAR, WARM_FULL, dist) * Math.min(1, tr.fade * 1.25);
+      if (cardOpen) a = 0;
+      if (a > 0.01) chipPicks.push({ tr, dist, sx, sy, a });
+    }
+    chipPicks.sort((p, q) => p.dist - q.dist);
+    const chipOn = new Map();
+    for (let i = 0; i < Math.min(WARM_MAX_CHIPS, chipPicks.length); i++) chipOn.set(chipPicks[i].tr, chipPicks[i]);
+    const ease = reducedMotion ? 1 : Math.min(1, (dt || 0.016) * 9);
+    let tagsShown = 0, chipsShown = 0;
+    const snapList = [];
+    for (const tr of realTrees) {
+      const ui = tr.ui; if (!ui) continue;
+      const dist = Math.hypot(tr.x - cx, tr.z - cz) || 1;
+      /* 이름표: 나무 밑동에 작은 명패(먼 곳·화면 밖·HUD 아래에선 부드럽게 사라짐) */
+      let tagTarget = 0, tx = -999, ty = -999;
+      if (dist < TAG_FAR) {
+        const s = toScreen(tr.x, tr.y + 0.04, tr.z);
+        if (s && s.x > -40 && s.x < vw + 40 && s.y > -20 && s.y < vh + 20) {
+          tx = s.x; ty = s.y;
+          tagTarget = smooth(TAG_FAR, TAG_FAR - 7, dist) * smooth(0.9, 2.4, dist) * Math.min(1, tr.fade * 1.15) * hudFade(s.y, band);
+        }
+      }
+      const pick = chipOn.get(tr);
+      let chipTarget = 0, chx = -999, chy = -999;
+      if (pick) { chx = pick.sx; chy = pick.sy; chipTarget = pick.a; }
+      if (chipTarget > 0.02) tagTarget *= (1 - chipTarget);    // 칩이 이름을 품고 있으면 명패는 잠시 비켜 줌
+      ui.tagA += (tagTarget - ui.tagA) * ease;
+      ui.chipA += (chipTarget - ui.chipA) * ease;
+      if (ui.tagA < 0.004) ui.tagA = 0;
+      if (ui.chipA < 0.004) ui.chipA = 0;
+      if (ui.tagA > 0.004 && tx > -900) {
+        const ty2 = ty + (reducedMotion ? 0 : Math.sin(t * 0.9 + (tr.phase || 0)) * 0.8);
+        const str = "translate3d(" + tx.toFixed(1) + "px," + ty2.toFixed(1) + "px,0) translate(-50%,-50%)";
+        if (str !== ui.tagStr) { ui.tagStr = str; ui.tag.style.transform = str; }
+        if (Math.abs(ui.tagA - ui.lastTagA) > 0.01) { ui.lastTagA = ui.tagA; ui.tag.style.opacity = ui.tagA.toFixed(2); }
+        if (!ui.tagVis) { ui.tag.style.visibility = "visible"; ui.tagVis = true; }
+        tagsShown++;
+      } else if (ui.tagVis) { ui.tag.style.visibility = "hidden"; ui.tagVis = false; }
+      if (ui.chipA > 0.004 && chx > -900) {
+        const rise = reducedMotion ? 0 : (1 - ui.chipA) * 8 + Math.sin(t * 1.25 + (tr.phase || 0)) * 1.6;
+        const str = "translate3d(" + chx.toFixed(1) + "px," + (chy + rise).toFixed(1) + "px,0) translate(-50%,-100%)";
+        if (str !== ui.chipStr) { ui.chipStr = str; ui.chip.style.transform = str; }
+        if (Math.abs(ui.chipA - ui.lastChipA) > 0.01) { ui.lastChipA = ui.chipA; ui.chip.style.opacity = ui.chipA.toFixed(2); }
+        if (!ui.chipVis) { ui.chip.style.visibility = "visible"; ui.chipVis = true; }
+        chipsShown++;
+      } else if (ui.chipVis) { ui.chip.style.visibility = "hidden"; ui.chipVis = false; }
+      snapList.push({ name: tr.garden_name, sub: ui.sub, tagA: Math.round(ui.tagA * 100) / 100, chipA: Math.round(ui.chipA * 100) / 100,
+        tx: Math.round(tx), ty: Math.round(ty), cx: Math.round(chx), cy: Math.round(chy) });
+    }
+    /* 햇살 드는 빈 자리 힌트: 가장 가까운 빈 자리 하나에만 */
+    let hintPick = null;
+    for (const s of emptySlots) {
+      const d = Math.hypot(s.x - cx, s.z - cz);
+      if (d > SLOT_HINT_NEAR) continue;
+      const p = toScreen(s.x, s.y + 2.45, s.z);
+      if (!p || p.x < -20 || p.x > vw + 20 || p.y < -40 || p.y > vh + 40) continue;
+      const a = smooth(SLOT_HINT_NEAR, SLOT_HINT_FULL, d) * hudFade(p.y - 26, band);
+      if (a > 0.02 && (!hintPick || d < hintPick.d)) hintPick = { s, d, sx: p.x, sy: p.y, a };
+    }
+    belongState.hintA += ((hintPick ? hintPick.a : 0) - belongState.hintA) * ease;
+    if (belongState.hintA < 0.004) belongState.hintA = 0;
+    if (belongState.hintA > 0.004 && hintPick) {
+      const bob = reducedMotion ? 0 : Math.sin(t * 1.5) * 2.0;
+      const str = "translate3d(" + hintPick.sx.toFixed(1) + "px," + (hintPick.sy + bob).toFixed(1) + "px,0) translate(-50%,-100%)";
+      if (str !== belongState.hintStr) { belongState.hintStr = str; slotHintEl.style.transform = str; }
+      if (Math.abs(belongState.hintA - belongState.lastHintA) > 0.01) { belongState.lastHintA = belongState.hintA; slotHintEl.style.opacity = belongState.hintA.toFixed(2); }
+      if (!belongState.hintVis) { slotHintEl.style.visibility = "visible"; belongState.hintVis = true; }
+    } else if (belongState.hintVis) { slotHintEl.style.visibility = "hidden"; belongState.hintVis = false; }
+    /* 「＋ 빈 자리」 스프라이트는 힌트가 뜨는 동안 옅게(라벨 겹침 방지) */
+    for (const m of slotMarkers) {
+      if (!m.tr) continue;
+      m.hintDim = (hintPick && belongState.hintA > 0.02 && m.tr === hintPick.s) ? Math.max(0, 1 - 1.05 * belongState.hintA) : 1;
+    }
+    belongState.chips = chipsShown; belongState.tags = tagsShown; belongState.hint = belongState.hintA > 0.05 ? 1 : 0;
+    belongState.snapshot = snapList; belongState.all = snapList;
+    belongState.hintSnap = hintPick ? { slot: hintPick.s.slotId, x: Math.round(hintPick.sx), y: Math.round(hintPick.sy), a: Math.round(belongState.hintA * 100) / 100 } : null;
+  }
+  function chipTapAt(clientX, clientY) {
+    for (const tr of realTrees) {
+      const ui = tr.ui;
+      if (!ui || !ui.chipVis || ui.chipA < 0.25) continue;
+      const r = ui.chip.getBoundingClientRect();
+      if (r.width > 0 && clientX >= r.left - 4 && clientX <= r.right + 4 && clientY >= r.top - 4 && clientY <= r.bottom + 8) return tr;
+    }
+    return null;
+  }
+
   function disposeTreeMeshes() {
     for (const t of realTrees) {
+      if (t.ui) {
+        if (t.ui.tag && t.ui.tag.parentNode) t.ui.tag.parentNode.removeChild(t.ui.tag);
+        if (t.ui.chip && t.ui.chip.parentNode) t.ui.chip.parentNode.removeChild(t.ui.chip);
+        t.ui = null;
+      }
       if (t.mesh) {
         scene.remove(t.mesh);
         const mi = treeMaterials.indexOf(t.mat);
@@ -1619,6 +2088,7 @@ export async function create({ host, api, flags = {} }) {
     const decoCount = buildDecoForest(sector);
     const propCount = buildScatter(sector);
     updateFades(0, true);
+    buildBelonging(sector);
     lastBuilt = { sector, trees: realTrees.length, empty: emptySlots.length, props: propCount, deco: decoCount, decoLayers };
   }
   let lastBuilt = { sector: -1, trees: 0, empty: 0, props: 0, deco: 0, decoLayers: null };
@@ -1725,6 +2195,7 @@ export async function create({ host, api, flags = {} }) {
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     if (pollen) pollen.mat.uniforms.uPR.value = Math.min(window.devicePixelRatio || 1, dprCap);
+    if (fireflies) fireflies.mat.uniforms.uPR.value = Math.min(window.devicePixelRatio || 1, dprCap);
   }
   function narrowInfo() {
     const aspect = camera.aspect || 1.6;
@@ -1872,7 +2343,7 @@ export async function create({ host, api, flags = {} }) {
   }
 
   /* ---- Pointer / wheel / keyboard ---- */
-  function yawPerPx() { return YAW_LIMIT / Math.max(220, 0.62 * viewportSize().w); }   // 화면 폭의 62% 드래그 = ±90°
+  function yawPerPx() { return YAW_LIMIT / Math.max(220, YAW_DRAG_FRAC * viewportSize().w); }   // 화면 폭의 80% 드래그 = ±90° (어지러움 완화: 기존 62%)
   function onPointerDown(e) {
     e.stopPropagation();
     if (e.pointerType === "mouse" && e.button !== 0 && e.button !== 2) return;
@@ -1936,25 +2407,30 @@ export async function create({ host, api, flags = {} }) {
     }
   }
   function handleTap(clientX, clientY) {
+    /* 온기 칩(또는 이름표 근처)을 탭하면 그 나무의 관찰 카드를 엽니다 — 그 외에는 기존 픽 그대로 */
+    const chipTree = chipTapAt(clientX, clientY);
+    if (chipTree) { tapTree(chipTree); return; }
     const hit = pickAt(clientX, clientY);
     if (!hit) return;
     if (hit.kind === "tree") {
-      const tr = hit.tree;
-      doClick(tr);
-      if (cardOpen && focusTree === tr) {
-        /* 이미 같은 나무 카드가 열려 있으면 다시 집기만 */
-        return;
-      }
-      focusOnTree(tr);
-      lastMirror.selected = tr.user_id;
-      lastMirror.cardOpen = true; cardOpen = true; focusFrame = 1;
-      openCardVia2D(tr.user_id);
+      tapTree(hit.tree);
     } else if (hit.kind === "slot") {
       const s = hit.slot;
       const m = slotMarkers.find((x) => x.slotId === s.slotId);
       if (m) { m.pulse = T; }
       clickSlotVia2D(s.slotId);
     }
+  }
+  function tapTree(tr) {
+    doClick(tr);
+    if (cardOpen && focusTree === tr) {
+      /* 이미 같은 나무 카드가 열려 있으면 다시 집기만 */
+      return;
+    }
+    focusOnTree(tr);
+    lastMirror.selected = tr.user_id;
+    lastMirror.cardOpen = true; cardOpen = true; focusFrame = 1;
+    openCardVia2D(tr.user_id);
   }
   function onWheel(e) {
     e.preventDefault(); e.stopPropagation();
@@ -1979,8 +2455,8 @@ export async function create({ host, api, flags = {} }) {
     const step = 2.4 / walkPath.total;
     if (k === "w" || k === "W" || k === "ArrowUp") { if (focusTree) { focusTree = null; camT.pitch = PITCH_BASE; } camT.pathT = clamp(camT.pathT + step, 0, 1); clampCamTarget(); }
     else if (k === "s" || k === "S" || k === "ArrowDown") { if (focusTree) { focusTree = null; camT.pitch = PITCH_BASE; } camT.pathT = clamp(camT.pathT - step, 0, 1); clampCamTarget(); }
-    else if (k === "a" || k === "A" || k === "ArrowLeft") { camT.yawOffset = clamp(camT.yawOffset + 0.14, -YAW_LIMIT, YAW_LIMIT); clampCamTarget(); }
-    else if (k === "d" || k === "D" || k === "ArrowRight") { camT.yawOffset = clamp(camT.yawOffset - 0.14, -YAW_LIMIT, YAW_LIMIT); clampCamTarget(); }
+    else if (k === "a" || k === "A" || k === "ArrowLeft") { camT.yawOffset = clamp(camT.yawOffset + 0.11, -YAW_LIMIT, YAW_LIMIT); clampCamTarget(); }
+    else if (k === "d" || k === "D" || k === "ArrowRight") { camT.yawOffset = clamp(camT.yawOffset - 0.11, -YAW_LIMIT, YAW_LIMIT); clampCamTarget(); }
     else if (k === "+" || k === "=") { camT.zoom = clamp(camT.zoom * 1.12, ZOOM_MIN, ZOOM_MAX); clampCamTarget(); }
     else if (k === "-" || k === "_") { camT.zoom = clamp(camT.zoom / 1.12, ZOOM_MIN, ZOOM_MAX); clampCamTarget(); }
   }
@@ -2169,24 +2645,26 @@ export async function create({ host, api, flags = {} }) {
       walkVel *= Math.exp(-dt * WALK_INERTIA);
       if (camT.pathT <= 0 || camT.pathT >= 1) walkVel = 0;
     } else walkVel = 0;
-    const k = 1 - Math.exp(-dt * (focusTree ? 3.2 : (walkGlide > 0 ? 5.0 : 9.5)));
+    /* 어지러움 완화: 위치(8.2/s)·시선(7.0/s) 추종을 종전 9.5/s 보다 부드럽게. 비행(focusTree)·구역 이동(walkGlide)은 비례해 느려짐 */
+    const kPath = 1 - Math.exp(-dt * (focusTree ? 3.0 : (walkGlide > 0 ? 4.6 : WALK_FOLLOW)));
+    const kRot = 1 - Math.exp(-dt * (focusTree ? 2.6 : (walkGlide > 0 ? 4.0 : YAW_FOLLOW)));
     if (walkGlide > 0) walkGlide = Math.max(0, walkGlide - dt);
-    cam.pathT += (camT.pathT - cam.pathT) * k;
-    cam.yawOffset += (camT.yawOffset - cam.yawOffset) * k;
-    cam.pitch += (camT.pitch - cam.pitch) * k;
+    cam.pathT += (camT.pathT - cam.pathT) * kPath;
+    cam.yawOffset += (camT.yawOffset - cam.yawOffset) * kRot;
+    cam.pitch += (camT.pitch - cam.pitch) * kRot;
     cam.zoom += (camT.zoom - cam.zoom) * Math.min(1, dt * 10);
-    /* 길이 굽는 곳에서도 고개가 훅 꺾이지 않게: 진행 방향(cam.baseYaw)은 최대 약 77°/s 로 따라갑니다 */
+    /* 길이 굽는 곳에서도 고개가 훅 꺾이지 않게: 진행 방향(cam.baseYaw)은 최대 약 57°/s 로 따라갑니다(기존 77°/s) */
     const swHead = sampleWalk(cam.pathT);
     const headGoal = Math.atan2(swHead.fx, swHead.fz);
     const dyaw = Math.atan2(Math.sin(headGoal - cam.baseYaw), Math.cos(headGoal - cam.baseYaw));
-    const maxTurn = 1.35 * dt;
-    cam.baseYaw += clamp(dyaw * (1 - Math.exp(-dt * 8)), -maxTurn, maxTurn);
+    const maxTurn = PATH_TURN_MAX * dt;
+    cam.baseYaw += clamp(dyaw * (1 - Math.exp(-dt * PATH_TURN_FOLLOW)), -maxTurn, maxTurn);
     cam.baseYaw = Math.atan2(Math.sin(cam.baseYaw), Math.cos(cam.baseYaw));
-    /* 걷는 속도에 맞춘 아주 옅은 발걸음 흔들림(0.045m) */
+    /* 걷는 속도에 맞춘 아주 옅은 발걸음 흔들림(0.030m) */
     const speedM = dt > 0 ? Math.abs(camT.pathT - prevWalkT) / dt * walkPath.total : 0;
     prevWalkT = camT.pathT;
     bobAmp += (clamp(speedM / 3.2, 0, 1) - bobAmp) * Math.min(1, dt * 3.5);
-    bobY = reducedMotion ? 0 : Math.sin(t * 8.2) * 0.045 * bobAmp;
+    bobY = reducedMotion ? 0 : Math.sin(t * BOB_RATE) * BOB_AMP * bobAmp;
     const frameTarget = (focusTree && cardOpen) ? 1 : 0;
     focusFrame += (frameTarget - focusFrame) * Math.min(1, dt * 5.5);
     if (Math.abs(focusFrame - frameTarget) < 0.002) focusFrame = frameTarget;
@@ -2260,6 +2738,7 @@ export async function create({ host, api, flags = {} }) {
     }
     /* 빈 자리 마커: 링 펄스(합친 메시 1개) + 스프라이트 둥실 */
     updateSlotRings(t);
+    updateBelonging(t, dt);
     slotMarkers.forEach((m, i) => {
       if (!m.tr) return;
       const bob = reducedMotion ? 0 : Math.sin(t * 1.6 + m.phase) * 0.08;
@@ -2268,7 +2747,7 @@ export async function create({ host, api, flags = {} }) {
       const sdist = clamp(Math.hypot(m.tr.x - camera.position.x, m.tr.z - camera.position.z), 2.5, 40);
       const sc = clamp(0.19 * sdist, 0.95, 4.6);
       m.sprite.scale.set(sc, sc * 0.44, 1);
-      m.sprite.material.opacity = 0.94;
+      m.sprite.material.opacity = 0.94 * (m.hintDim === undefined ? 1 : m.hintDim);
     });
     stepMood(dt);
     const anyFade = updateFades(dt, false);
@@ -2516,6 +2995,7 @@ export async function create({ host, api, flags = {} }) {
         focus: focusTree ? { user: focusTree.user_id, name: focusTree.garden_name, slot: focusTree.slotKey } : null,
         fades: realTrees.map((t) => ({ user: t.user_id, name: t.garden_name, slot: t.slotKey, fade: Math.round(t.fade * 100) / 100, target: Math.round(t.fadeTarget * 100) / 100 })),
         blockers: blockerIds.slice(), clickCount, textureFailures: texFailures.slice(),
+        belonging: { glowSpots: belongState.glow, fireflies: belongState.fireflies, beams: belongState.beams, sprouts: belongState.sprouts, chips: belongState.chips, tags: belongState.tags, hint: belongState.hint },
         perf: { dpr: Math.round(renderer.getPixelRatio() * 100) / 100, antialias: antialiasOn, canvas: [canvas.width, canvas.height], pixels: canvas.width * canvas.height, lowTier: tier === "low", mobileLike, qualityStep, propCount: lastBuilt.props },
       };
     },
@@ -2550,6 +3030,17 @@ export async function create({ host, api, flags = {} }) {
         });
       },
       decoInfo() { return { count: decoItems.length, layers: decoLayers, limits: DECO_LIMITS, layout: DECO_LAYOUT[tier] }; },
+      /* 함께하기 3요소 검증용 — 실제 나무 이름표·온기 칩·빈 자리 힌트의 현재 화면 상태 */
+      belonging() {
+        const snap = belongState.snapshot || [];
+        return {
+          chips: belongState.chips, tags: belongState.tags, hint: belongState.hint, hintA: Math.round((belongState.hintA || 0) * 100) / 100, hintSnap: belongState.hintSnap || null,
+          glowSpots: belongState.glow, fireflies: belongState.fireflies, beams: belongState.beams, sprouts: belongState.sprouts,
+          chipsShown: snap.filter((x) => x.chipA > 0.05), tagsShown: snap.filter((x) => x.tagA > 0.05), all: snap,
+          dom: { tags: belongLayer.querySelectorAll(".world3d-tag").length, chips: belongLayer.querySelectorAll(".world3d-chip").length, hint: !!belongLayer.querySelector(".world3d-slot-hint") },
+          constants: { WARM_NEAR, WARM_FULL, WARM_MAX_CHIPS, TAG_FAR, SLOT_HINT_NEAR, SLOT_HINT_FULL },
+        };
+      },
       getCam() {
         const s = sampleWalk(cam.pathT);
         return {
@@ -2599,7 +3090,8 @@ export async function create({ host, api, flags = {} }) {
       },
       renderNow() { updateScene(T, 0.016); render(); },
       snapFades() { updateFades(1, true); for (const t of realTrees) if (t.mat) t.mat.uniforms.uFade.value = clamp(t.fade, 0.0001, 1); stepMood(1); render(); return realTrees.map((t) => [t.garden_name, Math.round(t.fade * 100) / 100]); },
-      constants: { EYE_H, PITCH_BASE, YAW_LIMIT, WALK_M_PER_PX, WALK_INERTIA, ZOOM_MIN, ZOOM_MAX, FADE_ALPHA, WATER_FLOOR, pathLen: walkPath.total, ZONE_WALK },
+      constants: { EYE_H, PITCH_BASE, YAW_LIMIT, WALK_M_PER_PX, WALK_INERTIA, ZOOM_MIN, ZOOM_MAX, FADE_ALPHA, WATER_FLOOR, pathLen: walkPath.total, ZONE_WALK,
+        YAW_DRAG_FRAC, YAW_FOLLOW, WALK_FOLLOW, PATH_TURN_FOLLOW, PATH_TURN_MAX, BOB_AMP, BOB_RATE, WARM_NEAR, WARM_FULL, WARM_MAX_CHIPS, TAG_FAR, SLOT_HINT_NEAR, SLOT_HINT_FULL },
     },
     dispose() {
       if (disposed) return;
@@ -2636,6 +3128,8 @@ export async function create({ host, api, flags = {} }) {
       } catch (e) { /* ignore */ }
       if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
       if (dbgEl && dbgEl.parentNode) dbgEl.parentNode.removeChild(dbgEl);
+      if (belongLayer && belongLayer.parentNode) belongLayer.parentNode.removeChild(belongLayer);
+      try { beamTex.dispose(); sproutTex.dispose(); } catch (e) { /* ignore */ }
     },
   };
 

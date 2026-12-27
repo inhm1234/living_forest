@@ -271,6 +271,12 @@ export const DECO_LIMITS = {
   RIVER_MIN: 5.6, PATH_MIN: 2.45, WALK_MIN: 2.2, ANCHOR_MIN: 3.5,
   WALK_CLEAR: 0.52,         // 산책로 카메라 여유 = WALK_MIN + w * WALK_CLEAR (캐노피 반지름 + 2m — 큰 나무가 카메라를 덮지 않게)
   PATH_CLEAR: 0.16,
+  /* 어지러움 완화(2026-12-27): 오솔길 바로 곁(lane 레이어) 나무만 더 멀리 — 가까운 나무가 화면을 휙 스치는
+     시차(parallax)를 줄입니다. 뒷배경(vista·cluster·scatter·ridge)은 종전 여유(WALK_MIN·PATH_MIN) 그대로.
+     유효 이격 = LANE_WALK_MIN + w * LANE_CLEAR (기존 WALK_MIN 2.2 + w*0.52 → 약 +1.7~2.4m 멀어짐) */
+  LANE_WALK_MIN: 4.75,
+  LANE_CLEAR: 0.42,
+  LANE_PATH_MIN: 3.6,       // lane 레이어의 2D 오솔길(PATH) 이격 = LANE_PATH_MIN + w * PATH_CLEAR (기존 2.45)
   VISTA_CLEAR: 0.85,        // 시선 산개( vista ) 최소 거리 = 4.5 + w * VISTA_CLEAR
   H_MIN: -0.35,
   EYE_H: 3.0,               // forest-world-3d.js 의 EYE_H 와 같은 값
@@ -291,7 +297,7 @@ export const DECO_LAYOUT = {
     smallStages: [4, 5, 5, 6, 6],
     leaderStages: [11, 12, 13],
     farStages: [11, 12, 13],
-    laneChance: 0.44, laneBoth: 0.24, laneOff: [3.0, 7.4], laneScale: [0.76, 1.00],
+    laneChance: 0.46, laneBoth: 0.24, laneOff: [4.6, 8.8], laneScale: [0.72, 0.96],
     vistaChance: 0.42, vistaRays: 2, vistaDist: [6.5, 43], vistaScale: [0.80, 1.08],
     clusters: 23, clusterSize: [2, 4], clusterRad: [1.5, 4.4], leaderScale: [0.86, 1.06],
     scatter: 24, ridge: 54, ridgeScale: [0.94, 1.20],
@@ -303,7 +309,7 @@ export const DECO_LAYOUT = {
     smallStages: [4, 5, 5, 6, 6, 11],
     leaderStages: [11, 12, 13, 14],
     farStages: [11, 12, 13, 14],
-    laneChance: 0.62, laneBoth: 0.34, laneOff: [2.9, 7.6], laneScale: [0.76, 1.06],
+    laneChance: 0.66, laneBoth: 0.34, laneOff: [4.6, 9.0], laneScale: [0.74, 1.00],
     vistaChance: 0.74, vistaRays: 3, vistaDist: [6.0, 43], vistaScale: [0.78, 1.15],
     clusters: 42, clusterSize: [2, 5], clusterRad: [1.5, 5.0], leaderScale: [0.88, 1.10],
     scatter: 66, ridge: 112, ridgeScale: [0.95, 1.32],
@@ -382,15 +388,17 @@ export function resolveDecoForest(sector, opts = {}) {
     return Math.sqrt(best);
   }
   const rejects = { bounds: 0, river: 0, path: 0, walk: 0, height: 0, anchor: 0, spacing: 0, guard: 0 };
-  function canPlace(x, z, w, h, sp) {
+  function canPlace(x, z, w, h, sp, lane) {
     if (!(x === x) || !(z === z)) return false;
     /* 기록되는 좌표(0.01 단위)와 같은 값으로 판정 — 반올림 오차로 여유가 깨지지 않게 */
     x = Math.round(x * 100) / 100; z = Math.round(z * 100) / 100;
     if (Math.abs(x) > LIM.R_MAX || Math.abs(z) > LIM.R_MAX) { rejects.bounds++; return false; }
     if (x * x + z * z > LIM.R_RING * LIM.R_RING) { rejects.bounds++; return false; }
     if (distRiver(x, z) < LIM.RIVER_MIN) { rejects.river++; return false; }
-    if (distPath(x, z) < LIM.PATH_MIN + w * LIM.PATH_CLEAR) { rejects.path++; return false; }
-    if (walk.length && walkDist(x, z) < LIM.WALK_MIN + w * LIM.WALK_CLEAR) { rejects.walk++; return false; }
+    /* lane(길가) 레이어만 오솔길·산책로에서 더 멀리 — 나머지 레이어는 종전 여유 그대로 */
+    const pathNeed = (lane ? LIM.LANE_PATH_MIN : LIM.PATH_MIN) + w * LIM.PATH_CLEAR;
+    if (distPath(x, z) < pathNeed) { rejects.path++; return false; }
+    if (walk.length && walkDist(x, z) < (lane ? LIM.LANE_WALK_MIN + w * LIM.LANE_CLEAR : LIM.WALK_MIN + w * LIM.WALK_CLEAR)) { rejects.walk++; return false; }
     if (getTerrainHeight(x, z) < LIM.H_MIN) { rejects.height++; return false; }
     for (let i = 0; i < anchorPts.length; i++) {
       const dx = anchorPts[i].x - x, dz = anchorPts[i].z - z;
@@ -435,13 +443,13 @@ export function resolveDecoForest(sector, opts = {}) {
         if (R() > L.laneChance) continue;
         const nx = -tz * side, nz = tx * side;
         let done = false;
-        for (let attempt = 0; attempt < 4 && !done; attempt++) {
+        for (let attempt = 0; attempt < 7 && !done; attempt++) {
           const off = L.laneOff[0] + Math.pow(R(), 1.15) * (L.laneOff[1] - L.laneOff[0]);
           const x = c.x + nx * off + (R() - 0.5) * 0.7, z = c.z + nz * off + (R() - 0.5) * 0.7;
           const stage = pickStage(L.laneStages, 0.82);
           const sc = L.laneScale[0] + R() * (L.laneScale[1] - L.laneScale[0]);
           const h = heightForStage(stage) * sc, w = h * (aspect[stage] || 1);
-          if (canPlace(x, z, w, h)) { record(x, z, stage, sc, "lane"); layers.lane += 1; done = true; }
+          if (canPlace(x, z, w, h, undefined, true)) { record(x, z, stage, sc, "lane"); layers.lane += 1; done = true; }
         }
       }
     }

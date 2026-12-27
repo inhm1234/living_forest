@@ -123,4 +123,36 @@ test.describe("world3d anchors", () => {
       expect(hits).toBe(0);
     }
   });
+
+  test("어지러움 완화: 길가(lane) 장식 나무는 산책로·오솔길에서 더 멀리 — 뒷배경(vista/cluster/ridge)은 유지", () => {
+    const walk = walkSamples();
+    const wd = (x, z) => { let b = 1e9; for (const c of walk) { const d = Math.hypot(c.x - x, c.z - z); if (d < b) b = d; } return b; };
+    for (const sector of [0, 1, 2, 17, 123]) {
+      const a = W.resolveSectorAnchors(sector);
+      const protect = W.SLOT_KEYS.map((k) => ({ x: a[k].x, z: a[k].z, y: a[k].h, w: 2.8, h: 3.4 }));
+      for (const tier of ["low", "high"]) {
+        const r = W.resolveDecoForest(sector, { tier, walk, protect, aspect: TREE_ASPECT });
+        let laneMin = 1e9;
+        for (const it of r.items) {
+          if (it.layer !== "lane") continue;
+          const d = wd(it.x, it.z);
+          laneMin = Math.min(laneMin, d);
+          expect(d).toBeGreaterThanOrEqual(W.DECO_LIMITS.LANE_WALK_MIN + it.w * W.DECO_LIMITS.LANE_CLEAR - 1e-6);
+          expect(W.distPath(it.x, it.z)).toBeGreaterThanOrEqual(W.DECO_LIMITS.LANE_PATH_MIN + it.w * W.DECO_LIMITS.PATH_CLEAR - 1e-6);
+        }
+        /* 실측 최소 이격 ≥ 약 5.7m (수정 전 3.5m — 근거리 나무가 화면을 휙 스치던 거리) */
+        expect(laneMin).toBeGreaterThanOrEqual(W.DECO_LIMITS.LANE_WALK_MIN + 0.5);
+        /* 뒷배경 보존: lane 을 뺀 레이어는 종전과 비슷하게 유지(섹터마다 배치가 달라 하한만 확인) */
+        if (tier === "low") {
+          expect(r.layers.vista).toBeGreaterThan(22);
+          expect(r.layers.cluster).toBeGreaterThan(34);
+          expect(r.layers.ridge).toBeGreaterThanOrEqual(48);
+        } else {
+          expect(r.layers.vista).toBeGreaterThan(50);
+          expect(r.layers.cluster).toBeGreaterThan(70);
+          expect(r.layers.ridge).toBeGreaterThan(75);
+        }
+      }
+    }
+  });
 });
