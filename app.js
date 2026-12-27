@@ -1,6 +1,6 @@
 /* Production mirror of dev/garden-login-test/garden.js v19. */
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
-import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, TODAYFOREST_ENVIRONMENT } from "./todayforest-supabase-config.js";
 import {
   DECORATION_RECIPE_CATALOG,
   decorationRecipeByKey,
@@ -43,6 +43,7 @@ function normalizeFirstDayQaMode(value) {
   }[raw] || "";
 }
 function hasLocalQaAccess() {
+  if (!qaPreviewAccessAllowed()) return false;
   const params = new URLSearchParams(window.location.search);
   if (params.get("qa") === "1") return true;
   try {
@@ -50,6 +51,17 @@ function hasLocalQaAccess() {
   } catch {
     return false;
   }
+}
+// QA·미리보기 파라미터는 localhost·개발 빌드·미리보기 배포에서만 허용합니다(qa-access.js 가 운영에서 주소를 정리합니다).
+function qaPreviewAccessAllowed() {
+  const access = window.TODAYFOREST_QA_ACCESS;
+  if (access) return Boolean(access.enabled);
+  const host = String(window.location.hostname || "").toLowerCase();
+  return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]"
+    || (/\.pages\.dev$/.test(host) && host !== "todayforest.pages.dev");
+}
+if (TODAYFOREST_ENVIRONMENT !== "production" && window.TODAYFOREST_QA_ACCESS?.allow) {
+  window.TODAYFOREST_QA_ACCESS.allow();
 }
 function requestedFirstDayQaMode() {
   return normalizeFirstDayQaMode(new URL(window.location.href).searchParams.get(FIRST_DAY_QA_PARAM));
@@ -521,6 +533,17 @@ const DEV_SHARED_TREE_STORAGE_PREFIX = "todayforest-dev-shared-tree-preview-v1";
 function resolveLocalQaMode() {
   const params = new URLSearchParams(window.location.search);
   const requested = params.get("qa");
+
+  if (!qaPreviewAccessAllowed()) {
+    // 운영에서는 ?qa=1 과 저장된 로컬 QA 플래그를 모두 무시하고 정리합니다.
+    try { window.localStorage.removeItem(LOCAL_QA_MODE_STORAGE_KEY); } catch { /* 무시 */ }
+    if (requested !== null) {
+      params.delete("qa");
+      const query = params.toString();
+      window.history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash || ""}`);
+    }
+    return false;
+  }
 
   try {
     if (requested === "1") window.localStorage.setItem(LOCAL_QA_MODE_STORAGE_KEY, "1");

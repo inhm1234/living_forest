@@ -3,9 +3,18 @@
 
   const query = new URLSearchParams(window.location.search);
   const isDevPath = /\/dev(?:\/|$)/.test(window.location.pathname);
+  // QA·미리보기 모드, 자동화(webdriver), 로컬·개발 빌드·미리보기 배포는 내부 트래픽이라 GA4에 넣지 않습니다.
+  // 운영에서 guestPreview=1 로 들어온 손님 방문은 실제 방문이므로 그대로 집계합니다.
+  const qaAccess = window.TODAYFOREST_QA_ACCESS || null;
+  const isWebdriver = Boolean(window.navigator && window.navigator.webdriver === true);
+  const isLocalHost = qaAccess
+    ? Boolean(qaAccess.internalTraffic)
+    : (isWebdriver || /^(localhost|127\.0\.0\.1)$/i.test(String(window.location.hostname || "")));
+  const isQaPage = query.get("qa") === "1" || query.has("firstDayQa") || query.has("welcomePreview")
+    || query.has("tutorialPreview") || query.has("adPreview");
   const config = window.TODAYFOREST_ANALYTICS || {
     measurementId: "G-YC872G7MH1",
-    enabled: !isDevPath,
+    enabled: !isDevPath && !isQaPage && !isLocalHost,
     debug: query.get("analyticsDebug") === "1",
     build: isDevPath ? "dev" : "operation",
   };

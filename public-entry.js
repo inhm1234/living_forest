@@ -6,7 +6,7 @@ const APP_QUERY_KEYS = new Set([
   "animalPreview", "interactionPreview", "statusPreview", "growthPreview",
   "heartFruitCountPreview", "heartFruitReveal", "receivedPreview",
   "retentionTest", "retentionReset", "retentionCleanup", "visitorKind",
-  "weatherPreview"
+  "weatherPreview", "timePreview"
 ]);
 
 function appDestination() {

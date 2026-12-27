@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
   <script src="todayforest-error-monitor.js?v=sentry-errors-v1" defer></script>
+  <script src="qa-access.js?v=qa-access-v1"></script>
   <!-- Production mirror of dev/garden-login-test v19 (v20 release) -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -9,7 +10,7 @@
   <link rel="preconnect" href="https://xdcsppaptcmgpvnzgoab.supabase.co" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
-  <link rel="modulepreload" href="app.js?v=fix-2026-12-28" />
+  <link rel="modulepreload" href="app.js?v=fix-2026-12-28-2" />
   <link rel="modulepreload" href="decoration-recipes.js?v=decoration-recipes-v1-4" />
   <meta name="theme-color" content="#eef1ff" />
   <meta name="color-scheme" content="light only" />
@@ -41,16 +42,16 @@
   <link rel="icon" type="image/png" sizes="192x192" href="assets/pwa/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png" />
   <link rel="stylesheet" href="style.css?v=fix-2026-12-28" />
-  <link rel="stylesheet" href="decoration-recipes.css?v=decoration-recipes-v1-2" />
+  <link rel="stylesheet" href="decoration-recipes.css?v=decoration-recipes-v1-4" />
   <link rel="stylesheet" href="public-home-phase8-9.css?v=phase8-9-landing-adfit-v1-0" />
-  <link rel="stylesheet" href="oot-notifications.css?v=garden-button-labels-v1-3" />
-  <link rel="stylesheet" href="tree-animal-call.css?v=tree-discovery-v1-6" />
-  <link rel="stylesheet" href="forest-codex.css?v=forest-codex-v1-5" />
-  <link rel="stylesheet" href="forest-unicorn-preview.css?v=special-friend-z-layer-v1" />
+  <link rel="stylesheet" href="oot-notifications.css?v=oot-notifications-v1-4" />
+  <link rel="stylesheet" href="tree-animal-call.css?v=tree-call-decorate-fix-v2" />
+  <link rel="stylesheet" href="forest-codex.css?v=forest-codex-v1-6" />
+  <link rel="stylesheet" href="forest-unicorn-preview.css?v=forest-unicorn-preview-v1" />
   <link rel="stylesheet" href="forest-friend-cinematic.css?v=operation-special-friend-v1-1" />
-  <link rel="stylesheet" href="special-friend-first-meeting-live.css?v=operation-special-friend-v1" />
+  <link rel="stylesheet" href="special-friend-first-meeting-live.css?v=special-friend-first-meeting-live-v1" />
   <link rel="stylesheet" href="garden-life-motion.css?v=garden-life-motion-v0-6-0" />
-  <link rel="stylesheet" href="shared-tree-v2-motion.css?v=shared-tree-v2-motion-prod-v1-0" />
+  <link rel="stylesheet" href="shared-tree-v2-motion.css?v=shared-tree-v2-motion-prod-v1-2" />
   <link rel="stylesheet" href="shared-tree-v2-growth-production.css?v=shared-tree-v2-growth-production-v1-0" />
   <link rel="stylesheet" href="shared-tree-v2-growth-phase76-qa.css?v=shared-tree-v2-growth-phase76-root-qa-v1-1" />
   <link rel="stylesheet" href="shared-tree-v2-growth-moment.css?v=shared-tree-v2-phase7-7-growth-moment-v1-1" />
@@ -65,7 +66,7 @@
   <link rel="stylesheet" href="shared-tree-v2-memory-view.css?v=shared-tree-v2-phase8-3-memory-view-v1-0" />
   <link rel="stylesheet" href="shared-tree-v2-keepsake.css?v=shared-tree-v2-phase8-4-keepsake-v1-0" />
   <link rel="stylesheet" href="shared-tree-v2-shared-entry.css?v=shared-tree-v2-phase8-8-onboarding-safety-v1-0" />
-  <link rel="stylesheet" href="friend-connection-safety.css?v=phase8-6-link-purpose-v1-2" />
+  <link rel="stylesheet" href="friend-connection-safety.css?v=friend-connection-safety-v1-2" />
   <link rel="stylesheet" href="first-day-qa.css?v=first-day-qa-v1-0" />
   <link rel="stylesheet" href="garden-mobile-density.css?v=garden-mobile-density-v1-0" />
   <link rel="stylesheet" href="blog-points-link.css?v=blog-points-v1" />
@@ -85,10 +86,16 @@
     (function () {
       const isDevPath = /\/dev(?:\/|$)/.test(window.location.pathname);
       const query = new URLSearchParams(window.location.search);
+      // 운영에서는 qa-access.js 가 QA·미리보기 파라미터를 주소에서 먼저 지웁니다.
+      // 로컬·개발 빌드·미리보기 배포와 자동화(webdriver) 환경은 내부 트래픽으로 보고 GA4·시트에서 제외합니다.
+      const qaAccess = window.TODAYFOREST_QA_ACCESS || null;
+      const isInternalTraffic = qaAccess
+        ? Boolean(qaAccess.internalTraffic)
+        : (window.navigator.webdriver === true || /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname));
       const isQaPage = query.get("qa") === "1" || query.has("firstDayQa") || query.has("welcomePreview") || query.has("tutorialPreview") || query.has("adPreview");
       window.TODAYFOREST_ANALYTICS = {
         measurementId: "G-YC872G7MH1",
-        enabled: !isDevPath && !isQaPage,
+        enabled: !isDevPath && !isQaPage && !isInternalTraffic,
         debug: query.get("analyticsDebug") === "1",
         build: isDevPath ? "dev" : "operation",
       };
@@ -98,7 +105,7 @@
       window.TODAYFOREST_SHEETS = {
         endpointUrl: "https://script.google.com/macros/s/AKfycbyeqnUwroduXytKBFMs9Tpl2gngoJ0f6JmF9oKbEA-QAoJY0aFJ-bvOUWS15SFeErgkiA/exec",
         projectKey: "living_forest_v1",
-        enabled: !isDevPath && !isQaPage,
+        enabled: !isDevPath && !isQaPage && !isInternalTraffic,
         debug: query.get("sheetsDebug") === "1",
         environment: isDevPath ? "dev" : "production",
         build: isDevPath ? "dev-v16" : "operation-v16",
@@ -1717,7 +1724,7 @@
   <script src="assets/garden/tree_growth_v2/tree-growth-stage-map.js?v=tree-growth-14-v1" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v2" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v2" defer></script>
-  <script type="module" src="app.js?v=fix-2026-12-28"></script>
+  <script type="module" src="app.js?v=fix-2026-12-28-2"></script>
   <script src="pwa-update.js?v=pwa-update-v1" defer></script>
   <script src="blog-points-link.js?v=blog-points-v2" defer></script>
   <script src="forest-letter-friend.js?v=forest-letter-friend-v1-1" defer></script>
@@ -1735,16 +1742,16 @@
     (function () {
       var lateModules = [
         "forest-codex.js?v=forest-codex-v1-6",
-        "friend-connection-safety.js?v=first-day-qa-v1-0",
-        "forest-unicorn-preview.js?v=animal-preview-clean-v0-5",
+        "friend-connection-safety.js?v=friend-connection-safety-v1-2",
+        "forest-unicorn-preview.js?v=forest-unicorn-preview-v1",
         "forest-friend-cinematic.js?v=operation-special-friend-v1-1",
-        "special-friend-first-meeting-live.js?v=first-day-qa-v1-0",
-        "oot-notifications.js?v=first-day-qa-v1-0",
+        "special-friend-first-meeting-live.js?v=special-friend-first-meeting-live-v1",
+        "oot-notifications.js?v=oot-push-v0-6-opt",
         "garden-life-motion.js?v=garden-life-motion-v0-6-0",
         "shared-tree-v2-motion.js?v=shared-tree-v2-motion-prod-v1-2",
         "forest-world.js?v=forest-world-v6-4",
-        "garden-alive.js?v=garden-alive-v3",
-        "world3d-boot.js?v=world3d-v1"
+        "garden-alive.js?v=garden-alive-v4",
+        "world3d-boot.js?v=world3d-boot-v1"
       ];
       function loadNext(index) {
         if (index >= lateModules.length) return;

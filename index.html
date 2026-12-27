@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
   <script src="todayforest-error-monitor.js?v=sentry-errors-v1"></script>
+  <script src="qa-access.js?v=qa-access-v1"></script>
   <!-- Production mirror of dev/garden-login-test v19 (v20 release) -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -42,10 +43,16 @@
     (function () {
       const isDevPath = /\/dev(?:\/|$)/.test(window.location.pathname);
       const query = new URLSearchParams(window.location.search);
+      // 운영에서는 qa-access.js 가 QA·미리보기 파라미터를 주소에서 먼저 지웁니다.
+      // 로컬·개발 빌드·미리보기 배포와 자동화(webdriver) 환경은 내부 트래픽으로 보고 GA4·시트에서 제외합니다.
+      const qaAccess = window.TODAYFOREST_QA_ACCESS || null;
+      const isInternalTraffic = qaAccess
+        ? Boolean(qaAccess.internalTraffic)
+        : (window.navigator.webdriver === true || /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname));
       const isQaPage = query.get("qa") === "1" || query.has("firstDayQa") || query.has("welcomePreview") || query.has("tutorialPreview") || query.has("adPreview");
       window.TODAYFOREST_ANALYTICS = {
         measurementId: "G-YC872G7MH1",
-        enabled: !isDevPath && !isQaPage,
+        enabled: !isDevPath && !isQaPage && !isInternalTraffic,
         debug: query.get("analyticsDebug") === "1",
         build: isDevPath ? "dev" : "operation",
       };
@@ -55,7 +62,7 @@
       window.TODAYFOREST_SHEETS = {
         endpointUrl: "https://script.google.com/macros/s/AKfycbyeqnUwroduXytKBFMs9Tpl2gngoJ0f6JmF9oKbEA-QAoJY0aFJ-bvOUWS15SFeErgkiA/exec",
         projectKey: "living_forest_v1",
-        enabled: !isDevPath && !isQaPage,
+        enabled: !isDevPath && !isQaPage && !isInternalTraffic,
         debug: query.get("sheetsDebug") === "1",
         environment: isDevPath ? "dev" : "production",
         build: isDevPath ? "dev-v16" : "operation-v16",
@@ -240,7 +247,7 @@
   ]
 }
   </script>
-  <script type="module" src="public-entry.js?v=adsense-final-structure-v3-1" defer></script>
+  <script type="module" src="public-entry.js?v=adsense-final-structure-v3-2" defer></script>
 </head>
 <body class="is-public-home">
   <section class="public-home" id="publicHome" aria-label="오늘의숲 공개 소개">
