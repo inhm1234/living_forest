@@ -52,7 +52,7 @@
   filter: sepia(.16) saturate(1.08) hue-rotate(-10deg) brightness(.99);
 }
 .garden-stage[data-time-of-day="night"] .living-tree-canvas {
-  filter: sepia(.10) saturate(.84) brightness(.78) hue-rotate(3deg);
+  filter: sepia(.08) saturate(.80) brightness(.73) hue-rotate(5deg);
 }
 /* 밤에는 하트 빛과 달빛 머금은 잎이 조금 더 또렷하게 보이도록 아우라를 살짝 보정 */
 .garden-stage.living-tree-on[data-time-of-day="night"] .tree-aura {
