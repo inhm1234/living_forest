@@ -1,5 +1,5 @@
 /* ==========================================================================
-   오늘의숲 · 살아 움직이는 나무(수종) 2차 — living-tree-rig.js (living-tree-2026-12-28-2)
+   오늘의숲 · 살아 움직이는 나무(수종) 2차 — living-tree-rig.js (living-tree-2026-12-28-3)
    - B 방식 4종: 벚나무(cherry_b) · 단풍나무(maple_b) · 전나무(pine_b) · 버드나무(willow_b)
      잎/꽃구름 조각(7~8개)이 각자 가지 밑동(피벗)을 축으로 강체 회전(픽셀 구김 0).
      고요 → 왼쪽→오른쪽 산들바람(조각별 시차 + 수종별 스프링) → 고요 → 약한 산들바람.
@@ -19,7 +19,7 @@
 (() => {
   "use strict";
 
-  const VERSION = "living-tree-2026-12-28-2";
+  const VERSION = "living-tree-2026-12-28-3";
   const STORAGE_KEY = "todayforest_tree_species";
 
   /* ── 수종 목록(선택 시트 5종) ─────────────────────────────────────────── */
@@ -438,6 +438,7 @@
     if (c !== state.growth) {
       state.growth = c;
       state.stage = stageForCount(c);
+      syncHeartFruitLayerScale();
     }
   }
   function refreshMood(force) {
@@ -992,6 +993,43 @@
       st.classList.remove("living-tree-cherry");
     }
   }
+  /* ── 전나무(pine_b) 마음 열매 레이어 성장 배율 ───────────────────────────
+     전나무 캔버스는 밑동 SWAY_BASE(180,348) 기준으로 성장 단계 배율(STAGE_SCALE 0.88~1.0)을 적용해 그려집니다.
+     #heartFruitLayer의 전나무 전용 열매 좌표(app.js HEART_FRUIT_POSITIONS_PINE, 배율 1.0 기준)도
+     같은 밑동 기준으로 함께 확대·축소해야 마음 30일차(배율 0.88)처럼 작은 단계에서도 열매가 가지 위에 머뭅니다.
+     전나무에서만 적용하고 다른 수종(classic·벚나무·단풍·버드나무)의 레이어에는 아무 스타일도 남기지 않습니다. */
+  function heartFruitLayerInsetPx(layer) {
+    const cs = getComputedStyle(layer);
+    const rawLeft = cs.left, rawTop = cs.top;
+    let left = parseFloat(rawLeft) || 0;
+    let top = parseFloat(rawTop) || 0;
+    if (rawLeft.indexOf("%") >= 0 || rawTop.indexOf("%") >= 0) {
+      // 레이어가 숨김(display:none)이면 computed inset이 %로 남으므로 부모(tree-sway-body 360×360) 크기로 환산합니다.
+      const host = layer.parentElement;
+      const hostW = (host && parseFloat(getComputedStyle(host).width)) || 360;
+      const hostH = (host && parseFloat(getComputedStyle(host).height)) || hostW || 360;
+      if (rawLeft.indexOf("%") >= 0) left = left / 100 * hostW;
+      if (rawTop.indexOf("%") >= 0) top = top / 100 * hostH;
+    }
+    return { left, top };
+  }
+  function syncHeartFruitLayerScale() {
+    const layer = $("heartFruitLayer");
+    if (!layer) return;
+    if (state.species !== "pine_b") {
+      if (layer.dataset.livingTreeFruitScale) {
+        layer.style.transform = "";
+        layer.style.transformOrigin = "";
+        delete layer.dataset.livingTreeFruitScale;
+      }
+      return;
+    }
+    const scale = scaleForStage(state.stage);
+    const inset = heartFruitLayerInsetPx(layer);
+    layer.style.transformOrigin = (SWAY_BASE.x - inset.left).toFixed(2) + "px " + (SWAY_BASE.y - inset.top).toFixed(2) + "px";
+    layer.style.transform = Math.abs(scale - 1) < 0.0005 ? "" : "scale(" + scale.toFixed(3) + ")";
+    layer.dataset.livingTreeFruitScale = scale.toFixed(3);
+  }
   function applySpecies(id, opts) {
     opts = opts || {};
     const target = SPECIES[id] ? id : "classic";
@@ -1034,9 +1072,13 @@
           console.warn("[living-tree] 자산을 불러오지 못했습니다:", err && err.message ? err.message : err);
           state.species = "classic";
           setStageSpeciesClass("classic");
+          syncHeartFruitLayerScale();
           stopLoop();
           syncUi();
           toast(`${SPECIES[target].label}를 불러오지 못해 기본 숲나무로 보여드려요.`);
+          try {
+            window.dispatchEvent(new CustomEvent("todayforest:tree-species-changed", { detail: { species: state.species } }));
+          } catch (e) { /* noop */ }
         });
       }
     } else {
@@ -1046,6 +1088,7 @@
       syncUi();
     }
     if (opts.persist !== false && opts.syncDb !== false && opts.fromUser) syncSpeciesToDb(target);
+    syncHeartFruitLayerScale();
     try {
       window.dispatchEvent(new CustomEvent("todayforest:tree-species-changed", { detail: { species: state.species } }));
     } catch (e) { /* noop */ }

@@ -857,6 +857,18 @@ const HEART_FRUIT_POSITIONS = Object.freeze([
   [18, 49], [30, 47], [41, 51], [59, 49], [70, 51], [82, 48],
   [25, 57], [72, 56], [82, 54]
 ]);
+// 전나무(pine_b)는 수관이 위로 길고 좁아서 넓은 숲나무 기준 좌표를 그대로 쓰면 열매가 가지 밖 허공에 뜹니다.
+// 전나무 잎·가지 실루엣에 맞춘 전용 좌표(30개, 위→아래 6층)입니다. 다 자란 전나무(성장 배율 1.0) 기준이며,
+// living-tree-rig.js가 전나무에서만 #heartFruitLayer를 같은 밑동 기준·성장 단계 배율(0.88~1.0)로 함께 확대/축소합니다.
+// 다른 수종(classic·벚나무·단풍·버드나무)과 친구 정원은 기존 HEART_FRUIT_POSITIONS를 그대로 씁니다.
+const HEART_FRUIT_POSITIONS_PINE = Object.freeze([
+  [47, 16], [51.5, 16],
+  [44.5, 26], [48.8, 26], [53, 26],
+  [38.5, 35], [43, 35], [47, 35], [53.5, 35], [57.5, 35],
+  [32.5, 48], [37, 48], [41.5, 48], [46, 48], [55.5, 48], [60, 48], [64.5, 48],
+  [27.5, 66], [32.5, 66], [37.5, 66], [42.5, 66], [55, 66], [60, 66], [65, 66],
+  [31, 82], [37, 82], [43, 82], [56, 82], [62, 82], [68, 82]
+]);
 const HEART_FRUIT_VISIBLE_CAPACITY = HEART_FRUIT_POSITIONS.length;
 const HEART_FRUIT_PREVIEW_MAX_COUNT = 120;
 let activeSharedTreeId = "";
@@ -6915,9 +6927,15 @@ function isHeartFruitTreeComplete(growth = null) {
   return Number(resolvedGrowth || 0) >= HEART_FRUIT_COMPLETE_COUNT;
 }
 
-function heartFruitLayerMarkup(count, { records = [], markPublic = false } = {}) {
-  const visibleCount = Math.min(HEART_FRUIT_VISIBLE_CAPACITY, Math.max(0, Number(count || 0)));
-  return HEART_FRUIT_POSITIONS.slice(0, visibleCount).map(([x, y], index) => {
+function myGardenHeartFruitPositions() {
+  return els.gardenStage?.classList.contains("living-tree-species-pine_b")
+    ? HEART_FRUIT_POSITIONS_PINE
+    : HEART_FRUIT_POSITIONS;
+}
+
+function heartFruitLayerMarkup(count, { records = [], markPublic = false, positions = HEART_FRUIT_POSITIONS } = {}) {
+  const visibleCount = Math.min(positions.length, Math.max(0, Number(count || 0)));
+  return positions.slice(0, visibleCount).map(([x, y], index) => {
     const record = records[index] || null;
     const publicClass = markPublic && record?.isPublic ? " is-public" : "";
     return `
@@ -6930,10 +6948,10 @@ function heartFruitLayerMarkup(count, { records = [], markPublic = false } = {})
   }).join("");
 }
 
-function renderHeartFruitLayer(layer, count, { visible = true, records = [], markPublic = false } = {}) {
+function renderHeartFruitLayer(layer, count, { visible = true, records = [], markPublic = false, positions = HEART_FRUIT_POSITIONS } = {}) {
   if (!layer) return;
   const safeCount = Math.max(0, Number(count || 0));
-  layer.innerHTML = heartFruitLayerMarkup(safeCount, { records, markPublic });
+  layer.innerHTML = heartFruitLayerMarkup(safeCount, { records, markPublic, positions });
   layer.classList.toggle("hidden", !visible || safeCount <= 0);
 }
 
@@ -6985,6 +7003,7 @@ function renderMyHeartFruits() {
     visible: complete,
     records: decorativeRecords,
     markPublic: true,
+    positions: myGardenHeartFruitPositions(),
   });
   els.treeWrap?.classList.toggle("has-heart-fruits", complete && decorativeCount > 0);
   if (els.openHeartFruits) els.openHeartFruits.classList.toggle("hidden", !complete || recordCount <= 0);
@@ -14187,6 +14206,10 @@ function bindEvents() {
   });
   window.addEventListener("todayforest:tree-animal-call-sync", () => {
     if (!isFirstDayQaMode()) void syncMyGardenAnimalVisit({ silent: true, rerender: true });
+  });
+  // 수종을 바꾸면 내 정원의 마음 열매만 새 수종의 가지 좌표로 다시 그립니다(친구 정원 열매는 기존 좌표 그대로).
+  window.addEventListener("todayforest:tree-species-changed", () => {
+    renderMyHeartFruits();
   });
   els.signOutButton?.addEventListener("click", signOut);
   els.accountButton?.addEventListener("click", openAccountMenu);
