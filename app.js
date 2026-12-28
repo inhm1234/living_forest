@@ -869,8 +869,12 @@ const HEART_FRUIT_POSITIONS_PINE = Object.freeze([
   [27.5, 66], [32.5, 66], [37.5, 66], [42.5, 66], [55, 66], [60, 66], [65, 66],
   [31, 82], [37, 82], [43, 82], [56, 82], [62, 82], [68, 82]
 ]);
-const HEART_FRUIT_VISIBLE_CAPACITY = HEART_FRUIT_POSITIONS.length;
-const HEART_FRUIT_PREVIEW_MAX_COUNT = 120;
+// 나무 위에는 최대 12개만 얹고, 13개 이상부터는 뿌리 옆 바구니에 전체 마음 수를 적어 보여줍니다.
+// 100개 이상이면 바구니가 금빛으로 바뀝니다. 표시 규칙만 바꾸며 저장 값·포인트·성장 규칙은 그대로입니다.
+const HEART_FRUIT_TREE_MAX_DISPLAY = 12;
+const HEART_FRUIT_BASKET_MIN_COUNT = HEART_FRUIT_TREE_MAX_DISPLAY + 1;
+const HEART_FRUIT_BASKET_GOLD_COUNT = 100;
+const HEART_FRUIT_PREVIEW_MAX_COUNT = 200;
 let activeSharedTreeId = "";
 let activeTogetherForestFriendId = "";
 let pendingSharedTreeInvite = null;
@@ -995,6 +999,8 @@ const els = {
   treeWrap: $("#treeWrap"),
   treeImage: $("#treeImage"),
   heartFruitLayer: $("#heartFruitLayer"),
+  heartFruitBasket: $("#heartFruitBasket"),
+  heartFruitBasketCount: $("#heartFruitBasketCount"),
   openHeartFruits: $("#openHeartFruits"),
   heartFruitCount: $("#heartFruitCount"),
   heartFruitRevealMessage: $("#heartFruitRevealMessage"),
@@ -6963,7 +6969,8 @@ function heartFruitPreviewRecordCountFromUrl() {
   const raw = new URL(window.location.href).searchParams.get("heartFruitCountPreview");
   const count = Number.parseInt(raw || "", 10);
   if (!Number.isFinite(count)) return HEART_FRUIT_COMPLETE_COUNT;
-  return Math.min(HEART_FRUIT_PREVIEW_MAX_COUNT, Math.max(HEART_FRUIT_COMPLETE_COUNT, count));
+  // 검수용 미리보기라서 0·1·12 같은 경계값도 확인할 수 있게 0부터 허용합니다(운영에서는 qa-access가 닫음).
+  return Math.min(HEART_FRUIT_PREVIEW_MAX_COUNT, Math.max(0, count));
 }
 
 function heartFruitPreviewRecords() {
@@ -6994,8 +7001,9 @@ function renderMyHeartFruits() {
   const previewMode = isHeartFruitPreviewMode();
   const records = complete ? (previewMode ? heartFruitPreviewRecords() : (state.records || [])) : [];
   const recordCount = records.length;
-  // 첫 완성 모습은 열매 30개로 유지하되, 31번째 이후 마음은 데이터와 타임라인에 계속 쌓입니다.
-  const decorativeCount = Math.min(recordCount, HEART_FRUIT_VISIBLE_CAPACITY);
+  // 나무 위에는 최대 12개만 얹습니다. 13개 이상부터는 나머지를 바구니에 모으고,
+  // 바구니에는 얹지 않은 나머지가 아니라 지금까지의 전체 마음 수를 적습니다.
+  const decorativeCount = Math.min(recordCount, HEART_FRUIT_TREE_MAX_DISPLAY);
   const decorativeRecords = previewMode
     ? records
     : [...records].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
@@ -7008,6 +7016,19 @@ function renderMyHeartFruits() {
   els.treeWrap?.classList.toggle("has-heart-fruits", complete && decorativeCount > 0);
   if (els.openHeartFruits) els.openHeartFruits.classList.toggle("hidden", !complete || recordCount <= 0);
   if (els.heartFruitCount) els.heartFruitCount.textContent = String(recordCount);
+  renderMyHeartFruitBasket(recordCount, complete);
+}
+
+function renderMyHeartFruitBasket(count, complete) {
+  const basket = els.heartFruitBasket;
+  if (!basket) return;
+  const safeCount = Math.max(0, Number(count || 0));
+  const show = Boolean(complete) && safeCount >= HEART_FRUIT_BASKET_MIN_COUNT;
+  basket.classList.toggle("hidden", !show);
+  basket.classList.toggle("is-gold", show && safeCount >= HEART_FRUIT_BASKET_GOLD_COUNT);
+  basket.dataset.heartFruitCount = show ? String(safeCount) : "";
+  if (els.heartFruitBasketCount) els.heartFruitBasketCount.textContent = show ? String(safeCount) : "";
+  basket.setAttribute("aria-label", show ? `마음 열매 바구니 ${safeCount}개, 마음 열매 보기` : "마음 열매 바구니");
 }
 
 function renderFriendHeartFruits(growth, records = activeFriendFruitRecords) {
@@ -7160,11 +7181,11 @@ function renderHeartFruitSheet() {
   els.heartFruitSheetTitle.textContent = isMine ? "내 마음 열매" : `${activeFriendFruitName || "친구"}의 마음 열매`;
   els.heartFruitSummary.textContent = isMine
     ? (isHeartFruitPreviewMode()
-      ? (records.length > HEART_FRUIT_COMPLETE_COUNT
-        ? `지속 기록 검수용으로 ${records.length}개의 마음을 보여주고 있어요. 나무는 첫 완성 모습으로 머물고, 31번째 이후 마음도 이곳에 계속 쌓여요.`
+      ? (records.length > HEART_FRUIT_TREE_MAX_DISPLAY
+        ? `지속 기록 검수용으로 ${records.length}개의 마음을 보여주고 있어요. 나무에는 ${HEART_FRUIT_TREE_MAX_DISPLAY}개를 얹고, 바구니에는 전체 ${records.length}개를 적어 두었어요.`
         : `완성 화면 미리보기예요. 실제 완성 뒤에는 직접 남긴 마음 ${HEART_FRUIT_COMPLETE_COUNT}개가 보여요.`)
-      : (records.length > HEART_FRUIT_COMPLETE_COUNT
-        ? `나무는 첫 완성 모습으로 머물고, 지금까지 ${records.length}개의 마음이 계속 쌓여 있어요.`
+      : (records.length > HEART_FRUIT_TREE_MAX_DISPLAY
+        ? `나무에는 마음 열매 ${HEART_FRUIT_TREE_MAX_DISPLAY}개를 얹고, 바구니에 지금까지의 마음 ${records.length}개를 모아 보여드려요.`
         : `이 나무에는 지금까지 ${records.length}개의 마음이 열매로 맺혀 있어요.`))
     : `${activeFriendFruitName || "친구"}가 공개한 마음 열매 ${records.length}개예요.`;
 
@@ -13094,6 +13115,7 @@ const GUEST_LOGIN_REQUIRED_HINTS = Object.freeze([
   ["#openRecords", "카카오로 로그인하면 마음 기록을 볼 수 있어요."],
   ["#openSpecialFriendShortcut", "카카오로 로그인하면 특별친구를 만날 수 있어요."],
   ["#openHeartFruits", "카카오로 로그인하면 마음 열매를 볼 수 있어요."],
+  ["#heartFruitBasket", "카카오로 로그인하면 마음 열매를 볼 수 있어요."],
   ["#openOneOfTenShortcut", "카카오로 로그인하면 원오브텐 대전을 할 수 있어요."],
   ["#accountButton", "카카오로 로그인하면 계정 메뉴를 열 수 있어요."],
   ["#b1MenuButton", "카카오로 로그인하면 메뉴를 열 수 있어요."],
@@ -14240,6 +14262,10 @@ function bindEvents() {
   els.recordsCalendarNext?.addEventListener("click", () => { shiftRecordCalendarMonth(1); });
   els.recordsCalendarGrid?.addEventListener("click", handleRecordCalendarClick);
   els.openHeartFruits?.addEventListener("click", openMyHeartFruits);
+  els.heartFruitBasket?.addEventListener("click", (event) => {
+    event.stopPropagation();
+    openMyHeartFruits();
+  });
   els.heartFruitLayer?.addEventListener("click", (event) => {
     const fruit = event.target.closest?.(".heart-fruit");
     event.stopPropagation();

@@ -4172,6 +4172,125 @@ textarea::placeholder { color: #a7b4bd; }
   text-align: center;
 }
 
+/* HEART FRUIT BASKET v1 ----------------------------------------------------
+   마음 열매가 13개 이상이면 나무에는 최대 12개만 얹고, 뿌리 옆 빈 땅의 바구니에
+   전체 마음 수를 적습니다(100개 이상은 금빛). 바구니는 정원 세계(390×540) 좌표를 쓰고,
+   기본 장식 자리(가장 왼쪽 meadow_left x≈20%·bottom 8.5%, path_left x≈28%·bottom 5.5%)보다
+   바깥쪽 왼편이라 기본 배치와 겹치지 않습니다. */
+#gardenWorld .heart-fruit-basket {
+  position: absolute;
+  left: 9%;
+  bottom: 2.4%;
+  z-index: 520;
+  display: block;
+  width: 56px;
+  height: 58px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 40%;
+  background: transparent;
+  transform: translateX(-50%);
+  transform-origin: 50% 88%;
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  font: inherit;
+  filter: drop-shadow(0 5px 5px rgba(72, 96, 67, .2));
+  animation: heartFruitBasketSettle .7s cubic-bezier(.2, .8, .25, 1) both;
+}
+
+#gardenWorld .heart-fruit-basket-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  pointer-events: none;
+  filter: saturate(1.08);
+}
+
+#gardenWorld .heart-fruit-basket-count {
+  position: absolute;
+  left: 50%;
+  bottom: -2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 23px;
+  height: 17px;
+  padding: 0 6px;
+  box-sizing: border-box;
+  border: 1px solid rgba(139, 92, 110, .3);
+  border-radius: 999px;
+  background: rgba(255, 250, 248, .97);
+  box-shadow: 0 2px 5px rgba(84, 57, 66, .22);
+  color: #684452;
+  font-size: 11px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -.02em;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+#gardenWorld .heart-fruit-basket.is-gold {
+  filter: drop-shadow(0 0 7px rgba(255, 214, 106, .8)) drop-shadow(0 5px 5px rgba(120, 84, 28, .24));
+}
+
+#gardenWorld .heart-fruit-basket.is-gold .heart-fruit-basket-art {
+  filter: sepia(.46) saturate(1.55) hue-rotate(-10deg) brightness(1.09) contrast(1.04);
+}
+
+#gardenWorld .heart-fruit-basket.is-gold .heart-fruit-basket-count {
+  border-color: rgba(196, 146, 50, .62);
+  background: linear-gradient(180deg, #fff7d4, #ffe18c);
+  box-shadow: 0 2px 6px rgba(147, 101, 24, .3), 0 0 8px rgba(255, 221, 122, .48);
+  color: #6a4a14;
+}
+
+#gardenWorld .heart-fruit-basket.is-gold::before {
+  content: "";
+  position: absolute;
+  inset: -12%;
+  z-index: -1;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 232, 150, .5) 0 26%, rgba(255, 226, 140, 0) 68%);
+  animation: heartFruitBasketGoldGlow 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+#gardenWorld .heart-fruit-basket:focus-visible {
+  outline: 3px solid rgba(255, 255, 255, .96);
+  outline-offset: 3px;
+}
+
+#gardenWorld .heart-fruit-basket:active {
+  transform: translateX(-50%) scale(.96);
+}
+
+@keyframes heartFruitBasketSettle {
+  0% { opacity: 0; transform: translateX(-50%) translateY(5px) scale(.86); }
+  65% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1.04); }
+  100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+
+@keyframes heartFruitBasketGoldGlow {
+  0%, 100% { opacity: .55; transform: scale(.94); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #gardenWorld .heart-fruit-basket,
+  #gardenWorld .heart-fruit-basket.is-gold::before {
+    animation: none !important;
+  }
+}
+
 .friend-heart-fruit-open {
   left: 50%;
   top: auto;
