@@ -28,7 +28,7 @@
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v6-7";
+const WORLD_MODULE_VERSION = "forest-world-v6-8";
 const SECTOR_W = 3200;
 const WORLD_H = 1700;
 const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
@@ -343,6 +343,7 @@ const state = {
   treasuresLoaded: false,
   treasuresBusy: false,
   modal: "",
+  uiHidden: false,
   festivalNotified: false,
   milestoneToastShown: "",
   weather: { key: "clear", preview: false, period: "day", winter: false },
@@ -624,6 +625,7 @@ function worldTemplate() {
         <div class="world-top-actions">
           <span class="world-time-badge" id="worldTimeBadge" aria-live="polite">☀️ 낮</span>
           <button type="button" class="world-icon-button world-my-tree-button" id="worldMyTreeButton" aria-label="내 나무로 이동"><span aria-hidden="true">🌱</span><b>내 나무로</b></button>
+          <button type="button" class="world-icon-button world-ui-toggle" id="worldUiHide" aria-label="UI 숨기기" aria-pressed="false" title="UI 숨기기"><span aria-hidden="true">👁</span></button>
           <button type="button" class="world-icon-button" id="worldZoomOut" aria-label="숲 멀리 보기">−</button>
           <button type="button" class="world-icon-button" id="worldZoomIn" aria-label="숲 가까이 보기">＋</button>
           <button type="button" class="world-icon-button world-close-button" id="worldClose" aria-label="모두의 숲 닫기">×</button>
@@ -790,6 +792,7 @@ function worldTemplate() {
       </div>
 
       <div class="world-toast hidden" id="worldToast" role="status" aria-live="polite"></div>
+      <button type="button" class="world-ui-restore" id="worldUiRestore" aria-label="UI 보이기" title="UI 보이기" hidden><span aria-hidden="true">👁</span></button>
     </div>
   </section>`;
 }
@@ -5205,6 +5208,7 @@ async function handleRandomTree() {
 function onKeyDown(event) {
   if (!state.open) return;
   if (event.key === "Escape") {
+    if (state.uiHidden) { setUiHidden(false); event.preventDefault(); return; }
     if (state.modal) { closeModal(); return; }
     if (!els.prompt?.classList.contains("hidden")) { cancelSlotPrompt(); return; }
     if (state.placementMode) { exitPlacementMode(); return; }
@@ -5221,11 +5225,34 @@ function onKeyDown(event) {
   if (event.key === "-") { centerZoom(-0.08); event.preventDefault(); }
 }
 
+/* ---------- UI 숨기기(감상 모드 · 2026-12-28) ----------
+ *  · 상단 HUD·바·독·라벨·모습 숨기기 버튼 등 모두 숨기고 우상단의 옅은 👁 복구 버튼 하나만 남깁니다.
+ *  · 저장값·DB 없음. 월드를 닫거나 다시 열면 항상 기본 보이기로 돌아갑니다.
+ *  · 2D↔3D 전환은 오버레이 클래스 하나로 공유되어 숨김 상태가 그대로 유지됩니다(3D 라벨은 forest-world-3d.js 가 숨김을 읽어 건너뜁니다). */
+function setUiHidden(hidden) {
+  const next = Boolean(hidden);
+  if (next) {
+    closeModal();
+    if (!els.prompt?.classList.contains("hidden")) cancelSlotPrompt();
+    if (state.placementMode) exitPlacementMode();
+    if (!els.card?.classList.contains("hidden")) closeVisitCard();
+  }
+  state.uiHidden = next;
+  els.overlay?.classList.toggle("is-ui-hidden", next);
+  if (els.uiHide) {
+    els.uiHide.setAttribute("aria-pressed", next ? "true" : "false");
+    els.uiHide.setAttribute("aria-label", next ? "UI 보이기" : "UI 숨기기");
+    els.uiHide.title = next ? "UI 보이기" : "UI 숨기기";
+  }
+  if (els.uiRestore) els.uiRestore.hidden = !next;
+}
+
 async function openWorld(trigger = null) {
   if (state.open) return;
   state.lastTrigger = trigger || document.activeElement;
   state.me = readMe();
   syncGuestHud();
+  setUiHidden(false);
   state.open = true;
   state.selectedUserId = "";
   state.pendingSlotId = "";
@@ -5272,6 +5299,7 @@ async function openWorld(trigger = null) {
 
 function closeWorld() {
   if (!state.open) return;
+  setUiHidden(false);
   state.open = false;
   state.placementMode = false;
   state.pendingSlotId = "";
@@ -5526,6 +5554,8 @@ function bindPointerPan() {
 
 function bindControls() {
   els.closeButton?.addEventListener("click", closeWorld);
+  els.uiHide?.addEventListener("click", () => setUiHidden(true));
+  els.uiRestore?.addEventListener("click", () => setUiHidden(false));
   els.retryButton?.addEventListener("click", () => void loadWorld({ focus: "auto" }));
   els.zoomIn?.addEventListener("click", () => centerZoom(0.1));
   els.zoomOut?.addEventListener("click", () => centerZoom(-0.1));
@@ -5633,6 +5663,7 @@ function bindControls() {
 
   // 나무 · 빈 자리 · 숨은 보물 클릭 (위임 — 마운트된 타일 전체가 대상)
   els.stage?.addEventListener("click", (event) => {
+    if (state.uiHidden) return;
     if (Date.now() < state.suppressClickUntil) return;
     const treasureEl = event.target.closest(".world-treasure");
     if (treasureEl) {
@@ -5770,6 +5801,8 @@ function init() {
     zoomIn: document.querySelector("#worldZoomIn"),
     zoomOut: document.querySelector("#worldZoomOut"),
     closeButton: document.querySelector("#worldClose"),
+    uiHide: document.querySelector("#worldUiHide"),
+    uiRestore: document.querySelector("#worldUiRestore"),
     placeBar: document.querySelector("#worldPlaceBar"),
     placeText: document.querySelector("#worldPlaceText"),
     placeCancel: document.querySelector("#worldPlaceCancel"),
@@ -5881,6 +5914,7 @@ window.TodayForestWorld = {
     activeZone: state.activeZone,
     placementMode: state.placementMode,
     selectedUserId: state.selectedUserId,
+    uiHidden: Boolean(state.uiHidden),
     selectedStamp: state.selectedStamp,
     loggedIn: state.me.loggedIn,
     isGuest: state.me.guest,

@@ -2804,3 +2804,95 @@ svg.svg-as-img > * { display: none !important; }
   .world-prompt { bottom: calc(56px + env(safe-area-inset-bottom)); }
   .world-card { bottom: calc(56px + env(safe-area-inset-bottom)); }
 }
+
+/* =========================================================
+   👁 UI 숨기기(감상 모드 · 2026-12-28)
+   · 상단 HUD·바·독·안내·카드·라벨·3D 모습 숨기기/캔버스 라벨을 숨기고
+     우상단의 옅은 복구 버튼(.world-ui-restore) 하나만 남깁니다.
+   · 2D·3D 공통 오버레이 클래스(.is-ui-hidden) 하나로 동작 — 전환해도 유지.
+   ========================================================= */
+.world-ui-toggle { font-size: 16px; }
+/* 390px 폰에서도 상단 제목("모두의 숲")·부제가 줄바꿈 없이 한 줄로 유지되게 버튼 간격을 살짝 조입니다 */
+@media (max-width: 430px) {
+  .world-topbar { padding-left: 8px; padding-right: 8px; gap: 3px; }
+  .world-topbar h2 { white-space: nowrap; }
+  .world-top-actions { gap: 2px; }
+  .world-close-button, .world-icon-button { width: 30px; height: 30px; }
+  .world-icon-button.world-close-button { width: 30px; }
+  .world-icon-button.world-my-tree-button { width: auto; padding: 0 7px; }
+  #worldZoomIn, #worldZoomOut { width: 28px; height: 28px; font-size: 17px; }
+}
+.world-ui-restore {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  right: 10px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.42);
+  color: #3f5d54;
+  box-shadow: 0 4px 12px rgba(50, 80, 64, 0.12);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  opacity: 0.68;
+  cursor: pointer;
+  color-scheme: only light;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 0.14s ease, background 0.14s ease, transform 0.14s ease;
+}
+.world-ui-restore[hidden] { display: none !important; }
+.world-ui-restore:hover { opacity: 1; background: rgba(255, 255, 255, 0.78); }
+.world-ui-restore:active { transform: scale(0.94); }
+.world-ui-restore:focus-visible { outline: 2px solid #4f8a6c; outline-offset: 2px; }
+.world-overlay[data-time="night"] .world-ui-restore {
+  background: rgba(30, 46, 96, 0.45);
+  border-color: rgba(190, 205, 255, 0.42);
+  color: #f2f6ff;
+}
+.world-overlay[data-time="night"] .world-ui-restore:hover { background: rgba(44, 64, 120, 0.68); }
+@media (max-width: 720px) {
+  .world-ui-toggle { font-size: 15px; }
+  .world-ui-restore {
+    top: calc(6px + env(safe-area-inset-top));
+    right: 10px;
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
+  }
+}
+@media (max-width: 760px), (hover: none) and (pointer: coarse) {
+  .world-ui-restore { box-shadow: 0 3px 8px rgba(40, 68, 52, 0.14); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .world-ui-restore { transition: none; }
+}
+
+.world-overlay.is-ui-hidden .world-topbar,
+.world-overlay.is-ui-hidden .world-explorer-bar,
+.world-overlay.is-ui-hidden .world-eco-bar,
+.world-overlay.is-ui-hidden .world-hint,
+.world-overlay.is-ui-hidden .world-place-bar,
+.world-overlay.is-ui-hidden .world-zone-nav,
+.world-overlay.is-ui-hidden .world-guest-cta,
+.world-overlay.is-ui-hidden .world-toast,
+.world-overlay.is-ui-hidden .world-prompt,
+.world-overlay.is-ui-hidden .world-card,
+.world-overlay.is-ui-hidden .world-modal,
+.world-overlay.is-ui-hidden .world3d-hide-toggle,
+.world-overlay.is-ui-hidden .world3d-belong { display: none !important; }
+
+/* 2D 모두의 숲 — 떠 있는 이름표·온기/이웃 칩·빈 자리 칩·보물 문구 */
+.world-overlay.is-ui-hidden .world-tree-tag,
+.world-overlay.is-ui-hidden .world-tree-neighbor-mark,
+.world-overlay.is-ui-hidden .world-slot-label,
+.world-overlay.is-ui-hidden .world-slot-plus,
+.world-overlay.is-ui-hidden .world-treasure-label { display: none !important; }

@@ -15,7 +15,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "world3d-v11";
+  var VERSION = "world3d-v12";
   var ASSET_BASE = "./assets/world3d/v1/";
   var STORE_KEY = "todayforest_world_mode";
   var TOGGLE_ID = "world3dToggle";
@@ -260,10 +260,14 @@
     btn.setAttribute("data-state", state);
     btn.innerHTML = '<span class="world-mode-toggle-ico" aria-hidden="true">🌲</span><b class="world-mode-toggle-txt">3D 숲</b>';
     btn.addEventListener("click", onToggleClick);
-    /* 우측 「내 나무로/내 나무 심기」 바로 옆, 확대(−/＋)·닫기(×) 앞 */
-    var zoomOut = $("worldZoomOut");
-    if (zoomOut && zoomOut.parentNode === actions) actions.insertBefore(btn, zoomOut);
-    else actions.appendChild(btn);
+    /* 우측 「내 나무로/내 나무 심기」 바로 옆, UI 숨기기(👁)·확대(−/＋)·닫기(×) 앞 */
+    var eyeBtn = $("worldUiHide");
+    if (eyeBtn && eyeBtn.parentNode === actions) actions.insertBefore(btn, eyeBtn);
+    else {
+      var zoomOut = $("worldZoomOut");
+      if (zoomOut && zoomOut.parentNode === actions) actions.insertBefore(btn, zoomOut);
+      else actions.appendChild(btn);
+    }
     updateToggle();
     return btn;
   }

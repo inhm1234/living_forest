@@ -1,5 +1,5 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v11)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v12)
  *
  *  산들바람(2026-12-28 · living-tree-2026-12-28-1): 장식 숲(InstancedMesh)과 실제 사람 나무 빌보드에
  *  A 방식 한 방향(+X) 산들바람 파도를 넣었습니다 — 고요 → 산들바람 → 고요, 위치 기반 시차, 밑동 고정(uv.y²).
@@ -38,7 +38,7 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v11";
+export const VERSION = "world3d-v12";
 const ASSET = "./assets/world3d/v1/";
 const PI = Math.PI, TWO_PI = PI * 2;
 
@@ -2118,7 +2118,34 @@ export async function create({ host, api, flags = {} }) {
     const px = (r.x1 + r.x2) / 2;
     return { x: px, y: anchor === "center" ? (r.y1 + r.y2) / 2 : r.y2 };
   }
+  /* UI 숨기기(2026-12-28 · 감상 모드) — 오버레이의 .is-ui-hidden 을 읽어 캔버스 라벨(이름표·온기 칩·빈 자리 힌트·발자국 문구·다른 여행자 이름표)을 건너뛰고 모두 숨깁니다.
+     · CSS(.world3d-belong display:none)로도 가려지지만, 숨김 동안 라벨 배치 계산을 멈추고 상태도 비워 둬 복구 시 깔끔하게 다시 나타납니다. */
+  function isWorldUiHidden() {
+    const o = document.getElementById("forestWorldOverlay");
+    return !!(o && o.classList.contains("is-ui-hidden"));
+  }
+  function hideBelongLabels() {
+    for (const tr of realTrees) {
+      const ui = tr.ui; if (!ui) continue;
+      ui.tagA = 0; ui.chipA = 0;
+      if (ui.chipVis) { ui.chip.style.visibility = "hidden"; ui.chipVis = false; }
+      if (ui.tagVis) { ui.tag.style.visibility = "hidden"; ui.tagVis = false; }
+    }
+    belongState.hintA = 0;
+    if (belongState.hintVis) { slotHintEl.style.visibility = "hidden"; belongState.hintVis = false; }
+    footState.labelA = 0;
+    if (footState.labelVis) { footLabelEl.style.visibility = "hidden"; footState.labelVis = false; }
+    for (const v of remoteVisitors.values()) {
+      v.tagA = 0;
+      if (v.tagVis && v.tagEl) { v.tagEl.style.visibility = "hidden"; v.tagVis = false; }
+    }
+    belongState.chips = 0; belongState.tags = 0; belongState.hint = 0;
+    belongState.snapshot = []; belongState.all = []; belongState.hintSnap = null;
+    belongState.uiHidden = true;
+  }
   function layoutLabels(t, dt) {
+    if (isWorldUiHidden()) { hideBelongLabels(); return; }
+    belongState.uiHidden = false;
     const { w: vw, h: vh } = viewportSize();
     const band = safeBand();
     const ease = reducedMotion ? 1 : Math.min(1, (dt || 0.016) * 9);
@@ -4622,6 +4649,7 @@ export async function create({ host, api, flags = {} }) {
         const snap = belongState.snapshot || [];
         return {
           chips: belongState.chips, tags: belongState.tags, hint: belongState.hint, hintA: Math.round((belongState.hintA || 0) * 100) / 100, hintSnap: belongState.hintSnap || null,
+          uiHidden: !!belongState.uiHidden,
           glowSpots: belongState.glow, fireflies: belongState.fireflies, beams: belongState.beams, sprouts: belongState.sprouts,
           chipsShown: snap.filter((x) => x.chipA > 0.05), tagsShown: snap.filter((x) => x.tagA > 0.05), all: snap,
           dom: { tags: belongLayer.querySelectorAll(".world3d-tag").length, chips: belongLayer.querySelectorAll(".world3d-chip").length, hint: !!belongLayer.querySelector(".world3d-slot-hint") },
