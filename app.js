@@ -869,10 +869,10 @@ const HEART_FRUIT_POSITIONS_PINE = Object.freeze([
   [27.5, 66], [32.5, 66], [37.5, 66], [42.5, 66], [55, 66], [60, 66], [65, 66],
   [31, 82], [37, 82], [43, 82], [56, 82], [62, 82], [68, 82]
 ]);
-// 나무 위에는 최대 12개만 얹고, 13개 이상부터는 뿌리 옆 바구니에 전체 마음 수를 적어 보여줍니다.
-// 100개 이상이면 바구니가 금빛으로 바뀝니다. 표시 규칙만 바꾸며 저장 값·포인트·성장 규칙은 그대로입니다.
-const HEART_FRUIT_TREE_MAX_DISPLAY = 12;
-const HEART_FRUIT_BASKET_MIN_COUNT = HEART_FRUIT_TREE_MAX_DISPLAY + 1;
+// 마음 열매는 나무 위에 얹지 않고 정원 왼쪽 아래 수채화 바구니 하나에 전체 마음 수를 모아 보여줍니다.
+// 1개 이상이면 바구니를 보여주고, 100개 이상이면 바구니가 금빛으로 바뀝니다.
+// 표시 규칙만 바꾸며 저장 값·포인트·성장 규칙은 그대로입니다.
+const HEART_FRUIT_BASKET_MIN_COUNT = 1;
 const HEART_FRUIT_BASKET_GOLD_COUNT = 100;
 const HEART_FRUIT_PREVIEW_MAX_COUNT = 200;
 let activeSharedTreeId = "";
@@ -7001,19 +7001,11 @@ function renderMyHeartFruits() {
   const previewMode = isHeartFruitPreviewMode();
   const records = complete ? (previewMode ? heartFruitPreviewRecords() : (state.records || [])) : [];
   const recordCount = records.length;
-  // 나무 위에는 최대 12개만 얹습니다. 13개 이상부터는 나머지를 바구니에 모으고,
-  // 바구니에는 얹지 않은 나머지가 아니라 지금까지의 전체 마음 수를 적습니다.
-  const decorativeCount = Math.min(recordCount, HEART_FRUIT_TREE_MAX_DISPLAY);
-  const decorativeRecords = previewMode
-    ? records
-    : [...records].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
-  renderHeartFruitLayer(els.heartFruitLayer, decorativeCount, {
-    visible: complete,
-    records: decorativeRecords,
-    markPublic: true,
-    positions: myGardenHeartFruitPositions(),
-  });
-  els.treeWrap?.classList.toggle("has-heart-fruits", complete && decorativeCount > 0);
+  // 나무 위에는 마음 열매를 얹지 않습니다(5종 수종 모두 나무 그림만 깨끗하게 보이도록).
+  // 마음은 정원 왼쪽 아래 수채화 바구니에 전체 개수로 모아 보여줍니다.
+  // 레이어 DOM은 다른 코드가 참조하므로 비우고 숨김 상태만 유지합니다.
+  renderHeartFruitLayer(els.heartFruitLayer, 0, { visible: false, positions: myGardenHeartFruitPositions() });
+  els.treeWrap?.classList.toggle("has-heart-fruits", false);
   if (els.openHeartFruits) els.openHeartFruits.classList.toggle("hidden", !complete || recordCount <= 0);
   if (els.heartFruitCount) els.heartFruitCount.textContent = String(recordCount);
   renderMyHeartFruitBasket(recordCount, complete);
@@ -7181,12 +7173,10 @@ function renderHeartFruitSheet() {
   els.heartFruitSheetTitle.textContent = isMine ? "내 마음 열매" : `${activeFriendFruitName || "친구"}의 마음 열매`;
   els.heartFruitSummary.textContent = isMine
     ? (isHeartFruitPreviewMode()
-      ? (records.length > HEART_FRUIT_TREE_MAX_DISPLAY
-        ? `지속 기록 검수용으로 ${records.length}개의 마음을 보여주고 있어요. 나무에는 ${HEART_FRUIT_TREE_MAX_DISPLAY}개를 얹고, 바구니에는 전체 ${records.length}개를 적어 두었어요.`
+      ? (records.length > 12
+        ? `지속 기록 검수용으로 ${records.length}개의 마음을 보여주고 있어요. 바구니에는 전체 ${records.length}개를 적어 두었어요.`
         : `완성 화면 미리보기예요. 실제 완성 뒤에는 직접 남긴 마음 ${HEART_FRUIT_COMPLETE_COUNT}개가 보여요.`)
-      : (records.length > HEART_FRUIT_TREE_MAX_DISPLAY
-        ? `나무에는 마음 열매 ${HEART_FRUIT_TREE_MAX_DISPLAY}개를 얹고, 바구니에 지금까지의 마음 ${records.length}개를 모아 보여드려요.`
-        : `이 나무에는 지금까지 ${records.length}개의 마음이 열매로 맺혀 있어요.`))
+      : `지금까지 쌓인 마음 열매 ${records.length}개를 바구니에 모아 보여드려요.`)
     : `${activeFriendFruitName || "친구"}가 공개한 마음 열매 ${records.length}개예요.`;
 
   if (!records.length) {
