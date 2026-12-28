@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://xdcsppaptcmgpvnzgoab.supabase.co" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
-  <link rel="modulepreload" href="app.js?v=living-tree-2026-12-28-1" />
+  <link rel="modulepreload" href="app.js?v=living-tree-2026-12-28-2" />
   <link rel="modulepreload" href="decoration-recipes.js?v=decoration-recipes-v1-7" />
   <meta name="theme-color" content="#eef1ff" />
   <meta name="color-scheme" content="light only" />
@@ -77,7 +77,7 @@
   <link rel="stylesheet" href="garden-b1-ui.css?v=garden-b1-ui-v5" />
   <link rel="stylesheet" href="garden-alive.css?v=garden-alive-v4" />
   <link rel="stylesheet" href="garden-base-watercolor.css?v=garden-base-watercolor-v1" />
-  <link rel="stylesheet" href="living-tree-rig.css?v=living-tree-2026-12-28-1" />
+  <link rel="stylesheet" href="living-tree-rig.css?v=living-tree-2026-12-28-2" />
   <link rel="stylesheet" href="pwa-update.css?v=pwa-update-v1" />
   <link rel="stylesheet" href="onboarding-flow.css?v=onboarding-flow-v1" />
   <link rel="stylesheet" href="forest-retention.css?v=forest-retention-v1" />
@@ -1134,6 +1134,20 @@
     <div class="b1-menu-list" id="b1MenuList">
       <div class="b1-menu-row" data-b1-row="letters"></div>
       <div class="b1-menu-row" data-b1-row="friends"></div>
+      <div class="b1-menu-row b1-menu-row-tree" data-b1-row="tree">
+        <button type="button" class="nav-action" id="livingTreeMenuButton" aria-haspopup="dialog" aria-controls="livingTreeSheet" aria-label="내 나무 바꾸기">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+              <path d="M12 21v-6" />
+              <path d="M12 15c-2.6-1.2-4-3.3-4.2-6.2 2.6.2 4 1.6 4.2 4" />
+              <path d="M12 15c2.6-1.2 4-3.3 4.2-6.2-2.6.2-4 1.6-4.2 4" />
+              <path d="M7.6 9.2C7.6 5.8 9.6 3.5 12 3.5s4.4 2.3 4.4 5.7c0 2.1-1.4 3.8-4.4 3.8s-4.4-1.7-4.4-3.8Z" />
+            </svg>
+          </span>
+          <span class="nav-label">내 나무 바꾸기</span>
+          <small class="living-tree-menu-current" id="livingTreeMenuCurrent" data-tree-menu-current>숲나무</small>
+        </button>
+      </div>
       <div class="b1-menu-row b1-menu-row-oot" data-b1-row="oot"></div>
       <div class="b1-menu-row" data-b1-row="special"></div>
       <div class="b1-menu-row b1-menu-row-more" data-b1-row="more"></div>
@@ -1727,8 +1741,8 @@
   <script src="assets/garden/tree_growth_v2/tree-growth-stage-map.js?v=tree-growth-14-v1" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v2" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v2" defer></script>
-  <script type="module" src="app.js?v=living-tree-2026-12-28-1"></script>
-  <script src="living-tree-rig.js?v=living-tree-2026-12-28-1" defer></script>
+  <script type="module" src="app.js?v=living-tree-2026-12-28-2"></script>
+  <script src="living-tree-rig.js?v=living-tree-2026-12-28-2" defer></script>
   <script src="pwa-update.js?v=pwa-update-v1" defer></script>
   <script src="blog-points-link.js?v=blog-points-v2" defer></script>
   <script src="forest-letter-friend.js?v=forest-letter-friend-v1-1" defer></script>
@@ -1755,7 +1769,7 @@
         "shared-tree-v2-motion.js?v=shared-tree-v2-motion-prod-v1-2",
         "forest-world.js?v=forest-world-v6-4",
         "garden-alive.js?v=garden-alive-v4",
-        "world3d-boot.js?v=living-tree-2026-12-28-1"
+        "world3d-boot.js?v=living-tree-2026-12-28-2"
       ];
       function loadNext(index) {
         if (index >= lateModules.length) return;

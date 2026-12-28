@@ -1,5 +1,5 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v7)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v8)
  *
  *  산들바람(2026-12-28 · living-tree-2026-12-28-1): 장식 숲(InstancedMesh)과 실제 사람 나무 빌보드에
  *  A 방식 한 방향(+X) 산들바람 파도를 넣었습니다 — 고요 → 산들바람 → 고요, 위치 기반 시차, 밑동 고정(uv.y²).
@@ -38,7 +38,7 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v7";
+export const VERSION = "world3d-v8";
 const ASSET = "./assets/world3d/v1/";
 const PI = Math.PI, TWO_PI = PI * 2;
 
@@ -2987,6 +2987,11 @@ export async function create({ host, api, flags = {} }) {
     tree.bounce = 0; tree.bv = 0;
   }
 
+  function normalizeTreeSpecies(v) {
+    const s = String(v || "").trim();
+    return (s === "classic" || s === "cherry_b" || s === "maple_b" || s === "pine_b" || s === "willow_b") ? s : "classic";
+  }
+
   function normalizeRow(row) {
     if (!row || !row.user_id) return null;
     const parsed = parseSlotId(row.slot_id);
@@ -2997,6 +3002,7 @@ export async function create({ host, api, flags = {} }) {
       tree_stage: clamp(Math.round(Number(row.tree_stage) || 1), 1, 14),
       record_days: Math.max(0, Math.round(Number(row.record_days) || 0)),
       trait_key: String(row.trait_key || "sparkling_fruit"),
+      tree_species: normalizeTreeSpecies(row.tree_species),   // 수종 2차 준비(get_world_trees 추가 컬럼 · 모르는 값→classic · 아직 스프라이트 분기 없음)
       cheer_count: Math.max(0, Math.round(Number(row.cheer_count) || 0)),
       slot_id: slotIdFor(parsed.sector, parsed.localKey),
       sector_idx: parsed.sector,

@@ -1,11 +1,11 @@
 /* ==========================================================================
-   오늘의숲 · 살아 움직이는 나무(수종) 1차 — living-tree-rig.css (living-tree-2026-12-28-1)
-   - B 방식 벚나무(꽃구름 8조각 강체 회전 rig) 캔버스를 기존 #treeImage 자리에 겹칩니다.
-   - 기본값(classic)에서는 아무것도 바뀌지 않습니다: .garden-stage.living-tree-cherry 일 때만 적용.
-   - 수종 전환 UI(작은 알약 + 수종 목록 팝오버)는 기존 레이아웃/390px 폭을 넘지 않게 합니다.
+   오늘의숲 · 살아 움직이는 나무(수종) 2차 — living-tree-rig.css (living-tree-2026-12-28-2)
+   - B 방식 4종(벚나무·단풍나무·전나무·버드나무) 캔버스를 기존 #treeImage 자리에 겹칩니다.
+   - 기본값(classic)에서는 아무것도 바뀌지 않습니다: .garden-stage.living-tree-on 일 때만 적용.
+   - 정원 화면의 알약은 없어지고, 「메뉴 → 🌳 내 나무 바꾸기」 바텀시트로 옮겼습니다.
    ========================================================================== */
 
-/* ── 1. B 방식 벚나무 캔버스 (tree-sway-body 360×360 기준 좌표) ───────────── */
+/* ── 1. B 방식 캔버스 (tree-sway-body 360×360 기준 좌표) ─────────────────── */
 .garden-stage .living-tree-canvas {
   position: absolute;
   left: -57.2px;
@@ -22,21 +22,21 @@
   will-change: filter;
 }
 
-/* 벚나무 모드: 기존 나무 그림은 자리만 유지하고 숨김, CSS 통나무 흔들림은 끄고(겹침 방지)
-   B rig 조각 회전 + 꽃잎이 바람을 맡습니다. */
-.garden-stage.living-tree-cherry #treeImage {
+/* 수종 모드: 기존 나무 그림은 자리만 유지하고 숨김, CSS 통나무 흔들림은 끄고(겹침 방지)
+   B rig 조각 회전 + 잎/꽃잎 입자가 바람을 맡습니다. */
+.garden-stage.living-tree-on #treeImage {
   visibility: hidden;
 }
-.garden-stage.living-tree-cherry .tree-wrap .tree-sway-body {
+.garden-stage.living-tree-on .tree-wrap .tree-sway-body {
   animation: none !important;
   transform: none !important;
 }
-.garden-stage.living-tree-cherry .living-tree-canvas {
+.garden-stage.living-tree-on .living-tree-canvas {
   display: block;
 }
 
 /* 하트 열매 의식(특별한 순간)에는 기존 나무 그림과 같은 빛 번짐을 캔버스에도 줍니다. */
-.garden-app.is-heart-fruit-ceremony .garden-stage.living-tree-cherry .living-tree-canvas {
+.garden-app.is-heart-fruit-ceremony .garden-stage.living-tree-on .living-tree-canvas {
   animation: heart-fruit-ceremony-tree-light 4.8s .72s ease both;
 }
 
@@ -54,185 +54,183 @@
 .garden-stage[data-time-of-day="night"] .living-tree-canvas {
   filter: sepia(.10) saturate(.84) brightness(.78) hue-rotate(3deg);
 }
-/* 밤에는 하트 빛과 달빛 머금은 꽃잎이 조금 더 또렷하게 보이도록 아우라를 살짝 보정 */
-.garden-stage.living-tree-cherry[data-time-of-day="night"] .tree-aura {
+/* 밤에는 하트 빛과 달빛 머금은 잎이 조금 더 또렷하게 보이도록 아우라를 살짝 보정 */
+.garden-stage.living-tree-on[data-time-of-day="night"] .tree-aura {
   background: radial-gradient(circle, rgba(255,246,214,.50) 0%, rgba(255,240,206,.16) 36%, transparent 70%);
 }
 
-/* ── 3. 수종 전환 UI: 작은 알약(1탭 전환) + ⋯(수종 목록) ───────────────── */
-.garden-stage .living-tree-switch {
-  position: absolute;
-  right: 10px;
-  bottom: 62px;
-  z-index: 14;
-  display: inline-flex;
-  align-items: stretch;
-  height: 32px;
-  max-width: calc(100% - 20px);
-  border: 1px solid rgba(255, 255, 255, .82);
-  border-radius: 999px;
-  background: rgba(255, 255, 255, .70);
-  box-shadow: 0 8px 18px rgba(84, 112, 96, .14);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  overflow: hidden;
-  font-family: inherit;
-  pointer-events: auto;
-}
-.garden-stage .living-tree-switch [hidden] { display: none !important; }
-.garden-stage .living-tree-switch-main,
-.garden-stage .living-tree-switch-more {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  margin: 0;
-  border: 0;
-  background: transparent;
-  color: #55705f;
-  font-family: inherit;
+/* ── 3. 「메뉴 → 🌳 내 나무 바꾸기」 행 (b1 메뉴 시트 안) ─────────────────── */
+body.garden-b1 .b1-menu-sheet .b1-menu-row .living-tree-menu-current {
+  margin-right: 2px;
+  color: #6a7f7b;
   font-size: 11.5px;
-  font-weight: 850;
-  line-height: 1;
-  letter-spacing: -.01em;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
-.garden-stage .living-tree-switch-main {
-  gap: 4px;
-  padding: 0 10px 0 11px;
+  font-weight: 800;
+  line-height: 1.2;
   white-space: nowrap;
 }
-.garden-stage .living-tree-switch-more {
-  width: 26px;
-  padding: 0;
-  border-left: 1px solid rgba(120, 146, 128, .22);
-  font-size: 14px;
-  color: #7b9384;
-}
-.garden-stage .living-tree-switch-main:active,
-.garden-stage .living-tree-switch-more:active {
-  background: rgba(222, 240, 226, .62);
-}
-.garden-stage .living-tree-switch-main:focus-visible,
-.garden-stage .living-tree-switch-more:focus-visible,
-.garden-stage .living-tree-option:focus-visible {
-  outline: 2px solid rgba(95, 146, 110, .80);
-  outline-offset: -2px;
-}
-.garden-stage .living-tree-switch-icon {
-  font-size: 13px;
-  line-height: 1;
-}
-.garden-stage.living-tree-cherry .living-tree-switch-main {
-  color: #8a5a68;
+body.garden-b1 .b1-menu-sheet .b1-menu-row > #livingTreeMenuButton .nav-icon {
+  background: #eef6ee;
+  color: #4f7f5f;
 }
 
-/* 수종 목록 팝오버 */
-.garden-stage .living-tree-popover {
-  position: absolute;
-  right: 10px;
-  bottom: 100px;
-  z-index: 16;
-  width: min(236px, calc(100% - 20px));
-  padding: 9px;
-  border: 1px solid rgba(255, 255, 255, .86);
-  border-radius: 18px;
-  background: rgba(255, 253, 249, .94);
-  box-shadow: 0 14px 30px rgba(70, 94, 82, .20);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  color: #4f6557;
-  pointer-events: auto;
+/* ── 4. 내 나무 바꾸기 바텀시트 (컴팩트 — 시트가 열린 채로 나무가 바로 보이도록) ── */
+.living-tree-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 29;
+  background: rgba(36, 52, 45, .20);
+  backdrop-filter: blur(1.5px);
+  -webkit-backdrop-filter: blur(1.5px);
 }
-.garden-stage .living-tree-popover[hidden] { display: none !important; }
-.garden-stage .living-tree-popover-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6px;
-  margin: 1px 4px 7px;
+.living-tree-backdrop.hidden { display: none !important; }
+
+.bottom-sheet.living-tree-sheet {
+  z-index: 31;
+  max-height: min(72vh, 560px);
+  padding: 9px 14px calc(13px + env(safe-area-inset-bottom));
+  background: rgba(252, 253, 250, .985);
 }
-.garden-stage .living-tree-popover-title b {
-  font-size: 12px;
-  font-weight: 900;
-  color: #47604f;
-  letter-spacing: -.01em;
+.bottom-sheet.living-tree-sheet.hidden { display: none !important; }
+.living-tree-sheet .sheet-head { margin-bottom: 1px; align-items: center; }
+.living-tree-sheet .sheet-head h2 { font-size: 20px; line-height: 1.2; }
+.living-tree-sheet .sheet-kicker { margin-bottom: 1px; }
+.living-tree-sheet-lead {
+  margin: 2px 2px 4px;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 700;
+  color: #5c7366;
+  word-break: keep-all;
 }
-.garden-stage .living-tree-popover-title small {
-  font-size: 9.5px;
-  font-weight: 750;
-  color: #8a9c90;
-}
-.garden-stage .living-tree-options {
+.living-tree-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
+  margin-top: 5px;
 }
-.garden-stage .living-tree-option {
+.living-tree-card {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  flex-direction: row;
+  align-items: center;
+  gap: 5px;
   min-width: 0;
-  padding: 8px 9px;
-  border: 1px solid rgba(146, 171, 152, .26);
-  border-radius: 12px;
-  background: rgba(247, 251, 246, .92);
-  color: #55705f;
+  min-height: 64px;
+  padding: 6px 4px 6px 4px;
+  border: 1.5px solid rgba(145, 170, 150, .28);
+  border-radius: 15px;
+  background: rgba(255, 253, 248, .96);
+  color: #3f574a;
   font-family: inherit;
   text-align: left;
   cursor: pointer;
+  box-shadow: 0 3px 8px rgba(84, 112, 96, .06);
+  transition: transform .08s ease, background .15s ease, border-color .15s ease, box-shadow .15s ease;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
 }
-.garden-stage .living-tree-option b {
+.living-tree-card:active { transform: scale(.985); }
+.living-tree-card:focus-visible { outline: 2px solid rgba(95, 146, 110, .85); outline-offset: 2px; }
+.living-tree-card-thumb {
+  display: grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 50px;
+  border-radius: 10px;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 247, 228, .95), rgba(232, 244, 232, .85));
+  overflow: hidden;
+}
+.living-tree-card-thumb img {
+  display: block;
+  width: auto;
+  height: 46px;
+  max-width: 94%;
+  object-fit: contain;
+}
+.living-tree-card-copy {
   display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  font-size: 11.5px;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  flex: 1;
+}
+.living-tree-card-copy b {
+  display: block;
+  font-size: 10.8px;
   font-weight: 850;
-  line-height: 1.2;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.garden-stage .living-tree-option small {
-  font-size: 9px;
-  font-weight: 750;
   line-height: 1.25;
-  color: #8ea094;
+  letter-spacing: -.03em;
+  color: #2f4a3c;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 100%;
 }
-.garden-stage .living-tree-option.is-current {
-  border-color: rgba(112, 168, 128, .78);
-  background: linear-gradient(145deg, rgba(238, 251, 241, .98), rgba(224, 245, 231, .94));
-  color: #3c6b52;
+.living-tree-card-copy b span { font-size: 9.5px; margin-right: 1px; }
+.living-tree-card-copy small {
+  display: block;
+  font-size: 8.5px;
+  line-height: 1.28;
+  font-weight: 700;
+  color: #7b9185;
+  word-break: keep-all;
 }
-.garden-stage .living-tree-option.is-current small { color: #5b8a6d; }
-.garden-stage .living-tree-option.is-soon {
-  background: rgba(247, 246, 242, .80);
-  color: #8f938b;
+.living-tree-card-badge {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  display: none;
+  padding: 3px 5px;
+  border-radius: 999px;
+  background: #3f8f63;
+  color: #fff;
+  font-size: 8px;
+  font-weight: 850;
+  line-height: 1;
+  letter-spacing: .01em;
+  box-shadow: 0 3px 8px rgba(47, 110, 76, .28);
 }
-.garden-stage .living-tree-option.is-soon small { color: #b0aa9c; }
-.garden-stage .living-tree-popover-note {
-  margin: 7px 4px 1px;
+.living-tree-card.is-current {
+  border-color: rgba(84, 150, 106, .88);
+  background: linear-gradient(160deg, #f4fbf3, #e4f4e7);
+  box-shadow: 0 6px 14px rgba(80, 130, 96, .14);
+}
+.living-tree-card.is-current .living-tree-card-badge { display: inline-block; }
+.living-tree-card.is-current .living-tree-card-thumb {
+  background: radial-gradient(circle at 50% 35%, rgba(255, 252, 232, .98), rgba(214, 240, 218, .90));
+}
+.living-tree-card.is-current .living-tree-card-copy b { color: #2d6a4a; }
+
+/* 기존 숲나무(classic)는 두 칸을 써서 가로형 카드로 */
+.living-tree-card[data-tree-species="classic"] {
+  grid-column: span 2;
+  gap: 8px;
+  padding-right: 9px;
+}
+.living-tree-card[data-tree-species="classic"] .living-tree-card-copy b { font-size: 11.5px; }
+.living-tree-card[data-tree-species="classic"] .living-tree-card-copy b span { font-size: 10px; }
+.living-tree-card[data-tree-species="classic"] .living-tree-card-copy small { font-size: 9.2px; }
+
+.living-tree-sheet-note {
+  margin: 7px 2px 0;
   font-size: 9.5px;
   line-height: 1.4;
   font-weight: 700;
-  color: #8a9c90;
+  color: #8ea094;
+  text-align: center;
 }
 
-@media (max-width: 370px) {
-  .garden-stage .living-tree-switch-main { padding: 0 8px 0 9px; font-size: 11px; }
-  .garden-stage .living-tree-switch-more { width: 24px; }
+@media (max-width: 340px) {
+  .living-tree-grid { gap: 5px; }
+  .living-tree-card { gap: 4px; padding: 5px 4px; }
+  .living-tree-card-thumb { width: 38px; height: 48px; }
+  .living-tree-card-thumb img { height: 44px; }
+  .living-tree-card-copy b { font-size: 10px; }
+  .living-tree-card-copy small { font-size: 8.2px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .garden-stage .living-tree-canvas { transition: none; }
-  .garden-app.is-heart-fruit-ceremony .garden-stage.living-tree-cherry .living-tree-canvas { animation: none; }
+  .garden-app.is-heart-fruit-ceremony .garden-stage.living-tree-on .living-tree-canvas { animation: none; }
+  .living-tree-card { transition: none; }
 }

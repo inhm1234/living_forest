@@ -2558,10 +2558,19 @@ function resetDevSharedTreeV2Preview() {
 async function loadMyGardenProfile() {
   let result = await supabase
     .from("garden_profiles")
-    .select("nickname, growth_count, tree_name")
+    .select("nickname, growth_count, tree_name, tree_species")
     .eq("id", currentUser.id)
     .single();
 
+  // 수종 SQL(SQL_TREE_SPECIES_V1.sql) 적용 전에도 기존 정원 자체는 계속 열리도록
+  // tree_species → tree_name → 기본 컬럼 순으로 폴백합니다.
+  if (result.error && String(result.error.message || "").includes("tree_species")) {
+    result = await supabase
+      .from("garden_profiles")
+      .select("nickname, growth_count, tree_name")
+      .eq("id", currentUser.id)
+      .single();
+  }
   // SQL 적용 전 DEV도 기존 정원 자체는 계속 열리도록 합니다.
   if (result.error && String(result.error.message || "").includes("tree_name")) {
     result = await supabase
@@ -2658,6 +2667,7 @@ async function fetchGardenCoreState() {
   if (isFirstDayQaMode()) return;
   if (!currentUser) {
     gardenSecondaryLoadedForUser = "";
+    window.__todayForestProfileTreeSpecies = "";
     state = cloneDefault();
     publishSpecialFriendJourneyState();
     return;
@@ -2682,6 +2692,11 @@ async function fetchGardenCoreState() {
   if (foundItemsResult.error) console.warn("TodayForest found-item load skipped:", foundItemsResult.error);
 
   const profile = profileResult.data;
+  // 내 나무 수종(수종 SQL 적용 전에는 없을 수 있음 → 빈 값이면 living-tree-rig가 localStorage 사용)
+  window.__todayForestProfileTreeSpecies = String(profile?.tree_species || "");
+  try {
+    window.dispatchEvent(new CustomEvent("todayforest:tree-species-from-db", { detail: { species: window.__todayForestProfileTreeSpecies } }));
+  } catch (e) { /* noop */ }
   state = {
     ...state,
     growth: Number(profile?.growth_count || 0),
@@ -13121,8 +13136,8 @@ function bindGuestPreviewControls() {
     "#treeCallHitbox", "#treeImage", "#forestPetHitbox", "#b1ApprToggle",
     "#openGardenDecorate", "#gardenDecorateControls", "#gardenInventoryManager", "#foundItemsLayer",
     "#openForestWorld",
-    // 수종 전환(2026-12-28 · living-tree): 기기 안 localStorage에만 저장하는 체험 — 맛보기에서도 허용(DB 쓰기 0)
-    "#livingTreeSwitch", "#livingTreePopover",
+    // 수종 전환(2026-12-28 · living-tree 2차): 메뉴 → 🌳 내 나무 바꾸기는 기기 안 localStorage 체험만 허용(DB 쓰기 0)
+    "#b1MenuButton", "#livingTreeMenuButton", "#livingTreeSheet", "#livingTreeBackdrop",
   ].join(", ");
   els.gardenApp?.addEventListener("click", (event) => {
     if (!guestPreviewActive) return;
@@ -13143,6 +13158,16 @@ function bindGuestPreviewControls() {
     if (event.target?.closest?.("#guestRecordSheet")) return;
     event.preventDefault();
     event.stopImmediatePropagation();
+  }, true);
+  // 메뉴 바텀시트(#b1MenuSheet)는 #gardenApp 밖이라 따로 막습니다.
+  // 맛보기에서는 「내 나무 바꾸기」와 닫기만 허용하고 나머지는 로그인 안내로 바꿉니다.
+  const b1Sheet = document.getElementById("b1MenuSheet");
+  b1Sheet?.addEventListener("click", (event) => {
+    if (!guestPreviewActive) return;
+    if (event.target?.closest?.("#livingTreeMenuButton, #b1MenuClose")) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    promptGuestLogin(event.target);
   }, true);
 }
 
