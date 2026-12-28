@@ -10,7 +10,7 @@ import {
   preferredDecorationKeyForMood,
   computeGardenGoalChip,
   computeRewardRecipeHint,
-} from "./decoration-recipes.js?v=decoration-recipes-v1-7";
+} from "./decoration-recipes.js?v=decoration-recipes-v1-8";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -4794,6 +4794,14 @@ function recipeInventoryItems(items = state.foundItems || []) {
     });
 }
 
+// 정원에 놓인 장식(보관함 밖) 중 지정 재료에 해당하는 개수 — "보관함으로 옮기면 만들 수 있음" 안내용
+function recipePlacedCount(items = [], keyOrKeys = "") {
+  const keys = typeof keyOrKeys === "string" ? new Set([keyOrKeys]) : new Set(keyOrKeys || []);
+  return (items || []).filter((item) => foundItemCatalog[item?.itemKey]
+    && keys.has(item.itemKey)
+    && normalizedFoundItemStorageState(item.storageState) !== FOUND_ITEM_STORAGE.INVENTORY).length;
+}
+
 function decorationRecipeSelection(recipe, items = state.foundItems || []) {
   const remaining = recipeInventoryItems(items);
   const selected = [];
@@ -4816,6 +4824,7 @@ function decorationRecipeSelection(recipe, items = state.foundItems || []) {
       available: availableBefore,
       selected: used,
       missing: Math.max(0, requested - used),
+      placed: recipePlacedCount(items, ingredient.itemKey),
     });
   });
 
@@ -4836,13 +4845,20 @@ function decorationRecipeSelection(recipe, items = state.foundItems || []) {
     available: flexibleAvailableBefore,
     selected: flexibleSelected,
     missing: Math.max(0, flexibleRequested - flexibleSelected),
+    placed: recipePlacedCount(items, allowed),
   };
+
+  const canCraft = requirements.every((item) => item.missing === 0) && flexible.missing === 0;
+  // 보관함에는 모자라지만 정원에 놓인 장식까지 합치면 충분한 경우 — 제작 버튼 대신 "보관함으로 옮기면 가능"으로 안내합니다.
+  // (제작은 보관함 재료만 쓰므로 실제 가능 여부는 canCraft 그대로이고, 목표 칩의 ready 안내와 같은 기준입니다.)
+  const needsMove = !canCraft && requirements.every((item) => item.missing <= item.placed) && flexible.missing <= flexible.placed;
 
   return {
     selected,
     requirements,
     flexible,
-    canCraft: requirements.every((item) => item.missing === 0) && flexible.missing === 0,
+    canCraft,
+    needsMove,
   };
 }
 
@@ -4857,20 +4873,21 @@ function closeDecorationRecipeDialog({ restoreFocus = true } = {}) {
   decorationRecipeReturnFocus = null;
 }
 
-function decorationRecipeIngredientHTML(itemKey, requested, available, missing = 0) {
+function decorationRecipeIngredientHTML(itemKey, requested, available, missing = 0, placed = 0) {
   const catalogItem = foundItemCatalog[itemKey];
   if (!catalogItem) return "";
+  const moveReady = missing > 0 && placed >= missing;
   return `
-    <span class="garden-recipe-ingredient${missing ? " is-missing" : ""}">
+    <span class="garden-recipe-ingredient${missing ? " is-missing" : ""}${moveReady ? " is-move" : ""}">
       <img src="${escapeAttr(catalogItem.asset)}" alt="" />
-      <span>${escapeHTML(catalogItem.name)} ${Math.min(available, requested)}/${requested}</span>
+      <span>${escapeHTML(catalogItem.name)} ${Math.min(available, requested)}/${requested}${moveReady ? ` · 정원 ${placed}` : ""}</span>
     </span>
   `;
 }
 
 function renderDecorationRecipeList() {
   return `
-    <p class="garden-recipe-intro">보관함에 있는 일반 장식만 재료로 사용해요. 정원에 놓인 장식과 특별장식은 사라지지 않아요.</p>
+    <p class="garden-recipe-intro">보관함에 있는 일반 장식만 재료로 사용해요. 정원에 놓인 장식은 꾸미기에서 보관함으로 옮기면 재료가 돼요.</p>
     <div class="garden-recipe-list">
       ${DECORATION_RECIPE_CATALOG
         .filter((recipe) => recipe.enabled !== false)
@@ -4878,15 +4895,20 @@ function renderDecorationRecipeList() {
         .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
         .map((recipe) => {
           const selection = decorationRecipeSelection(recipe);
+          const cardState = selection.canCraft ? " is-ready" : selection.needsMove ? " is-move" : "";
+          const badgeClass = selection.canCraft ? "" : selection.needsMove ? " is-move" : " is-missing";
+          const badgeText = selection.canCraft ? "만들 수 있어요" : selection.needsMove ? "보관함으로 옮기면 가능" : "재료 모으는 중";
+          const moveNeeded = selection.requirements.reduce((sum, entry) => sum + Math.max(0, Math.min(entry.missing, entry.placed)), 0)
+            + Math.max(0, Math.min(selection.flexible.missing, selection.flexible.placed));
           return `
-            <article class="garden-recipe-card${selection.canCraft ? " is-ready" : ""}">
+            <article class="garden-recipe-card${cardState}">
               <span class="garden-recipe-result-art" aria-hidden="true">
                 <img src="${escapeAttr(recipe.result.asset)}" alt="" />
               </span>
               <span class="garden-recipe-card-copy">
                 <span class="garden-recipe-card-title">
                   <b>${escapeHTML(recipe.name)}</b>
-                  <span class="garden-recipe-ready-badge${selection.canCraft ? "" : " is-missing"}">${selection.canCraft ? "만들 수 있어요" : "재료 모으는 중"}</span>
+                  <span class="garden-recipe-ready-badge${badgeClass}">${badgeText}</span>
                 </span>
                 <p class="garden-recipe-description">${escapeHTML(recipe.description)}</p>
                 <span class="garden-recipe-ingredients">
@@ -4894,14 +4916,16 @@ function renderDecorationRecipeList() {
                     ingredient.itemKey,
                     ingredient.requested,
                     ingredient.available,
-                    ingredient.missing
+                    ingredient.missing,
+                    ingredient.placed
                   )).join("")}
-                  <span class="garden-recipe-ingredient is-flexible${selection.flexible.missing ? " is-missing" : ""}">
+                  <span class="garden-recipe-ingredient is-flexible${selection.flexible.missing ? " is-missing" : ""}${selection.flexible.missing > 0 && selection.flexible.placed >= selection.flexible.missing ? " is-move" : ""}">
                     <span aria-hidden="true">🍃</span>
-                    <span>아무 일반 장식 ${Math.min(selection.flexible.available, selection.flexible.requested)}/${selection.flexible.requested}</span>
+                    <span>아무 일반 장식 ${Math.min(selection.flexible.available, selection.flexible.requested)}/${selection.flexible.requested}${selection.flexible.missing > 0 && selection.flexible.placed > 0 ? ` · 정원 ${selection.flexible.placed}` : ""}</span>
                   </span>
                 </span>
-                <button class="garden-recipe-prepare" type="button" data-recipe-prepare="${escapeAttr(recipe.key)}"${!selection.canCraft || decorationRecipeExchangeBusy ? " disabled" : ""}>${selection.canCraft ? "재료 확인하고 만들기" : "재료가 더 필요해요"}</button>
+                ${selection.needsMove ? `<p class="garden-recipe-move-note">정원에 놓인 장식 ${moveNeeded}개를 정원 꾸미기에서 보관함으로 옮기면 바로 만들 수 있어요.</p>` : ""}
+                <button class="garden-recipe-prepare" type="button" data-recipe-prepare="${escapeAttr(recipe.key)}"${!selection.canCraft || decorationRecipeExchangeBusy ? " disabled" : ""}>${selection.canCraft ? "재료 확인하고 만들기" : selection.needsMove ? "보관함으로 옮기면 만들 수 있어요" : "재료가 더 필요해요"}</button>
               </span>
             </article>
           `;

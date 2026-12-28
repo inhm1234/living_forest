@@ -132,6 +132,9 @@
   font-weight: 950;
 }
 .garden-recipe-ready-badge.is-missing { background: #f1f2ed; color: #9da69d; }
+.garden-recipe-ready-badge.is-move { background: #fbf3d8; color: #8a7a44; }
+.garden-recipe-card.is-move { border-color: rgba(238, 221, 158, .98); box-shadow: 0 8px 18px rgba(140, 121, 66, .08); }
+.garden-recipe-move-note { margin: 7px 0 0; padding: 7px 9px; border-radius: 10px; background: #fbf5df; color: #7d7245; font-size: 9px; font-weight: 850; line-height: 1.45; }
 .garden-recipe-description { margin: 5px 0 8px; color: #879589; font-size: 9.5px; font-weight: 720; line-height: 1.45; }
 .garden-recipe-ingredients { display: flex; flex-wrap: wrap; gap: 5px; }
 .garden-recipe-ingredient {
@@ -147,6 +150,7 @@
   font-weight: 900;
 }
 .garden-recipe-ingredient.is-missing { background: #f8eeee; color: #ad7c78; }
+.garden-recipe-ingredient.is-move { background: #fbf5df; color: #8a7a44; }
 .garden-recipe-ingredient img { width: 21px; height: 18px; object-fit: contain; }
 .garden-recipe-ingredient.is-flexible span:first-child { font-size: 14px; line-height: 1; }
 .garden-recipe-prepare {

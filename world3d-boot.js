@@ -15,7 +15,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "world3d-v12";
+  var VERSION = "world3d-v13";
   var ASSET_BASE = "./assets/world3d/v1/";
   var STORE_KEY = "todayforest_world_mode";
   var TOGGLE_ID = "world3dToggle";
@@ -105,8 +105,8 @@
     if (on) {
       if (!hintOriginal) hintOriginal = el.textContent;
       el.textContent = isCoarse()
-        ? "땅을 톡 누르면 걸어가요 · 좌우로 둘러보기 · 나무를 톡"
-        : "땅을 클릭하면 걸어가요 · 좌우로 둘러보기 · 나무를 클릭";
+        ? "땅을 톡 누르면 걸어가요 · 좌우로 둘러보기 · 나무를 톡 누르면 관찰 카드가 열려요"
+        : "땅을 클릭하면 걸어가요 · 좌우로 둘러보기 · 나무를 클릭하면 관찰 카드가 열려요";
       el.classList.remove("is-hidden");
       window.clearTimeout(hintTimer);
     } else if (hintOriginal) {

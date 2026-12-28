@@ -2793,7 +2793,7 @@ svg.svg-as-img > * { display: none !important; }
   .world-eco-group { gap: 2px; }
   .world-season-chip, .world-weather-chip { height: 24px; padding: 0 7px; font-size: 10px; }
 
-  .world-hint { top: calc(144px + env(safe-area-inset-top)); font-size: 10.5px; padding: 6px 11px; }
+  .world-hint { top: calc(144px + env(safe-area-inset-top)); font-size: 10.5px; padding: 6px 11px; white-space: normal; width: max-content; line-height: 1.35; border-radius: 16px; }
   .world-overlay.is-guest .world-hint { top: calc(118px + env(safe-area-inset-top)); }
   .world-toast { top: auto; bottom: calc(132px + env(safe-area-inset-bottom)); }
 

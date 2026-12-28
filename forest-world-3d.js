@@ -1,5 +1,5 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v12)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v13)
  *
  *  산들바람(2026-12-28 · living-tree-2026-12-28-1): 장식 숲(InstancedMesh)과 실제 사람 나무 빌보드에
  *  A 방식 한 방향(+X) 산들바람 파도를 넣었습니다 — 고요 → 산들바람 → 고요, 위치 기반 시차, 밑동 고정(uv.y²).
@@ -38,7 +38,7 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v12";
+export const VERSION = "world3d-v13";
 const ASSET = "./assets/world3d/v1/";
 const PI = Math.PI, TWO_PI = PI * 2;
 
@@ -243,8 +243,8 @@ const ZONE_WALK_AT = {
 const WALK_ZONE_ORDER = ["stone", "stream", "hill", "moon"];
 /* 3D 산책 안내 문구(진입 직후 world3d-boot 의 문구를 이 탐험 조작에 맞게 덮어씀) */
 const HINT_TEXT_3D = {
-  coarse: "땅을 톡 누르면 걸어가요 · 좌우로 둘러보기 · 나무를 톡",
-  fine: "땅을 클릭하면 걸어가요 · 좌우로 둘러보기 · 나무를 클릭",
+  coarse: "땅을 톡 누르면 걸어가요 · 좌우로 둘러보기 · 나무를 톡 누르면 관찰 카드가 열려요",
+  fine: "땅을 클릭하면 걸어가요 · 좌우로 둘러보기 · 나무를 클릭하면 관찰 카드가 열려요",
 };
 
 export async function create({ host, api, flags = {} }) {
@@ -2023,7 +2023,8 @@ export async function create({ host, api, flags = {} }) {
       /* 칩은 HUD 안쪽 안전 영역으로 살짝 접어 넣습니다(높은 언덕 나무도 칩이 HUD 뒤로 숨지 않게) */
       const halfChip = ((tr.ui && tr.ui.chip && tr.ui.chip._w) || 60) / 2 + 6;
       const sx = clamp(s.x, halfChip, vw - halfChip), sy = clamp(s.y, band.top + 60, band.bottom - 44);
-      let a = smooth(WARM_NEAR, WARM_FULL, dist) * Math.min(1, tr.fade * 1.25);
+      /* 칩은 후보가 되면 또렷하게(1) 띄웁니다 — 거리 비례로 반투명해지면 같은 나무 이름표와 겹쳐 글자가 섞여 보입니다. */
+      let a = Math.min(1, tr.fade * 1.25);
       if (cardOpen) a = 0;
       if (a > 0.01) chipPicks.push({ tr, dist, sx, sy, a });
     }
@@ -2046,7 +2047,7 @@ export async function create({ host, api, flags = {} }) {
       }
       const pick = chipOn.get(tr) || null;
       const chipA = pick ? pick.a : 0;
-      if (chipA > 0.02) tagTarget *= (1 - chipA);    // 칩이 이름을 품고 있으면 명패는 잠시 비켜 줌
+      if (chipA > 0.02) tagTarget = 0;    // 칩이 이름을 품고 있으면 명패는 완전히 비켜 줌(반투명 이중 이름표 방지)
       tagCands.push({ tr, ui, dist, tx, ty, tagTarget, chipPick: pick, chipA });
     }
     /* 햇살 드는 빈 자리 힌트: 가장 가까운 빈 자리 하나에만 (화면 밖으로 반쯤 잘러나가지 않게 가로 안으로 접기) */
@@ -4336,15 +4337,38 @@ export async function create({ host, api, flags = {} }) {
     updateBelonging(t, dt);
     updateTogether(t, dt);
     layoutLabels(t, dt);
+    /* WebGL 스프라이트 「＋ 빈 자리」:
+       · UI 숨기기(감상 모드)에서는 DOM 라벨과 함께 완전히 숨깁니다.
+       · 상단 HUD safeBand 위로 라벨 윗부분이 넘어가면(데스크톱에서 HUD 뒤에 걸려 절반 잘림) 부드럽게 감춥니다.
+       · 좁은(모바일) 화면에서는 최대 배율을 낮춰 화면 절반을 차지하지 않게 합니다. */
+    const markersHidden = isWorldUiHidden();
+    const mView = viewportSize(), mBand = safeBand();
+    const markerMaxScale = (mobileLike || mView.w < 620) ? 2.2 : 4.6;
     slotMarkers.forEach((m, i) => {
-      if (!m.tr) return;
+      if (!m.tr) { if (m.sprite.visible) m.sprite.visible = false; return; }
+      if (markersHidden) { if (m.sprite.visible) m.sprite.visible = false; return; }
       const bob = reducedMotion ? 0 : Math.sin(t * 1.6 + m.phase) * 0.08;
-      m.sprite.position.set(m.tr.x, m.tr.y + 1.42 + bob, m.tr.z);
+      const my = m.tr.y + 1.42 + bob;
+      m.sprite.position.set(m.tr.x, my, m.tr.z);
       /* 빈 자리 이름표: 가까운 산책 시점에서도 화면에서 적당한 크기가 되도록 거리에 비례해 조절 */
       const sdist = clamp(Math.hypot(m.tr.x - camera.position.x, m.tr.z - camera.position.z), 2.5, 40);
-      const sc = clamp(0.19 * sdist, 0.95, 4.6);
+      const sc = clamp(0.19 * sdist, 0.95, markerMaxScale);
       m.sprite.scale.set(sc, sc * 0.44, 1);
-      m.sprite.material.opacity = 0.94 * (m.hintDim === undefined ? 1 : m.hintDim);
+      /* 라벨 상단이 HUD 안전 영역 안으로 내려왔는지·화면 옆으로 잘리지 않는지 확인 */
+      const pBot = toScreen(m.tr.x, my, m.tr.z), pTop = toScreen(m.tr.x, my + sc * 0.44, m.tr.z);
+      let clipA = 1;
+      if (!pBot || !pTop) clipA = 0;
+      else {
+        const hPx = Math.max(1, pBot.y - pTop.y);
+        const halfW = hPx * (0.5 / 0.44);
+        /* 상단 HUD safeBand 위로 윗부분이 넘으면 부드럽게 감춥니다. */
+        clipA = clamp((pTop.y - (mBand.top + 2)) / 14, 0, 1);
+        /* 좌우 화면 가장자리에서 반쯤 잘릴 라벨은 감춥니다(나무 위치는 그대로 두고 라벨만). */
+        clipA = Math.min(clipA, clamp((pBot.x + halfW - 2) / 14, 0, 1), clamp((mView.w - pBot.x + halfW - 2) / 14, 0, 1));
+      }
+      const op = 0.94 * (m.hintDim === undefined ? 1 : m.hintDim) * clipA;
+      m.sprite.material.opacity = op;
+      m.sprite.visible = op > 0.02;
     });
     stepMood(dt);
     const anyFade = updateFades(dt, false);
@@ -4627,6 +4651,20 @@ export async function create({ host, api, flags = {} }) {
         return emptySlots.map((s) => {
           _pr.set(s.x, s.y + 1.1, s.z).project(camera);
           return { slot: s.slotId, key: s.key, x: s.x, z: s.z, screen: [Math.round((_pr.x + 1) * 0.5 * w), Math.round((1 - _pr.y) * 0.5 * h)] };
+        });
+      },
+      /* 「＋ 빈 자리」 WebGL 스프라이트 상태(UI 숨기기·HUD 가림 검증용) */
+      slotMarkers() {
+        const band = safeBand();
+        return slotMarkers.map((m) => {
+          let screen = null, top = null;
+          if (m.tr) {
+            const my = m.sprite.position.y;
+            const p = toScreen(m.tr.x, my, m.tr.z), q = toScreen(m.tr.x, my + m.sprite.scale.y, m.tr.z);
+            screen = p ? [Math.round(p.x), Math.round(p.y)] : null;
+            top = q ? Math.round(q.y) : null;
+          }
+          return { slot: m.slotId || null, visible: m.sprite.visible, opacity: Math.round(m.sprite.material.opacity * 100) / 100, scale: Math.round(m.sprite.scale.x * 100) / 100, screen, top, bandTop: Math.round(band.top) };
         });
       },
       /* 장식(배경) 나무 목록 — 검증용: 레이어·앵커 거리·화면 투영·보호 상자 가림 여부 */

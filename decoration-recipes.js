@@ -310,8 +310,8 @@ export function computeRewardRecipeHint({
 
 // 메인 정원의 '다음 목표' 칩 하나를 고릅니다.
 // - 기록이 없으면 첫 기록으로 안내
-// - 보관함 재료로 바로 만들 수 있으면 제작 안내
-// - 정원에 놓인 장식까지 합쳐 재료가 다 모였으면 보관함에 넣고 만들기 안내
+// - 보관함 재료로 바로 만들 수 있으면 제작 안내(craftable)
+// - 정원에 놓인 장식까지 합쳐 재료가 다 모였으면 "보관함으로 옮기면 만들 수 있어요" 안내(ready · 실제 제작은 보관함 재료만 쓰므로 시트와 같은 말로)
 // - 3일 이상 기록하고 첫 특별장식('꽃빛 작은 들판')을 완성했으면 매일 기록·열매 안내
 // - 그 밖에는 다음에 만들 특별장식의 부족한 재료 안내
 export function computeGardenGoalChip({
@@ -373,8 +373,9 @@ export function computeGardenGoalChip({
     return {
       state: "ready",
       icon: "✨",
-      text: `「${readyRecipe.name}」 재료가 다 모였어요 · 보관함에 넣고 만들기`,
-      shortLabel: `「${readyRecipe.name}」 재료 완성`,
+      text: `「${readyRecipe.name}」 재료가 다 모였어요 · 정원에 놓인 장식을 보관함으로 옮기면 만들 수 있어요`,
+      // 시트는 보관함 재료만으로 제작 가능 여부를 보여 주므로(정원에 놓인 장식은 '재료 모으는 중') 칩도 같은 말로 안내합니다.
+      shortLabel: `「${readyRecipe.name}」 보관함으로 옮기기`,
       recipeKey: readyRecipe.key,
       missing: inventoryStatus.missing,
       action: "prepare",

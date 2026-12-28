@@ -35,7 +35,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/pwa/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png" />
-  <link rel="stylesheet" href="style.css?v=holes-2026-12-28-1" />
+  <link rel="stylesheet" href="style.css?v=audit-fixes-2026-12-28-1" />
   <link rel="stylesheet" href="public-home-phase8-9.css?v=phase8-9-landing-adfit-v1-1" />
   <script>
     // DEV 주소에서는 실제 GA4로 전송하지 않아 운영 통계를 섞지 않습니다.
@@ -169,7 +169,7 @@
       "name": "30일이 지나 나무가 완성되면 기록이 끝나나요?",
       "acceptedAnswer": {
         "@type": "Answer",
-        "text": "아니에요. 30일 동안 마음을 남기면 꽃과 열매가 맺힌 첫 완성 나무가 되고, 완성된 나무에서는 지나온 마음 열매를 하나씩 다시 볼 수 있습니다. 완성된 뒤에도 기록과 나무 성장은 계속 이어지고, 31일째부터는 풍성해진 나무로 한 단계씩 더 자랍니다."
+        "text": "아니에요. 30일 동안 마음을 남기면 꽃이 핀 첫 완성 나무가 되고, 지나온 기록은 정원 왼쪽 아래의 수채화 바구니에 마음 열매로 모여 바구니를 눌러 하나씩 다시 볼 수 있습니다. 완성된 뒤에도 기록과 나무 성장은 계속 이어지고, 31일째부터는 풍성해진 나무로 한 단계씩 더 자랍니다."
       }
     },
     {
@@ -320,10 +320,10 @@
             <div class="public-feature-fruit" aria-hidden="true"><span>●</span><span>●</span><span>●</span></div>
             <p class="public-feature-number">03</p>
             <h3>한 그루가 남기는 기억</h3>
-            <p>완성된 나무에서는 지나온 마음과 시간을 다시 돌아볼 수 있어요. 하루하루 남긴 기록은 나무와 마음 열매로 이어집니다.</p>
+            <p>완성된 나무에서는 지나온 마음과 시간을 다시 돌아볼 수 있어요. 하루하루 남긴 기록은 정원의 수채화 바구니에 마음 열매로 모입니다.</p>
           </article>
           <article class="public-feature-card">
-            <div class="public-feature-tree public-feature-tree-together" role="img" aria-label="친구 한 명과 함께 완성한 꽃과 열매가 열린 나무"></div>
+            <div class="public-feature-tree public-feature-tree-together" role="img" aria-label="친구 한 명과 함께 완성한 꽃이 핀 나무"></div>
             <p class="public-feature-number">04</p>
             <h3>한 그루마다, 한 사람과 함께</h3>
             <p>친구 한 명과 둘만의 나무를 천천히 키워요. 서로의 마음 기록은 보이지 않고, 이어서 돌본 시간과 완성한 기억만 함께 남습니다.</p>
@@ -353,7 +353,8 @@
             <p>마음을 남긴 날마다 나무가 한 칸씩 자라요.</p>
             <ul>
               <li>작은 새싹에서 시작해 14단계의 모습으로 천천히 자랍니다.</li>
-              <li>30일째에는 꽃과 마음 열매가 맺힌 첫 완성 나무가 돼요.</li>
+              <li>30일째에는 꽃이 핀 첫 완성 나무가 돼요. 지나온 기록은 정원의 바구니에 마음 열매로 모여요.</li>
+              <li>메뉴의 「내 나무 바꾸기」에서 클래식·벚나무·단풍나무·전나무·버드나무 5종 수종을 골라요.</li>
               <li>완성된 뒤에도 기록과 성장은 계속 이어집니다.</li>
             </ul>
           </article>
@@ -393,6 +394,15 @@
               <li>한 판을 마치면 도토리를 모을 수 있고, 나무 성장에는 영향을 주지 않아요.</li>
             </ul>
           </article>
+          <article class="public-detail-card">
+            <h3>모두의 숲 산책과 3D</h3>
+            <p>다른 사람의 나무와 빈 자리가 모인 숲을 걸어 다녀요.</p>
+            <ul>
+              <li>로그인 없이 「모두의 숲 먼저 구경하기」로 둘러볼 수 있어요.</li>
+              <li>2D 숲과 3D 숲을 버튼으로 오가며 산책할 수 있어요.</li>
+              <li>👁 버튼을 누르면 HUD와 이름표를 숨긴 감상 모드로 풍경만 봐요.</li>
+            </ul>
+          </article>
         </div>
         <div class="public-fit">
           <article class="public-fit-card is-good">
@@ -423,7 +433,7 @@
             <li><span>2~3일</span><div><strong>잎이 깨어나고 특별친구가 찾아와요</strong><p>마음 2~3일째에는 새싹이 깨어나고, 마음 3일째에는 정원에 오래 머무는 특별친구를 만나요.</p></div></li>
             <li><span>4~6일</span><div><strong>줄기를 올리는 새싹</strong><p>날마다 날씨가 달라지고, 숲친구가 남긴 흔적이나 풀숲의 작은 발견이 정원을 조금씩 채워요.</p></div></li>
             <li><span>7일</span><div><strong>처음으로 나무가 되는 날</strong><p>한 주를 채우면 가지와 잎이 있는 어린 나무가 됩니다. 정원에 장식을 배치해 나만의 배치를 만들 수 있어요.</p></div></li>
-            <li><span>30일</span><div><strong>꽃과 마음 열매가 맺힌 완성 나무</strong><p>하루 한 번씩 마음을 남겨 30일을 채우면 완성 나무가 되고, 지나온 날들이 마음 열매로 남아요.</p></div></li>
+            <li><span>30일</span><div><strong>꽃이 핀 완성 나무</strong><p>하루 한 번씩 마음을 남겨 30일을 채우면 꽃이 핀 완성 나무가 되고, 지나온 날들은 정원의 바구니에 마음 열매로 모여요.</p></div></li>
           </ol>
         </div>
         <div class="public-samples">
@@ -456,7 +466,7 @@
               <small>돌본 날들이 나무의 모습으로 남아요.</small>
             </article>
             <article class="public-growth-story-card">
-              <div class="public-growth-sprite is-complete" role="img" aria-label="꽃과 열매가 열린 완성 나무"></div>
+              <div class="public-growth-sprite is-complete" role="img" aria-label="꽃이 핀 완성 나무"></div>
               <span>한 그루가 된 날</span>
               <strong>시간이 숲의 기억으로</strong>
               <small>완성한 나무를 다시 보고 간직해요.</small>
@@ -536,7 +546,7 @@
           </details>
           <details>
             <summary>30일이 지나 나무가 완성되면 기록이 끝나나요?</summary>
-            <p>아니에요. 30일 동안 마음을 남기면 꽃과 열매가 맺힌 첫 완성 나무가 되고, 완성된 나무에서는 지나온 마음 열매를 하나씩 다시 볼 수 있습니다. 완성된 뒤에도 기록과 나무 성장은 계속 이어지고, 31일째부터는 풍성해진 나무로 한 단계씩 더 자랍니다.</p>
+            <p>아니에요. 30일 동안 마음을 남기면 꽃이 핀 첫 완성 나무가 되고, 지나온 기록은 정원 왼쪽 아래의 수채화 바구니에 마음 열매로 모여 바구니를 눌러 하나씩 다시 볼 수 있습니다. 완성된 뒤에도 기록과 나무 성장은 계속 이어지고, 31일째부터는 풍성해진 나무로 한 단계씩 더 자랍니다.</p>
           </details>
           <details>
             <summary>함께 나무를 키우면 서로의 기록이 보이나요?</summary>

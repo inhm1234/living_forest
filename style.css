@@ -5996,15 +5996,18 @@ html.shared-tree-start-moment-open body {
   box-shadow: 0 30px 75px rgba(75, 93, 78, 0.22);
 }
 
+/* 히어로 캡션은 이미지 위에 겹치지 않고 이미지 아래에 놓습니다.
+   (이미지 안에 박혀 있는 문구 "구름 아래로 빗방울이 조용히 …"를 가리지 않도록 2026-12-28 보정) */
 .public-hero-caption {
-  position: absolute;
-  right: -18px;
-  bottom: 28px;
+  position: relative;
+  right: auto;
+  bottom: auto;
   display: grid;
   grid-template-columns: 42px 1fr;
   grid-template-rows: auto auto;
   column-gap: 10px;
-  width: min(286px, 76%);
+  width: min(300px, 100%);
+  margin: 14px 12px 0 auto;
   padding: 15px 17px;
   border: 1px solid rgba(255, 255, 255, 0.72);
   border-radius: 22px;
@@ -6454,7 +6457,7 @@ html.shared-tree-start-moment-open body {
   .public-hero-lead { margin-right: auto; margin-left: auto; font-size: 16px; }
   .public-hero-actions { justify-content: center; }
   .public-hero-background { border-width: 6px; border-radius: 27px 48px 27px 48px; }
-  .public-hero-caption { right: 10px; bottom: 16px; }
+  .public-hero-caption { right: auto; bottom: auto; margin: 12px 8px 0 auto; }
   .public-intro,
   .public-faq { padding: 86px 0; }
   .public-section-heading { margin-bottom: 32px; }
@@ -6489,10 +6492,11 @@ html.shared-tree-start-moment-open body {
   .public-secondary-button { min-height: 50px; padding: 0 18px; border-radius: 15px; }
   .public-hero-actions { display: grid; grid-template-columns: 1fr; }
   .public-hero-caption {
-    right: 8px;
-    bottom: 10px;
+    right: auto;
+    bottom: auto;
+    margin: 10px 0 0;
     grid-template-columns: 34px 1fr;
-    width: calc(100% - 16px);
+    width: 100%;
     padding: 12px 13px;
     border-radius: 17px;
   }
