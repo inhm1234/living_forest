@@ -1,9 +1,9 @@
 // 오늘의숲 운영 PWA + 원오브텐 웹 푸시 v0.7 · 새 버전 자동 업데이트 알림 + 안전한 정적 에셋 캐시
 // HTML 문서·version.json·API·외부 도메인은 캐시하지 않아 배포 직후 최신 코드를 읽습니다.
 // 같은 오리진의 버전 쿼리(?v=) CSS/JS와 /assets/ 정적 파일만 서비스워커 캐시에서 서빙합니다.
-const SW_VERSION = "todayforest-sw-2026-12-28-3";
+const SW_VERSION = "todayforest-sw-2026-12-28-4";
 const STATIC_CACHE_PREFIX = "todayforest-static-";
-const STATIC_CACHE_NAME = "todayforest-static-2026-12-28-2";
+const STATIC_CACHE_NAME = "todayforest-static-2026-12-28-3";
 const STATIC_CACHE_MAX_ENTRIES = 220;
 const SCOPE_PATH = new URL(self.registration.scope).pathname;
 const ASSETS_PATH = SCOPE_PATH + "assets/";

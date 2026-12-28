@@ -11452,8 +11452,10 @@ body:has(.bfp-toast.is-visible) .toast { bottom: max(198px, calc(env(safe-area-i
 }
 .garden-stage[data-time-of-day="night"] .time-moon {
   opacity: 1;
-  right: 14%;
-  top: 30px;
+  /* 우상단 🎨·🌐·👁 도구 바(top 6~46px)와 안내 줄(top 50~84px) 아래·오른쪽 빈 하늘에 둡니다.
+     390px 기준으로 아이콘 바·안내 줄 어느 쪽에도 가리지 않습니다. */
+  right: 18px;
+  top: 92px;
   width: 42px;
   height: 42px;
   background: radial-gradient(circle at 38% 38%, #fdfbe7 0 54%, rgba(253, 251, 231, 0) 57%);
@@ -11483,6 +11485,98 @@ body:has(.bfp-toast.is-visible) .toast { bottom: max(198px, calc(env(safe-area-i
   .garden-stage .time-atmosphere *,
   .garden-stage .time-atmosphere *::after { animation: none !important; transition: none !important; }
   .garden-stage .time-fireflies i { opacity: .7; }
+}
+
+/* ==========================================================================
+   GARDEN TIME TONE V2 (2026-12-28): 노을·밤에 정원의 장식·동물·바구니·편지도
+   배경 빛에 맞춰 색감을 보정합니다.
+   - 낮(day)·아침(morning)에는 아무 규칙도 걸지 않아 기존 밝기·색감 그대로입니다.
+   - 색감 식은 같은 시각의 나무 캔버스(living-tree-rig.css) · 바닥 수채화
+     (garden-base-watercolor.css)와 같은 계열로 맞춰 오브젝트만 따로 놀지 않게 합니다.
+   - 스스로 빛나는 것(반딧불 병 · 달빛 버섯등 · 반짝이 · 반딧불 점)은 어둡게 죽이지 않고
+     밤에 은은한 발광이 살아나도록 합니다.
+   - brightness · saturate · sepia · hue-rotate만 사용해 Samsung Internet 강제 다크에서도
+     색 반전·깨짐 없이 수채화 톤을 유지합니다.
+   ========================================================================== */
+
+/* ── 노을(17~20시): 바닥·나무와 같은 따뜻한 주황빛 ───────────────────────── */
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .found-items-layer .found-item img,
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .found-items-layer .found-item.ga-has-sprite > .ga-sprite,
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .animal-v2-visitor .animal-v2-art,
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .animal-v2-visitor .animal-v2-emoji,
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .animal-v2-trace-art,
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .animal-v2-trace > span:not(.animal-v2-trace-art),
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .heart-fruit-basket-art,
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .branch-letters .branch-letter-item,
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .branch-letters .branch-letter-bundle {
+  filter: sepia(.15) saturate(1.05) hue-rotate(-9deg) brightness(.98);
+}
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .animal-v2-visitor .animal-v2-art {
+  filter: sepia(.15) saturate(1.05) hue-rotate(-9deg) brightness(.98) drop-shadow(0 4px 4px rgba(52, 44, 48, .16));
+}
+/* 노을에는 스스로 빛나는 장식(반딧불 병 · 달빛 버섯등 · 버섯 포자)을 조금 더 살립니다. */
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .found-items-layer .found-item.ga-deco-glow img,
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .found-items-layer .found-item.ga-deco-mushroom img {
+  filter: sepia(.10) saturate(1.10) hue-rotate(-8deg) brightness(1.02) drop-shadow(0 0 6px rgba(255, 232, 170, .32));
+}
+.garden-stage[data-time-of-day="sunset"] #gardenWorld .heart-fruit-basket.is-gold .heart-fruit-basket-art {
+  filter: sepia(.42) saturate(1.52) hue-rotate(-10deg) brightness(1.06) contrast(1.04);
+}
+
+/* ── 밤(20~06시): 달빛 아래 차분히 가라앉은 수채화 톤 ─────────────────────── */
+.garden-stage[data-time-of-day="night"] #gardenWorld .found-items-layer .found-item img,
+.garden-stage[data-time-of-day="night"] #gardenWorld .found-items-layer .found-item.ga-has-sprite > .ga-sprite,
+.garden-stage[data-time-of-day="night"] #gardenWorld .animal-v2-visitor .animal-v2-art,
+.garden-stage[data-time-of-day="night"] #gardenWorld .animal-v2-visitor .animal-v2-emoji,
+.garden-stage[data-time-of-day="night"] #gardenWorld .animal-v2-trace-art,
+.garden-stage[data-time-of-day="night"] #gardenWorld .animal-v2-trace > span:not(.animal-v2-trace-art),
+.garden-stage[data-time-of-day="night"] #gardenWorld .heart-fruit-basket-art,
+.garden-stage[data-time-of-day="night"] #gardenWorld .branch-letters .branch-letter-item,
+.garden-stage[data-time-of-day="night"] #gardenWorld .branch-letters .branch-letter-bundle {
+  filter: sepia(.10) saturate(.84) brightness(.80) hue-rotate(3deg) contrast(.98);
+}
+.garden-stage[data-time-of-day="night"] #gardenWorld .animal-v2-visitor .animal-v2-art {
+  filter: sepia(.10) saturate(.84) brightness(.80) hue-rotate(3deg) contrast(.98) drop-shadow(0 4px 4px rgba(18, 28, 54, .24));
+}
+/* 버섯 · 낙엽 더미(온기 · 포자)는 밤에도 살짝 더 밝게 — 작은 생명의 빛을 남깁니다. */
+.garden-stage[data-time-of-day="night"] #gardenWorld .found-items-layer .found-item.ga-deco-mushroom img,
+.garden-stage[data-time-of-day="night"] #gardenWorld .found-items-layer .found-item.ga-deco-warm img {
+  filter: sepia(.08) saturate(.88) brightness(.87) hue-rotate(2deg);
+}
+/* 스스로 빛나는 장식(반딧불 병 · 달빛 버섯등): 어둡게 하지 않고 밤 빛을 은은하게 살립니다. */
+.garden-stage[data-time-of-day="night"] #gardenWorld .found-items-layer .found-item.ga-deco-glow img {
+  filter: brightness(1.04) saturate(1.10) drop-shadow(0 0 9px rgba(255, 236, 178, .55));
+}
+.garden-stage[data-time-of-day="night"] #gardenWorld .found-items-layer .found-item[data-found-item="crafted_moonlit_mushroom_lamp"] img {
+  filter: brightness(1.03) saturate(1.08) drop-shadow(0 0 11px rgba(210, 196, 255, .55));
+}
+/* 발광 장식의 은은한 후광(::after)을 밤에 조금 더 번지게 합니다. */
+.garden-stage[data-time-of-day="night"] #gardenWorld .found-items-layer:not(.is-decorating) .found-item.ga-deco-glow::after {
+  animation-name: gaDecoGlowHaloNight;
+  filter: brightness(1.22) saturate(1.05);
+}
+@keyframes gaDecoGlowHaloNight {
+  0%, 100% { opacity: .46; transform: scale(.97); }
+  45% { opacity: .95; transform: scale(1.055); }
+  70% { opacity: .68; transform: scale(1.01); }
+}
+/* 금빛 바구니(마음 열매 100개↑)는 밤에도 금빛이 살아 있도록. */
+.garden-stage[data-time-of-day="night"] #gardenWorld .heart-fruit-basket.is-gold .heart-fruit-basket-art {
+  filter: sepia(.38) saturate(1.30) hue-rotate(-8deg) brightness(.90) drop-shadow(0 0 7px rgba(255, 214, 106, .55));
+}
+/* 밤의 반짝이(찾을 수 있는 작은 빛 · 나무 주변 스파클)는 어둡지 않게 발광을 살립니다. */
+.garden-stage[data-time-of-day="night"] #gardenWorld .found-item-sparkle span {
+  text-shadow: 0 0 16px rgba(255, 241, 178, .98), 0 0 30px rgba(255, 230, 150, .60);
+}
+.garden-stage[data-time-of-day="night"] #gardenWorld .sparkle-layer i { filter: brightness(1.15); }
+.garden-stage[data-time-of-day="night"] #gardenWorld .ga-deco-motes i { filter: brightness(1.18); }
+
+/* ── 기존 숲나무(classic)도 수종(B 방식) 캔버스와 같은 밤·노을 톤을 입힙니다. ── */
+.garden-stage:not(.living-tree-on)[data-time-of-day="sunset"] #treeImage {
+  filter: sepia(.15) saturate(1.06) hue-rotate(-9deg) brightness(.98) drop-shadow(0 25px 18px rgba(73, 112, 83, .16));
+}
+.garden-stage:not(.living-tree-on)[data-time-of-day="night"] #treeImage {
+  filter: sepia(.10) saturate(.84) brightness(.80) hue-rotate(3deg) drop-shadow(0 25px 18px rgba(22, 32, 58, .24));
 }
 
 /* ==========================================================================
