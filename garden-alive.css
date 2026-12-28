@@ -660,6 +660,11 @@ body.is-garden-decorating #gardenStage > .ga-sound-chip {
 /* 이전 소리 토글 버튼이 켜져 있으면 칩을 숨깁니다(JS가 is-hiding 처리). */
 #gardenApp.hidden ~ * #gardenStage > .ga-sound-chip,
 #gardenStage.ga-sound-on > .ga-sound-chip { opacity: 0; pointer-events: none; }
+/* 2026-12-28: 토스트가 떠 있는 동안에는 같은 자리의 '숲 소리 켜기' 칩을 잠시 숨겨 겹침을 막습니다. */
+body:has(#toast:not(.hidden)) #gardenStage > .ga-sound-chip {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
 
 /* 비 오는 날에는 빛내림과 날아다니는 입자를 잠시 가라앉힙니다. */
 .garden-stage.weather-rain .garden-alive-sunbeams { opacity: .25; }

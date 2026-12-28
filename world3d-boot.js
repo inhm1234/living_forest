@@ -1,7 +1,7 @@
 /* =========================================================
  * 오늘의숲 · 「모두의 숲」 3D 진입 부트 — world3d-boot.js (world3d-v2 · 2단계 토글)
  *
- *  2단계: 2D 가 기본이고, 월드 상단 HUD 의 「🌲 3D 숲 / 🗺️ 2D」 알약 버튼으로
+ *  2단계: 2D 가 기본이고, 월드 상단 HUD 의 「🌲 3D 숲 / 🗺️ 2D 숲」 알약 버튼으로
  *         언제든 3D 빌보드 오솔길 숲 ↔ 기존 2D 숲을 오갑니다.
  *   · 이 파일은 app.html lateModules 끝에서 지연 로드됩니다.
  *     2D 기본 방문자는 버튼을 누르기 전까지 three.js(0.65MB) · 3D 모듈 · 3D 에셋(2.83MB)을
@@ -15,7 +15,7 @@
 (function () {
   "use strict";
 
-  var VERSION = "world3d-v13";
+  var VERSION = "world3d-v14";
   var ASSET_BASE = "./assets/world3d/v1/";
   var STORE_KEY = "todayforest_world_mode";
   var TOGGLE_ID = "world3dToggle";
@@ -203,11 +203,16 @@
       "#" + TOGGLE_ID + "{height:32px;padding:0 7px;gap:2px;font-size:10px;letter-spacing:-.03em;}" +
       ".world-top-actions{gap:2px;}" +
     "}" +
+    /* 2026-12-28: 모바일 상단 바 — 숨김(확대 −/＋) 뒤 남는 토글을 36px로 키우고 라벨 "2D 숲/3D 숲" 통일 */
+    "@media (max-width:560px){" +
+      "#" + TOGGLE_ID + "{height:36px;padding:0 8px;gap:2px;font-size:11px;letter-spacing:-.02em;}" +
+      ".world-top-actions{gap:3px;}" +
+    "}" +
     "@media (max-width:380px){" +
       /* 아주 좁은 폰(360dp 등): 기존 「내 나무로/심기」는 아이콘만 남겨 제목·토글이 겹치지 않게 */
       "#worldMyTreeButton b{display:none;}" +
-      "#worldMyTreeButton.world-my-tree-button{width:32px;padding:0;justify-content:center;}" +
-      "#" + TOGGLE_ID + "{padding:0 6px;}" +
+      "#worldMyTreeButton.world-my-tree-button{width:36px;height:36px;padding:0;justify-content:center;}" +
+      "#" + TOGGLE_ID + "{padding:0 8px;}" +
     "}" +
     "@media (max-width:760px),(hover:none) and (pointer:coarse){" +
       "#" + TOGGLE_ID + "{backdrop-filter:none;-webkit-backdrop-filter:none;box-shadow:0 4px 12px rgba(40,68,52,.16);}" +
@@ -239,7 +244,7 @@
     if (busy) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); }
     else { btn.disabled = false; btn.removeAttribute("aria-busy"); }
     if (ico) ico.textContent = is3d ? "🗺️" : "🌲";
-    if (txt) txt.textContent = is3d ? "2D" : "3D 숲";
+    if (txt) txt.textContent = is3d ? "2D 숲" : "3D 숲";
     btn.setAttribute("aria-label", is3d
       ? "3D 숲 보는 중 · 눌러서 2D 숲으로 보기"
       : busy ? "3D 숲 여는 중" : "2D 숲 보는 중 · 눌러서 3D 숲으로 보기");

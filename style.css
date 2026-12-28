@@ -881,6 +881,12 @@ textarea::placeholder { color: #a7b4bd; }
 
 .toast { position: fixed; z-index: 80; left: 50%; bottom: max(92px, calc(env(safe-area-inset-bottom) + 92px)); max-width: calc(100% - 32px); padding: 12px 15px; border-radius: 14px; background: rgba(54,77,78,.88); color: #fff; font-size: 13px; font-weight: 800; box-shadow: 0 10px 24px rgba(35,52,52,.2); transform: translateX(-50%); }
 .toast.hidden { display: none; }
+/* 2026-12-28: 바텀시트가 열려 있으면 토스트를 화면 위쪽에 띄워 시트 날짜·기분 칩·본문을 덮지 않게 합니다.
+   (openSheet()가 시트를 열기 전의 토스트는 즉시 내리고, 시트 안에서 새로 뜨는 토스트만 위에서 보입니다.) */
+body:has(#sheetOverlay:not(.hidden)) .toast {
+  top: calc(14px + env(safe-area-inset-top));
+  bottom: auto;
+}
 
 @keyframes foundItemSettle {
   from { opacity: 0; transform: translate(-50%, -8px) scale(.88); }
@@ -4150,10 +4156,25 @@ textarea::placeholder { color: #a7b4bd; }
 }
 
 .heart-fruit-open > .heart-fruit-open-icon {
-  color: inherit;
-  font-size: 14px;
-  line-height: 1;
-  filter: drop-shadow(0 2px 2px rgba(122, 50, 54, .16));
+  display: block;
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 1px rgba(122, 50, 54, .16));
+}
+/* 100개 이상(금빛)일 때는 정원 바구니와 같은 금빛 톤을 유지합니다. */
+.heart-fruit-open.is-gold {
+  border-color: rgba(196, 146, 50, .55);
+  background: linear-gradient(180deg, #fffaf0, #fff3d6);
+  color: #6a4a14;
+}
+.heart-fruit-open.is-gold > .heart-fruit-open-icon {
+  filter: sepia(.35) saturate(1.45) hue-rotate(-8deg) brightness(1.08) drop-shadow(0 1px 1px rgba(120, 84, 28, .2));
+}
+.heart-fruit-open.is-gold em {
+  background: linear-gradient(180deg, #fff7d4, #ffe18c);
+  color: #6a4a14;
 }
 
 .heart-fruit-open b {
@@ -6276,39 +6297,31 @@ html.shared-tree-start-moment-open body {
   min-height: 480px;
   overflow: hidden;
   border-radius: 190px 190px 42px 42px;
-  background:
-    radial-gradient(circle at 50% 26%, rgba(247, 234, 196, 0.68), transparent 12%),
-    radial-gradient(circle at 50% 70%, rgba(94, 130, 104, 0.55), transparent 31%),
-    linear-gradient(180deg, #464d69 0%, #66718a 44%, #47624e 100%);
+  /* 2026-12-28: 옛 보라색 밤나무 일러스트 → 실제 오늘의숲 밤 정원(수채화 벚나무) 캡처가 아치를 채웁니다. */
+  background: #5b6386;
   box-shadow: 0 28px 70px rgba(42, 61, 52, 0.23);
-}
-
-.public-values-scene::after {
-  content: "";
-  position: absolute;
-  inset: auto -15% -8% -15%;
-  height: 36%;
-  border-radius: 50% 50% 0 0;
-  background: #355740;
 }
 
 .public-values-scene img {
   position: absolute;
   z-index: 2;
-  width: 78%;
-  left: 50%;
-  bottom: 4%;
-  transform: translateX(-50%);
-  filter: drop-shadow(0 20px 24px rgba(10, 27, 19, 0.26));
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 42%;
 }
 
 .public-values-moon {
   position: absolute;
-  top: 13%;
-  right: 19%;
+  z-index: 3;
+  top: 14%;
+  right: 20%;
   color: #fff3c9;
-  font-size: 46px;
+  font-size: 42px;
+  line-height: 1;
   text-shadow: 0 0 25px rgba(255, 239, 179, 0.85);
+  pointer-events: none;
 }
 
 .public-values-light {

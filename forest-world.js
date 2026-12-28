@@ -1220,8 +1220,11 @@ function paintSlotRingCanvas(canvas) {
 }
 
 /* ---------------- 전경 풀숲 띠 캔버스 (기존 .world-foreground / .wf-fg-strip 대체) ----------------
-   배경 이미지(webp)는 강제 다크에서 50% 검은 막이 덮입니다 → 화면 고정 캔버스에 직접 그립니다. */
-const FG_STRIP = { src: "assets/world/wc-grass-strip.webp", h: 260, frontW: 1701, frontDur: 8.6, backW: 1459, backH: 223.6, backOffset: 420, backDur: 11.2, backDelay: -4.5 };
+   배경 이미지(webp)는 강제 다크에서 50% 검은 막이 덮입니다 → 화면 고정 캔버스에 직접 그립니다.
+   2026-12-28: 타일 이음새 완화 — v2 스트립(양끝 알파 페이드 구간을 잘라내고 촘촘한 지점에서 미러로 이어 붙여
+   타일 경계·가운데 모두 투명 틈이 없음 · 2112×340)을 세계 좌표로 한 번만 이어 그리고, 섹터 경계 클립에서
+   생기던 세로 절단면을 없앴습니다. */
+const FG_STRIP = { src: "assets/world/wc-grass-strip-v2.webp", h: 260, frontW: 1615, frontDur: 8.6, backW: 1385, backH: 223.6, backOffset: 420, backDur: 11.2, backDelay: -4.5 };
 
 function ensureForegroundStripImage() {
   if (scene.fg.img || scene.fg.promise) return scene.fg.promise;
@@ -1245,50 +1248,53 @@ function drawForegroundCanvas(seconds) {
   const zoom = state.zoom || 1;
   const panX = state.panX, panY = state.panY;
   const sectors = state.worldSectors || MIN_SECTORS;
-  const sw = SECTOR_W * zoom;
   const sh = FG_STRIP.h * zoom;
   const stripY = panY + (WORLD_H - FG_STRIP.h) * zoom;
   if (stripY + sh <= 0 || stripY >= vh) return;
-  const first = Math.max(0, Math.floor(-panX / sw));
-  const last = Math.min(sectors - 1, Math.floor((vw - panX) / sw));
+  /* 세계 좌표 기준으로 타일을 이어 그리고, 클립은 화면·세계 범위에 한 번만 겁니다(섹터별 절단면 제거). */
+  const clipLeft = Math.max(0, panX);
+  const clipRight = Math.min(vw, panX + SECTOR_W * sectors * zoom);
+  const clipTop = Math.max(0, stripY);
+  const clipBottom = Math.min(vh, stripY + sh);
+  if (clipRight <= clipLeft || clipBottom <= clipTop) return;
+  const bottom = stripY + sh;
+  const pad = 12; // ±0.3° 기울기·좌우 흔들림으로 양 끝이 밀려도 틈이 생기지 않게 여유분
+  const cx = vw / 2;
   const still = state.reducedMotion;
-  for (let s = first; s <= last; s += 1) {
-    const sx = panX + s * sw;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(clipLeft, clipTop, clipRight - clipLeft, clipBottom - clipTop);
+  ctx.clip();
+  /* 앞 풀숲 띠 — world-fg-sway 8.6s (rotate -0.3deg → 0.3deg, translateX -2px → 2px, origin 50% 100%) */
+  const eFront = still ? 0.5 : alternate(seconds, FG_STRIP.frontDur, 0);
+  ctx.save();
+  ctx.translate(cx + (eFront * 4 - 2) * zoom, bottom);
+  ctx.rotate(((-0.3 + eFront * 0.6) * Math.PI) / 180);
+  ctx.translate(-cx, -bottom);
+  const tileW = FG_STRIP.frontW * zoom;
+  const frontStart = panX + Math.floor((clipLeft - pad - panX) / tileW) * tileW;
+  for (let x = frontStart; x < clipRight + pad; x += tileW) {
+    ctx.drawImage(img, x, bottom - sh, tileW, sh);
+  }
+  ctx.restore();
+  /* 뒷 풀숲 띠 — 모바일 성능 모드(.world-stage 미디어 쿼리와 같은 조건)에서는 생략, opacity 0.72 */
+  if (!scene.narrow) {
+    const eBack = still ? 0.5 : alternate(seconds, FG_STRIP.backDur, FG_STRIP.backDelay);
     ctx.save();
-    ctx.beginPath();
-    ctx.rect(sx, Math.max(0, stripY), sw, sh);
-    ctx.clip();
-    const bottom = stripY + sh;
-    const cx = sx + sw / 2;
-    /* 앞 풀숲 띠 — world-fg-sway 8.6s (rotate -0.3deg → 0.3deg, translateX -2px → 2px, origin 50% 100%) */
-    const eFront = still ? 0.5 : alternate(seconds, FG_STRIP.frontDur, 0);
-    ctx.save();
-    ctx.translate(cx + (eFront * 4 - 2) * zoom, bottom);
-    ctx.rotate(((-0.3 + eFront * 0.6) * Math.PI) / 180);
+    ctx.globalAlpha = 0.72;
+    ctx.translate(cx + (eBack * 4 - 2) * zoom, bottom);
+    ctx.rotate(((-0.3 + eBack * 0.6) * Math.PI) / 180);
     ctx.translate(-cx, -bottom);
-    const tileW = FG_STRIP.frontW * zoom;
-    for (let x = sx - tileW; x < sx + sw + tileW; x += tileW) {
-      ctx.drawImage(img, x, bottom - sh, tileW, sh);
-    }
-    ctx.restore();
-    /* 뒷 풀숲 띠 — 모바일 성능 모드(.world-stage 미디어 쿼리와 같은 조건)에서는 생략, opacity 0.72 */
-    if (!scene.narrow) {
-      const eBack = still ? 0.5 : alternate(seconds, FG_STRIP.backDur, FG_STRIP.backDelay);
-      ctx.save();
-      ctx.globalAlpha = 0.72;
-      ctx.translate(cx + (eBack * 4 - 2) * zoom, bottom);
-      ctx.rotate(((-0.3 + eBack * 0.6) * Math.PI) / 180);
-      ctx.translate(-cx, -bottom);
-      const bw = FG_STRIP.backW * zoom;
-      const bh = FG_STRIP.backH * zoom;
-      const off = FG_STRIP.backOffset * zoom;
-      for (let x = sx + off - bw; x < sx + sw + bw; x += bw) {
-        ctx.drawImage(img, x, bottom - bh, bw, bh);
-      }
-      ctx.restore();
+    const bw = FG_STRIP.backW * zoom;
+    const bh = FG_STRIP.backH * zoom;
+    const off = FG_STRIP.backOffset * zoom;
+    const backStart = panX + off + Math.floor((clipLeft - pad - panX - off) / bw) * bw;
+    for (let x = backStart; x < clipRight + pad; x += bw) {
+      ctx.drawImage(img, x, bottom - bh, bw, bh);
     }
     ctx.restore();
   }
+  ctx.restore();
 }
 
 /* ---------------- 캔버스 크기 · 렌더 루프 ---------------- */

@@ -3096,6 +3096,8 @@ async function hydrateGardenForCurrentUser() {
 
 function openSheet(element) {
   closeAllSheets();
+  // 시트를 열면 이전 동작의 토스트("바구니 전 배치로 돌아왔어요" 등)가 시트 내용 위를 덮지 않게 즉시 내립니다.
+  hideToast();
   els.sheetOverlay.classList.remove("hidden");
   element.classList.remove("hidden");
   window.setTimeout(() => element.querySelector("button, textarea, input")?.focus(), 60);
@@ -7030,7 +7032,10 @@ function renderMyHeartFruits() {
   // 레이어 DOM은 다른 코드가 참조하므로 비우고 숨김 상태만 유지합니다.
   renderHeartFruitLayer(els.heartFruitLayer, 0, { visible: false, positions: myGardenHeartFruitPositions() });
   els.treeWrap?.classList.toggle("has-heart-fruits", false);
-  if (els.openHeartFruits) els.openHeartFruits.classList.toggle("hidden", !complete || recordCount <= 0);
+  if (els.openHeartFruits) {
+    els.openHeartFruits.classList.toggle("hidden", !complete || recordCount <= 0);
+    els.openHeartFruits.classList.toggle("is-gold", complete && recordCount >= HEART_FRUIT_BASKET_GOLD_COUNT);
+  }
   if (els.heartFruitCount) els.heartFruitCount.textContent = String(recordCount);
   renderMyHeartFruitBasket(recordCount, complete);
 }
@@ -12999,6 +13004,7 @@ function stopGuestPreview({ showAuth = true } = {}) {
 
 function openGuestRecordSheet() {
   if (!guestPreviewActive || !els.guestRecordSheet) return;
+  hideToast();
   els.sheetOverlay?.classList.remove("hidden");
   els.guestRecordSheet.classList.remove("hidden");
   if (els.guestRecordSave) els.guestRecordSave.disabled = guestPreviewRecorded;
