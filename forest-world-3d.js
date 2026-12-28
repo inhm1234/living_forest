@@ -1,5 +1,5 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v8)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v11)
  *
  *  산들바람(2026-12-28 · living-tree-2026-12-28-1): 장식 숲(InstancedMesh)과 실제 사람 나무 빌보드에
  *  A 방식 한 방향(+X) 산들바람 파도를 넣었습니다 — 고요 → 산들바람 → 고요, 위치 기반 시차, 밑동 고정(uv.y²).
@@ -38,7 +38,7 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v10";
+export const VERSION = "world3d-v11";
 const ASSET = "./assets/world3d/v1/";
 const PI = Math.PI, TWO_PI = PI * 2;
 
@@ -48,6 +48,15 @@ const TREE_META = {
   8: [420, 421], 9: [435, 406], 10: [432, 411], 11: [438, 401], 12: [434, 406], 13: [463, 411], 14: [449, 405],
 };
 const TREE_ASPECT = {}; for (const s in TREE_META) TREE_ASPECT[s] = TREE_META[s][0] / TREE_META[s][1];
+/* 수종(2026-12-28): 실제 사람 나무(realTrees)만 수종 텍스처를 씁니다 — 장식 숲(배경 나무)은 기존 그대로.
+   파일: assets/world3d/v1/species/{cherry,maple,pine,willow}.webp = living-tree B rig 정지 합성 1장(타이트 크롭 · 높이 512 · 밑동=아래 끝).
+   aspect = 크롭 가로/세로(work/world-species-sync-2026-12-28/assets_report.json 실측). classic 은 기존 tree_stageXX. */
+const SPECIES_TEX = {
+  cherry_b: { file: "species/cherry.webp", label: "벚나무", aspect: 456 / 512 },
+  maple_b: { file: "species/maple.webp", label: "단풍나무", aspect: 393 / 512 },
+  pine_b: { file: "species/pine.webp", label: "전나무", aspect: 305 / 512 },
+  willow_b: { file: "species/willow.webp", label: "버드나무", aspect: 406 / 512 },
+};
 /* 장식(배경) 나무 색조 — 이용자 나무(곱셈 1,1,1 = 가장 밝고 따뜻함)보다 짙고 차갑게:
    숲 배경으로 읽히고, 이용자 나무가 그 사이에서 밝게 도드라집니다. 나무마다 색이 조금씩 다릅니다. */
 const DECO_TINTS = [
@@ -1267,6 +1276,30 @@ export async function create({ host, api, flags = {} }) {
   let decoLayers = { lane: 0, vista: 0, cluster: 0, scatter: 0, ridge: 0 };
   let decoWalkCache = null;
   const treeGeo = new THREE.PlaneGeometry(1, 1); treeGeo.translate(0, 0.5, 0);
+
+  /* 수종 텍스처(지연 로드): 그 섹터에 그 수종 실제 나무가 있을 때만 받습니다(classic 유저 0바이트).
+     로드 전에는 classic 텍스처로 그리다가, 도착하면 그 수종 나무들의 uMap 만 바꿉니다(드로우콜 추가 0). */
+  const speciesTextures = {};
+  const speciesTexReady = {};
+  function ensureSpeciesTexture(sp) {
+    const def = SPECIES_TEX[sp];
+    if (!def) return null;
+    if (!speciesTextures[sp]) {
+      let t = null;
+      t = TL.load(ASSET + def.file, () => {
+        speciesTexReady[sp] = true;
+        delete ALPHA_MASKS["sp:" + sp];
+        for (const tr of realTrees) if (tr.tree_species === sp && tr.mat) tr.mat.uniforms.uMap.value = t;
+      }, undefined, () => { texFailures.push(def.file); });
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+      t.premultiplyAlpha = true;
+      t.anisotropy = Math.min(tier === "low" ? 2 : 8, renderer.capabilities.getMaxAnisotropy());
+      speciesTextures[sp] = t;
+    }
+    return speciesTexReady[sp] ? speciesTextures[sp] : null;
+  }
+  function speciesTextureFor(sp) { return (sp !== "classic" && speciesTexReady[sp]) ? speciesTextures[sp] : null; }
 
   let currentSector = 0;
   let realTrees = [];      // 현재 섹터의 DB 나무(빌보드)
@@ -2959,7 +2992,7 @@ export async function create({ host, api, flags = {} }) {
   function makeTreeBill(tree) {
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        uMap: { value: treeTextures[tree.tree_stage] },
+        uMap: { value: speciesTextureFor(tree.tree_species) || treeTextures[tree.tree_stage] },
         uTime: { value: 0 }, uCam: { value: camera.position }, uWind: { value: 1.0 },
         uBreezeT: { value: 0 }, uBreezePeriod: { value: BREEZE_PERIOD }, uBreezeAmp: { value: BREEZE_AMP },
         uBreezeLag: { value: new THREE.Vector2(BREEZE_LAG_X, BREEZE_LAG_Z) },
@@ -3002,7 +3035,7 @@ export async function create({ host, api, flags = {} }) {
       tree_stage: clamp(Math.round(Number(row.tree_stage) || 1), 1, 14),
       record_days: Math.max(0, Math.round(Number(row.record_days) || 0)),
       trait_key: String(row.trait_key || "sparkling_fruit"),
-      tree_species: normalizeTreeSpecies(row.tree_species),   // 수종 2차 준비(get_world_trees 추가 컬럼 · 모르는 값→classic · 아직 스프라이트 분기 없음)
+      tree_species: normalizeTreeSpecies(row.tree_species),   // 수종(2026-12-28): 실제 사람 나무 빌보드 텍스처 분기에 사용
       cheer_count: Math.max(0, Math.round(Number(row.cheer_count) || 0)),
       slot_id: slotIdFor(parsed.sector, parsed.localKey),
       sector_idx: parsed.sector,
@@ -3048,6 +3081,7 @@ export async function create({ host, api, flags = {} }) {
       out.push({
         user_id: String(el.dataset.userId || ""), garden_name: name,
         tree_stage: m ? Number(m[1]) : 1, record_days: days, trait_key: el.dataset.trait || "sparkling_fruit",
+        tree_species: normalizeTreeSpecies(el.dataset.treeSpecies),
         cheer_count: cheer, slot_id: slotIdFor(sector, parsed.localKey), sector_idx: sector, local_key: parsed.localKey, zone: parsed.zone,
       });
     });
@@ -3344,11 +3378,13 @@ export async function create({ host, api, flags = {} }) {
       if (!a || used.has(row.local_key)) continue;
       used.add(row.local_key);
       const stage = clamp(row.tree_stage, 1, 14);
+      const species = normalizeTreeSpecies(row.tree_species);
+      if (SPECIES_TEX[species]) ensureSpeciesTexture(species);
       const meta = TREE_META[stage];
       const h = heightForStage(stage);
-      const w = h * meta[0] / meta[1];
+      const w = h * (SPECIES_TEX[species] ? SPECIES_TEX[species].aspect : meta[0] / meta[1]);
       const y = a.h;
-      const tree = { ...row, tree_stage: stage, x: a.x, z: a.z, y, h, w, slotKey: row.local_key, phase: hashString(row.user_id) % 628 / 100, bounce: 0, bv: 0, fade: 1, fadeTarget: 1 };
+      const tree = { ...row, tree_stage: stage, tree_species: species, x: a.x, z: a.z, y, h, w, slotKey: row.local_key, phase: hashString(row.user_id) % 628 / 100, bounce: 0, bv: 0, fade: 1, fadeTarget: 1 };
       realTrees.push(tree);
       makeTreeBill(tree);
     }
@@ -3759,15 +3795,16 @@ export async function create({ host, api, flags = {} }) {
 
   /* ---- Picking ---- */
   const ALPHA_MASKS = {};
-  function alphaAt(stage, u, v) {
-    let mk = ALPHA_MASKS[stage];
+  function alphaAt(key, u, v) {
+    let mk = ALPHA_MASKS[key];
     if (!mk) {
-      const img = treeTextures[stage]?.image, S = 64;
+      const spKey = typeof key === "string" && key.startsWith("sp:") ? key.slice(3) : "";
+      const img = (spKey ? speciesTextures[spKey]?.image : treeTextures[key]?.image), S = 64;
       const c = document.createElement("canvas"); c.width = c.height = S; const g = c.getContext("2d");
       if (img && img.width) g.drawImage(img, 0, 0, S, S);
       const d = g.getImageData(0, 0, S, S).data, m = new Uint8Array(S * S);
       for (let i = 0; i < S * S; i++) m[i] = d[i * 4 + 3];
-      mk = ALPHA_MASKS[stage] = { m, S };
+      mk = ALPHA_MASKS[key] = { m, S };
     }
     const ix = clamp(Math.floor(u * mk.S), 0, mk.S - 1), iy = clamp(Math.floor((1 - v) * mk.S), 0, mk.S - 1);
     return mk.m[iy * mk.S + ix];
@@ -3795,7 +3832,7 @@ export async function create({ host, api, flags = {} }) {
       _v4.copy(_ray.ray.origin).addScaledVector(_ray.ray.direction, t);
       const uu = ((_v4.x - tr.x) * _v3.x + (_v4.z - tr.z) * _v3.z) / tr.w + 0.5;
       const vv = (_v4.y - baseY) / tr.h;
-      if (uu > 0.03 && uu < 0.97 && vv > 0.02 && vv < 0.99 && alphaAt(tr.tree_stage, uu, vv) > 32) { best = { kind: "tree", tree: tr }; bestT = t; }
+      if (uu > 0.03 && uu < 0.97 && vv > 0.02 && vv < 0.99 && alphaAt(tr.tree_species !== "classic" && speciesTexReady[tr.tree_species] ? "sp:" + tr.tree_species : tr.tree_stage, uu, vv) > 32) { best = { kind: "tree", tree: tr }; bestT = t; }
     }
     if (best) return best;
     /* 빈 자리: 화면에 투영한 자리 링 주변 또는 「＋ 빈 자리」 이름표 주변을 탭하면 집음 */
@@ -4521,7 +4558,7 @@ export async function create({ host, api, flags = {} }) {
       const yawOff = wrapAngle(cam.yaw - headingAt(tN));
       return {
         version: VERSION, tier, softwareGL, sector: currentSector, time: timeSlot,
-        trees: realTrees.length, emptySlots: emptySlots.length, built: lastBuilt,
+        trees: realTrees.length, speciesTexReady: Object.keys(speciesTexReady), speciesTex: Object.keys(speciesTextures), emptySlots: emptySlots.length, built: lastBuilt,
         deco: lastBuilt.deco, decoLayers: lastBuilt.decoLayers,
         calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
         fps: Math.round(fpsAvg), frameMs: Math.round(frameMsAvg * 10) / 10,
@@ -4555,7 +4592,7 @@ export async function create({ host, api, flags = {} }) {
         return realTrees.map((t) => {
           _pr.set(t.x, t.y + t.h * 0.5, t.z).project(camera);
           const { w, h } = viewportSize();
-          return { user: t.user_id, name: t.garden_name, slot: t.slotKey, stage: t.tree_stage, x: t.x, z: t.z, h: t.h, w: t.w, fade: Math.round(t.fade * 100) / 100, screen: [Math.round((_pr.x + 1) * 0.5 * w), Math.round((1 - _pr.y) * 0.5 * h)], visible: _pr.z < 1 };
+          return { user: t.user_id, name: t.garden_name, slot: t.slotKey, stage: t.tree_stage, species: t.tree_species, tex: (t.mat && t.mat.uniforms.uMap.value === speciesTextures[t.tree_species]) ? SPECIES_TEX[t.tree_species].file : ("tree_" + String(t.tree_stage).padStart(2, "0") + ".webp"), x: t.x, z: t.z, h: t.h, w: t.w, fade: Math.round(t.fade * 100) / 100, screen: [Math.round((_pr.x + 1) * 0.5 * w), Math.round((1 - _pr.y) * 0.5 * h)], visible: _pr.z < 1 };
         });
       },
       listSlots() {

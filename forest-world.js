@@ -28,7 +28,7 @@
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v6-6";
+const WORLD_MODULE_VERSION = "forest-world-v6-7";
 const SECTOR_W = 3200;
 const WORLD_H = 1700;
 const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
@@ -154,6 +154,35 @@ const TREE_CROWN_TOP = {
 function crownTopFraction(stage) {
   const n = clamp(Math.round(Number(stage) || 1), 1, 14);
   return TREE_CROWN_TOP[n] ?? 0.06;
+}
+
+/* 수종(2026-12-28): 내 정원(living-tree-rig.js)에서 고른 수종을 모두의 숲 2D 나무에도 그립니다.
+   classic = 기존 숲나무(tree_stageXX). 나머지 4종은 완성 그림 1장(500×500, classic 과 같은 밑동 프레임)을
+   성장 단계 배율로 그립니다. */
+const TREE_SPECIES = {
+  cherry_b: { label: "벚나무", asset: "assets/living-tree/cherry/world.webp" },
+  maple_b: { label: "단풍나무", asset: "assets/living-tree/maple/world.webp" },
+  pine_b: { label: "전나무", asset: "assets/living-tree/pine/world.webp" },
+  willow_b: { label: "버드나무", asset: "assets/living-tree/willow/world.webp" },
+};
+function normalizeTreeSpecies(v) {
+  const s = String(v || "").trim();
+  return TREE_SPECIES[s] ? s : "classic";
+}
+function speciesAssetFor(species) {
+  const sp = TREE_SPECIES[species];
+  return sp ? sp.asset : "";
+}
+/* 내 정원(living-tree-rig.js)의 STAGE_SCALE 과 같은 성장 단계 배율(0.46~1.0). */
+const SPECIES_STAGE_SCALE = [0.46, 0.52, 0.58, 0.64, 0.70, 0.78, 0.88, 0.94, 0.97, 1.0, 1.0, 1.0, 1.0, 1.0];
+function speciesStageScale(stage) {
+  const n = clamp(Math.round(Number(stage) || 1), 1, 14);
+  return SPECIES_STAGE_SCALE[n - 1];
+}
+/* 수종 완성 그림(world.webp, 500×500 · 밑동 y=480 · 성숙 높이 443px)의 실제 잎 꼭대기 비율. */
+const SPECIES_BASE_Y = 480 / 500, SPECIES_FIT_H = 443 / 500;
+function speciesCrownTopFraction(stage) {
+  return Math.max(0, SPECIES_BASE_Y - SPECIES_FIT_H * speciesStageScale(stage));
 }
 
 /* 6가지 마음 스탬프 (서버 허용 키와 1:1) — 'warm'은 기존 기록 호환용 기본값 */
@@ -1094,7 +1123,18 @@ function paintWorldImageCanvas(canvas) {
       if (!g) return;
       g.imageSmoothingEnabled = true;
       if ("imageSmoothingQuality" in g) g.imageSmoothingQuality = "high";
-      g.drawImage(res.src, 0, 0, size, size);
+      /* 수종(벚·단풍·전나무·버드나무): 완성 그림 1장을 성장 단계 배율로 밑동(판의 96% 지점) 고정 확대·축소 */
+      const spScale = Number(canvas.dataset.speciesScale) || 0;
+      if (spScale > 0 && spScale < 0.999) {
+        const by = size * SPECIES_BASE_Y;
+        g.save();
+        g.translate(size / 2, by);
+        g.scale(spScale, spScale);
+        g.drawImage(res.src, -size / 2, -by, size, size);
+        g.restore();
+      } else {
+        g.drawImage(res.src, 0, 0, size, size);
+      }
       return;
     }
     /* width:100%; height:auto 였던 <img> 와 같은 비율 박스 */
@@ -2519,6 +2559,8 @@ function loveSparklesMarkup(tier, seed) {
 function buildTreeElement(tree) {
   const trait = traitFor(tree.trait_key, tree.trait_label);
   const stage = stageFor(tree.tree_stage);
+  const species = normalizeTreeSpecies(tree.tree_species);
+  const speciesAsset = speciesAssetFor(species);
   const isMe = state.me.loggedIn && tree.user_id === state.me.userId;
   const art = treeArtSize(tree);
   const crownFactor = tree.tree_stage <= 3 ? 0.36 : tree.tree_stage <= 6 ? 0.54 : tree.tree_stage <= 9 ? 0.7 : 0.82;
@@ -2543,13 +2585,16 @@ function buildTreeElement(tree) {
   el.dataset.trait = trait.key;
   el.dataset.traitCls = trait.cls;
   el.dataset.loveTier = String(loveTier.key);
+  el.dataset.treeSpecies = species;
+  if (species !== "classic") el.classList.add(`is-species-${species}`);
   el.style.left = `${tree.x_pct}%`;
   el.style.top = `${tree.y_pct}%`;
   el.style.zIndex = String(Math.round(tree.y_pct * 10));
   el.style.setProperty("--art", `${art}px`);
   el.style.setProperty("--crown-y", `${Math.round(-art * crownFactor)}px`);
   /* 2단계: 이웃 뱃지는 스프라이트의 투명 여백을 건너뛰고 나무의 실제 잎 꼭대기(위에서 2%)에 붙습니다. */
-  el.style.setProperty("--badge-y", `${-Math.round(art * (0.964 - crownTopFraction(tree.tree_stage) + 0.02))}px`);
+  const crownTop = species !== "classic" ? speciesCrownTopFraction(tree.tree_stage) : crownTopFraction(tree.tree_stage);
+  el.style.setProperty("--badge-y", `${-Math.round(art * (0.964 - crownTop + 0.02))}px`);
   el.style.setProperty("--sway-dur", `${swayDur}s`);
   el.style.setProperty("--sway-delay", `${swayDelay}s`);
   const propMeta = SIDE_PROP_MAP.get(tree.side_prop);
@@ -2562,7 +2607,7 @@ function buildTreeElement(tree) {
     <span class="world-tree-shadow" aria-hidden="true"></span>
     <span class="world-tree-plate" aria-hidden="true">
       <span class="world-tree-sway">
-        <canvas class="world-tree-sprite" data-sprite-src="${stage.asset}" data-art="${art}" aria-hidden="true"></canvas>
+        <canvas class="world-tree-sprite" data-sprite-src="${speciesAsset || stage.asset}" data-art="${art}"${speciesAsset ? ` data-species="${species}" data-species-scale="${speciesStageScale(tree.tree_stage)}"` : ""} aria-hidden="true"></canvas>
       </span>
     </span>
     <span class="world-tree-particles" aria-hidden="true">${particlesMarkup(tree, trait)}</span>
@@ -3466,6 +3511,7 @@ function normalizeTree(row) {
     record_days: Math.max(0, Math.round(Number(row.record_days) || 0)),
     trait_key: TRAITS[row.trait_key] ? row.trait_key : "sparkling_fruit",
     trait_label: String(row.trait_label || (TRAITS.sparkling_fruit.icon + " " + TRAITS.sparkling_fruit.label)).slice(0, 40),
+    tree_species: normalizeTreeSpecies(row.tree_species),
     decorations: Array.isArray(row.decorations) ? row.decorations.filter((k) => DECORATIONS[k]).slice(0, 3) : [],
     slot_id: parsed.slotId,
     sector_idx: parsed.sector,
@@ -4736,7 +4782,7 @@ function openVisitCard(userId) {
   els.cardTrait.textContent = tree.trait_label || `${trait.icon} ${trait.label}`;
   els.cardTrait.dataset.trait = trait.key;
   if (els.cardPortrait) els.cardPortrait.dataset.trait = trait.key;
-  if (els.cardPortraitImg) els.cardPortraitImg.src = stage.asset;
+  if (els.cardPortraitImg) els.cardPortraitImg.src = speciesAssetFor(tree.tree_species) || stage.asset;
   els.cardDesc.textContent = trait.desc;
   els.cardStage.textContent = `${tree.tree_stage}단계 · ${stage.label}`;
   els.cardDays.textContent = `마음 ${tree.record_days}일째`;
