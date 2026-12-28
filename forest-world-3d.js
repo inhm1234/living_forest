@@ -1,5 +1,9 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v6)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v7)
+ *
+ *  산들바람(2026-12-28 · living-tree-2026-12-28-1): 장식 숲(InstancedMesh)과 실제 사람 나무 빌보드에
+ *  A 방식 한 방향(+X) 산들바람 파도를 넣었습니다 — 고요 → 산들바람 → 고요, 위치 기반 시차, 밑동 고정(uv.y²).
+ *  좌우 왕복·물결 없음(uBreeze=1 인 장식 나무·사람 나무에만 적용, 소품·새싹은 기존 바람 그대로).
  *
  *  함께 걷기(2026-12-27 · 6.6절): 다른 방문자의 여행자가 실시간으로 함께 보이고(닉네임·캐릭터만 · 일기 0),
  *  먼저 다녀간 사람의 익명 발자국(5m 격자·30분 버킷)이 길 위에 은은하게 남으며, 「모습 숨기기」로 내 모습·발자국을 끌 수 있습니다.
@@ -34,7 +38,7 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v6";
+export const VERSION = "world3d-v7";
 const ASSET = "./assets/world3d/v1/";
 const PI = Math.PI, TWO_PI = PI * 2;
 
@@ -138,6 +142,20 @@ const CAM_PITCH_MIN = -0.44, CAM_PITCH_MAX = -0.07;
 const CAM_LOOK_H = 1.28;            // 카메라가 겨냥하는 캐릭터 위 기준 높이(m)
 const CAM_AHEAD = 2.2;              // 시선을 앞쪽으로 살짝 — 앞쪽 숲·오솔길·나무가 시원하게 펼쳐짐
 const CAM_POS_FOLLOW = 7.5;         // 카메라 위치 추종(1/s)
+/* 모두의 숲 3D 산들바람(2026-12-28 · A 방식): 한 방향 +X만, 위치 기반 시차 파도, 고요→산들바람→고요.
+   · 주기 11.5s 중 산들바람은 약 4.6s(상승 0.9s·유지 1.45s·하강 2.25s) — 나머지 약 6.9s는 문자 그대로 고요.
+   · +X 1m당 0.06s 시차 → 화면을 가로지르는 파도(약 30m = 1.8s). 최대 기울기 0.9×aSway(수관 꼭대기 ≈ 0.17m, 화면 약 2~4px).
+   · 사람 나무·장식 나무만(uBreeze=1). 풀·꽃·새싹 등 소품은 기존 바람 그대로 둡니다. */
+const BREEZE_PERIOD = 11.5;
+const BREEZE_AMP = 0.9;
+const BREEZE_LAG_X = 0.06;
+const BREEZE_LAG_Z = 0.02;
+function breezeGustAt(t, x, z) {
+  const mod = (a, b) => a - b * Math.floor(a / b);
+  const bp = mod(t - (x * BREEZE_LAG_X + z * BREEZE_LAG_Z), BREEZE_PERIOD);
+  const ss = (a, b, v) => { const k = Math.min(1, Math.max(0, (v - a) / (b - a))); return k * k * (3 - 2 * k); };
+  return ss(0.0, 0.9, bp) * (1.0 - ss(2.35, 4.60, bp));
+}
 const CAM_LOOK_FOLLOW = 9.0;        // 시선 추종(1/s)
 const CAM_YAW_FOLLOW = 7.0;         // 드래그 시선 추종(1/s) — 기존 어지러움 완화 값 유지
 /* 뒤로 걷기 카메라 정렬(2026-12-28): 진행 방향이 카메라 정면과 반대일 때만 시선을 아주 천천히 진행 방향으로 돌립니다.
@@ -754,17 +772,27 @@ export async function create({ host, api, flags = {} }) {
   const BILL_VS = `
     attribute vec3 aPos; attribute vec2 aScale; attribute vec3 aTint; attribute float aPhase; attribute float aSway; attribute float aBounce;
     uniform vec3 uCam; uniform float uTime; uniform float uWind;
+    uniform float uBreeze, uBreezeT, uBreezePeriod, uBreezeAmp; uniform vec2 uBreezeLag;
     varying vec2 vUv; varying float vFogDepth; varying vec3 vTint;
     void main(){
       vUv = uv; vTint = aTint;
       float t = uTime;
       float bend = uv.y * uv.y;
-      float w1 = sin(t*1.15 + aPos.x*0.33 + aPos.z*0.27 + aPhase);
-      float w2 = sin(t*1.9 + aPos.x*0.71 + aPos.z*0.53 + aPhase*1.7);
-      float w3 = sin(t*3.3 + uv.x*7.0 + aPos.z*1.9 + aPhase*2.3);
-      vec2 windDir = vec2(0.82, 0.38);
-      vec2 off = windDir * ((w1*0.72 + w2*0.28) * aSway * uWind * bend);
-      off += vec2(-windDir.y, windDir.x) * (w3 * 0.14 * aSway * uWind * uv.y * bend);
+      vec2 off = vec2(0.0);
+      if (uBreeze > 0.5) {
+        /* A 방식 산들바람: +X 한 방향 · 위치 기반 시차 → 고요 → 산들바람 → 고요 (왕복·물결 0) */
+        float bp = mod(uBreezeT - (aPos.x * uBreezeLag.x + aPos.z * uBreezeLag.y), uBreezePeriod);
+        float g = smoothstep(0.0, 0.9, bp) * (1.0 - smoothstep(2.35, 4.60, bp));
+        float ampK = 1.0 + 0.08 * sin(aPhase * 2.0 + 0.6);
+        off = vec2(g * aSway * uWind * uBreezeAmp * ampK * bend, 0.0);
+      } else {
+        float w1 = sin(t*1.15 + aPos.x*0.33 + aPos.z*0.27 + aPhase);
+        float w2 = sin(t*1.9 + aPos.x*0.71 + aPos.z*0.53 + aPhase*1.7);
+        float w3 = sin(t*3.3 + uv.x*7.0 + aPos.z*1.9 + aPhase*2.3);
+        vec2 windDir = vec2(0.82, 0.38);
+        off = windDir * ((w1*0.72 + w2*0.28) * aSway * uWind * bend);
+        off += vec2(-windDir.y, windDir.x) * (w3 * 0.14 * aSway * uWind * uv.y * bend);
+      }
       float b = aBounce;
       float sy = aScale.y * (1.0 + b*0.09);
       float sx = aScale.x * (1.0 - b*0.05);
@@ -803,6 +831,8 @@ export async function create({ host, api, flags = {} }) {
     const mat = new THREE.ShaderMaterial({
       uniforms: {
         uMap: { value: texture }, uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uWind: { value: 1.0 },
+        uBreeze: { value: opt.breeze ? 1.0 : 0.0 }, uBreezeT: { value: 0 }, uBreezePeriod: { value: BREEZE_PERIOD }, uBreezeAmp: { value: BREEZE_AMP },
+        uBreezeLag: { value: new THREE.Vector2(BREEZE_LAG_X, BREEZE_LAG_Z) },
         uTint: { value: new THREE.Color(MOODS.day.tint) }, uWarm: { value: new THREE.Color(MOODS.day.warm) }, uWarmAmt: { value: MOODS.day.warmAmt },
         uFogColor: { value: new THREE.Color(MOODS.day.fog) }, uFogDensity: { value: MOODS.day.fogDensity },
         uAlphaTest: { value: opt.alphaTest !== undefined ? opt.alphaTest : 0.16 },
@@ -869,17 +899,17 @@ export async function create({ host, api, flags = {} }) {
   const TREE_VS = `
     uniform vec3 uOrigin; uniform vec2 uScale; uniform float uPhase, uSway, uBounce;
     uniform vec3 uCam; uniform float uTime; uniform float uWind;
+    uniform float uBreezeT, uBreezePeriod, uBreezeAmp; uniform vec2 uBreezeLag;
     varying vec2 vUv; varying float vFogDepth;
     void main(){
       vUv = uv;
       float t = uTime;
       float bend = uv.y * uv.y;
-      float w1 = sin(t*1.15 + uOrigin.x*0.33 + uOrigin.z*0.27 + uPhase);
-      float w2 = sin(t*1.9 + uOrigin.x*0.71 + uOrigin.z*0.53 + uPhase*1.7);
-      float w3 = sin(t*3.3 + uv.x*7.0 + uOrigin.z*1.9 + uPhase*2.3);
-      vec2 windDir = vec2(0.82, 0.38);
-      vec2 off = windDir * ((w1*0.72 + w2*0.28) * uSway * uWind * bend);
-      off += vec2(-windDir.y, windDir.x) * (w3 * 0.14 * uSway * uWind * uv.y * bend);
+      /* A 방식 산들바람: 사람 나무도 +X 한 방향 · 위치 기반 시차 · 밑동 고정(uv.y²) — 고요 → 산들바람 → 고요 */
+      float bp = mod(uBreezeT - (uOrigin.x * uBreezeLag.x + uOrigin.z * uBreezeLag.y), uBreezePeriod);
+      float g = smoothstep(0.0, 0.9, bp) * (1.0 - smoothstep(2.35, 4.60, bp));
+      float ampK = 1.0 + 0.06 * sin(uPhase * 2.0 + 0.4);
+      vec2 off = vec2(g * uSway * uWind * uBreezeAmp * ampK * bend, 0.0);
       float b = uBounce;
       float sy = uScale.y * (1.0 + b*0.09);
       float sx = uScale.x * (1.0 - b*0.05);
@@ -2931,6 +2961,8 @@ export async function create({ host, api, flags = {} }) {
       uniforms: {
         uMap: { value: treeTextures[tree.tree_stage] },
         uTime: { value: 0 }, uCam: { value: camera.position }, uWind: { value: 1.0 },
+        uBreezeT: { value: 0 }, uBreezePeriod: { value: BREEZE_PERIOD }, uBreezeAmp: { value: BREEZE_AMP },
+        uBreezeLag: { value: new THREE.Vector2(BREEZE_LAG_X, BREEZE_LAG_Z) },
         uOrigin: { value: new THREE.Vector3(tree.x, tree.y - tree.h * 0.012, tree.z) },
         uScale: { value: new THREE.Vector2(tree.w, tree.h) },
         uPhase: { value: tree.phase }, uSway: { value: 0.10 + tree.h * 0.030 }, uBounce: { value: 0 },
@@ -3046,7 +3078,7 @@ export async function create({ host, api, flags = {} }) {
     for (let s = 1; s <= 14; s++) {
       const items = byStage[s] || [];
       if (!items.length) { if (decoPools[s]) decoPools[s].set([]); continue; }
-      if (!decoPools[s]) decoPools[s] = makeBillPool(treeTextures[s], { name: "deco_" + s, alphaTest: 0.17, shadeBottom: 0.74, shadeTop: 0.985, renderOrder: 4 });
+      if (!decoPools[s]) decoPools[s] = makeBillPool(treeTextures[s], { name: "deco_" + s, alphaTest: 0.17, shadeBottom: 0.74, shadeTop: 0.985, renderOrder: 4, breeze: true });
       decoPools[s].set(items.map((it) => {
         const pal = it.layer === "ridge" ? DECO_RIDGE_TINTS : DECO_TINTS;
         return { x: it.x, z: it.z, w: it.w, h: it.h, phase: it.phase, sway: it.sway, tint: pal[it.tint % pal.length] };
@@ -4166,7 +4198,10 @@ export async function create({ host, api, flags = {} }) {
     skyMat.uniforms.uTime.value = t;
     for (const k2 in propPools) { const u = propPools[k2].mat.uniforms; u.uTime.value = t; u.uCam.value.copy(camera.position); }
     for (const s in decoPools) { const u = decoPools[s].mat.uniforms; u.uTime.value = t; u.uCam.value.copy(camera.position); }
-    for (const m of treeMaterials) { m.uniforms.uTime.value = t; m.uniforms.uCam.value.copy(camera.position); }
+    /* 모두의 숲 산들바람(A 방식): 장식 나무·사람 나무 빌보드에만 한 방향(+X) 파도 시간을 흘려보냄 */
+    const breezeT = reducedMotion ? 0 : t;
+    for (const m of billMaterials) { if (m.uniforms.uBreezeT) m.uniforms.uBreezeT.value = breezeT; }
+    for (const m of treeMaterials) { m.uniforms.uTime.value = t; m.uniforms.uCam.value.copy(camera.position); if (m.uniforms.uBreezeT) m.uniforms.uBreezeT.value = breezeT; }
 
     if (godRayMat) { godRayMat.uniforms.uTime.value = t; godRayMat.uniforms.uCam.value.copy(camera.position); }
 
@@ -4732,6 +4767,13 @@ export async function create({ host, api, flags = {} }) {
       },
       renderNow() { updateScene(T, 0.016); render(); },
       snapFades() { updateFades(1, true); for (const t of realTrees) if (t.mat) t.mat.uniforms.uFade.value = clamp(t.fade, 0.0001, 1); stepMood(1); render(); return realTrees.map((t) => [t.garden_name, Math.round(t.fade * 100) / 100]); },
+      breezeAt(x, z) { return breezeGustAt(T, Number(x) || 0, Number(z) || 0); },
+      breeze() {
+        const mats = [];
+        for (const s in decoPools) mats.push({ name: "deco_" + s, count: decoPools[s].count, breeze: decoPools[s].mat.uniforms.uBreeze ? decoPools[s].mat.uniforms.uBreeze.value : 0, t: decoPools[s].mat.uniforms.uBreezeT ? decoPools[s].mat.uniforms.uBreezeT.value : null });
+        for (const tr of realTrees) if (tr.mat) mats.push({ name: "tree_" + tr.slotKey, count: 1, breeze: 1, t: tr.mat.uniforms.uBreezeT ? tr.mat.uniforms.uBreezeT.value : null });
+        return { T: Math.round(T * 1000) / 1000, period: BREEZE_PERIOD, amp: reducedMotion ? 0 : BREEZE_AMP, lagX: BREEZE_LAG_X, lagZ: BREEZE_LAG_Z, gustOrigin: Math.round(breezeGustAt(T, 0, 0) * 1000) / 1000, gustPlus10: Math.round(breezeGustAt(T, 10, 0) * 1000) / 1000, gustMinus10: Math.round(breezeGustAt(T, -10, 0) * 1000) / 1000, mats };
+      },
       constants: { EYE_H, PITCH_BASE, YAW_LIMIT, WALK_M_PER_PX, WALK_INERTIA, ZOOM_MIN, ZOOM_MAX, FADE_ALPHA, WATER_FLOOR, pathLen: walkPath.total, ZONE_WALK,
         YAW_DRAG_FRAC, YAW_FOLLOW, WALK_FOLLOW, PATH_TURN_FOLLOW, PATH_TURN_MAX, BOB_AMP, BOB_RATE, WARM_NEAR, WARM_FULL, WARM_MAX_CHIPS, TAG_FAR, SLOT_HINT_NEAR, SLOT_HINT_FULL,
         CHAR_ASPECT, CHAR_H, CHAR_WALK_SPEED, CHAR_DASH_SPEED, CHAR_TURN_RATE, CHAR_STEP_RATE, CHAR_HOP_H, CHAR_TILT, CHAR_BREATH_RATE, CHAR_SHADOW_SIZE,

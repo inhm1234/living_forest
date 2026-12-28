@@ -13121,6 +13121,8 @@ function bindGuestPreviewControls() {
     "#treeCallHitbox", "#treeImage", "#forestPetHitbox", "#b1ApprToggle",
     "#openGardenDecorate", "#gardenDecorateControls", "#gardenInventoryManager", "#foundItemsLayer",
     "#openForestWorld",
+    // 수종 전환(2026-12-28 · living-tree): 기기 안 localStorage에만 저장하는 체험 — 맛보기에서도 허용(DB 쓰기 0)
+    "#livingTreeSwitch", "#livingTreePopover",
   ].join(", ");
   els.gardenApp?.addEventListener("click", (event) => {
     if (!guestPreviewActive) return;
