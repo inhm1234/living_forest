@@ -35,6 +35,7 @@
 
 /* 3D가 그려지는 동안에는 2D 레이어만 display:none 으로 잠급니다(삭제하지 않음 → 2D 상태·핸들러 그대로). */
 .world-shell.is-world3d .world-backdrop,
+.world-shell.is-world3d .world-art-canvas,
 .world-shell.is-world3d .world-stage,
 .world-shell.is-world3d .world-tint,
 .world-shell.is-world3d .world-weather { display: none !important; }

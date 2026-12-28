@@ -28,7 +28,7 @@
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v6-4";
+const WORLD_MODULE_VERSION = "forest-world-v6-5";
 const SECTOR_W = 3200;
 const WORLD_H = 1700;
 const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
@@ -614,27 +614,15 @@ function worldTemplate() {
 
       <div class="world-viewport" id="worldViewport" tabindex="0" aria-label="모두의 숲 캔버스. 끌어서 둘러보고, 나무를 눌러 관찰할 수 있어요.">
         <div class="world-backdrop" aria-hidden="true">
-          <div class="world-sky">
-            <span class="world-sky-glow"></span>
-            <span class="world-sun"></span>
-            <span class="world-moon"></span>
-            <span class="world-stars" id="worldStars"></span>
-          </div>
-          <div class="world-clouds" id="worldClouds"></div>
-          <div class="world-aurora" id="worldAurora" aria-hidden="true"><i></i><i></i><i></i></div>
-          <div class="world-festival-fireflies" id="worldFestivalFireflies" aria-hidden="true"></div>
+          <canvas class="world-scene-canvas" id="worldSkyCanvas"></canvas>
         </div>
+        <canvas class="world-art-canvas" id="worldArtCanvas" aria-hidden="true"></canvas>
         <div class="world-stage" id="worldStage" data-time="day" style="width:${MIN_SECTORS * SECTOR_W}px">
           <div class="world-sectors" id="worldSectors"></div>
         </div>
         <div class="world-tint" aria-hidden="true"></div>
         <div class="world-weather" id="worldWeatherLayer" data-weather="clear" aria-hidden="true">
-          <span class="world-weather-sky"></span>
-          <div class="world-weather-frost"></div>
-          <div class="world-snow" id="worldSnowLayer"></div>
-          <div class="world-rain" id="worldRainLayer"></div>
-          <div class="world-leaf-umbrellas" id="worldLeafUmbrellas"></div>
-          <div class="world-meteors" id="worldMeteorLayer"></div>
+          <canvas class="world-weather-canvas" id="worldWeatherCanvas"></canvas>
         </div>
       </div>
 
@@ -766,51 +754,838 @@ function worldTemplate() {
   </section>`;
 }
 
-/* ---------------- 배경: 하늘 · 구름 · 별 (화면 고정) ---------------- */
+/* =========================================================
+ * 배경: 하늘 · 해/달 · 별 · 구름 · 날씨 · 섹터 아트 — 전부 <canvas> (화면 고정)
+ *  · 2026-12-28 삼성 인터넷 강제 다크(스마트 다크) 대응:
+ *    강제 다크는 CSS/DOM 색을 자체 변환하지만 <canvas> 픽셀은 건드리지 않습니다.
+ *    → 하늘 그라디언트·구름·해/달·별·오로라·반딧불(#worldSkyCanvas, z0),
+ *      섹터 배경 SVG를 구워 그린 아트(#worldArtCanvas, z1),
+ *      눈송이·보슬비·잎 우산·유성우·서리(#worldWeatherCanvas, z15)를 캔버스에 직접 그립니다.
+ *  · 수치·좌표·시간대 팔레트는 기존 forest-world.css 값과 같습니다(아침/낮/노을/밤).
+ * ========================================================= */
+
+const TAU = Math.PI * 2;
+const ART_SFX = "-art";
+const CLOUD_PAD = 24;
+const ART_ASSET_RE = /href="(assets\/[^"]+\.webp)"/g;
+
+/* 섹터 아트 SVG 안에서만 쓰는 규칙 — forest-world.css 의 .wf-* 규칙과 같은 값
+   (강제 다크 변환을 받지 않는 이미지로 굽기 위해 SVG 안에 규칙을 함께 넣습니다) */
+const ART_SVG_RULES = `
+.wf-prop-shadow{fill:rgba(24, 54, 36, 0.18)}
+.wf-wood-dark{fill:var(--wf-wood-dark)}
+.wf-wood-light{fill:var(--wf-wood-light);stroke:var(--wf-wood-dark);stroke-width:2.5;stroke-linejoin:round}
+.wf-wood-mark{fill:none;stroke:var(--wf-wood-dark);stroke-width:3;stroke-linecap:round;opacity:.5}
+.wf-bench{fill:var(--wf-bench)}
+.wf-prop-grass,.wf-flower-stem,.wf-reed-stem,.wf-reed-leaf{fill:none;stroke:var(--wf-tuft);stroke-linecap:round}
+.wf-prop-grass{stroke-width:3;opacity:.72}
+.wf-flower-stem{stroke-width:2.4;opacity:.8}
+.wf-reed-stem{stroke-width:3}
+.wf-reed-leaf{stroke-width:3.4;opacity:.82}
+.wf-reed-head{fill:var(--wf-reed)}
+.wf-stone-body{fill:var(--wf-stone-1);stroke:var(--wf-stone-2);stroke-width:2.5}
+.wf-stone-highlight{fill:#ffffff;opacity:.5}
+.wf-stone-ripple{fill:none;stroke:rgba(255, 255, 255, 0.62);stroke-width:3}
+.wf-mush-stem{fill:var(--wf-mush-stem)}
+.wf-mush-cap{fill:var(--wf-mush-cap);stroke:rgba(255, 255, 255, 0.5);stroke-width:2}
+.wf-mush-cap2{fill:var(--wf-mush-cap2);stroke:rgba(255, 255, 255, 0.45);stroke-width:1.6}
+.wf-mush-dot{fill:#ffffff;opacity:.8}
+.wf-prop-sparkle{fill:rgba(255, 255, 255, 0.9)}
+.wf-far-1{fill:var(--far-1)}
+.wf-far-2{fill:var(--far-2)}
+.wf-far-3{fill:var(--far-3)}
+.wf-hill-soft{opacity:.94}
+.wf-bushes{opacity:.95}
+.wf-moon-grove{opacity:.9}
+.wf-hill-crown{opacity:.82}
+.wf-stream-sparkle{fill:rgba(255, 255, 255, 0.86)}
+.wf-tufts path{stroke:var(--wf-tuft)}
+`;
+
+const SKY_CLOUD_DEFS = [
+  { top: 9, scale: 1.15, dur: 150, delay: -20, op: 0.9 },
+  { top: 17, scale: 0.8, dur: 190, delay: -80, op: 0.78 },
+  { top: 25, scale: 1.35, dur: 230, delay: -130, op: 0.72 },
+  { top: 33, scale: 0.68, dur: 175, delay: -50, op: 0.62 },
+  { top: 6, scale: 0.92, dur: 210, delay: -160, op: 0.8 },
+];
+
+/* 캔버스 장면 런타임 (직렬화 대상 아님 — state 와 분리) */
+const scene = {
+  raf: 0,
+  dpr: 1,
+  cw: 0, ch: 0,
+  skyCtx: null, weatherCtx: null, artCtx: null,
+  palFrom: null, palTo: null, palT0: -1e9,
+  stars: [], fireflies: [],
+  cloudSprites: new Map(),
+  weather: { mode: "clear", heavy: false, narrow: false, snow: [], rain: [], meteors: [], meteorStars: [] },
+  artDirty: true,
+  art: { slot: "", pendingSlot: "", busy: false, token: 0, off: null, offSlot: "", assetPromises: new Map() },
+};
 
 function buildBackdrop() {
   if (state.backdropBuilt) return;
-
-  if (els.stars) {
-    const rnd = seeded(20261221);
-    let html = "";
-    for (let i = 0; i < 46; i += 1) {
-      const x = (rnd() * 100).toFixed(2);
-      const y = (rnd() * 44).toFixed(2);
-      const size = (1.6 + rnd() * 2.8).toFixed(2);
-      const delay = (rnd() * 5).toFixed(2);
-      html += `<i style="left:${x}%;top:${y}%;width:${size}px;height:${size}px;animation-delay:-${delay}s"></i>`;
-    }
-    els.stars.innerHTML = html;
+  const rnd = seeded(20261221);
+  scene.stars = [];
+  for (let i = 0; i < 46; i += 1) {
+    const x = rnd();
+    const y = rnd() * 0.44;
+    const size = 1.6 + rnd() * 2.8;
+    const delay = rnd() * 5;
+    scene.stars.push({ x, y, size, delay });
   }
-
-  if (els.clouds) {
-    const defs = [
-      { top: 9, scale: 1.15, dur: 150, delay: -20, op: 0.9 },
-      { top: 17, scale: 0.8, dur: 190, delay: -80, op: 0.78 },
-      { top: 25, scale: 1.35, dur: 230, delay: -130, op: 0.72 },
-      { top: 33, scale: 0.68, dur: 175, delay: -50, op: 0.62 },
-      { top: 6, scale: 0.92, dur: 210, delay: -160, op: 0.8 },
-    ];
-    els.clouds.innerHTML = defs.map((d) =>
-      `<span class="world-cloud" style="top:${d.top}%;--scale:${d.scale};--dur:${d.dur}s;--delay:${d.delay}s;--op:${d.op}"><i></i><i></i><i></i></span>`
-    ).join("");
+  const frnd = seeded(50722);
+  scene.fireflies = [];
+  for (let i = 0; i < 16; i += 1) {
+    const x = 6 + frnd() * 88;
+    const y = 34 + frnd() * 52;
+    const dur = 3.2 + frnd() * 2.8;
+    const delay = frnd() * 4;
+    scene.fireflies.push({ x: x / 100, y: y / 100, dur, delay });
   }
-
-  if (els.festivalFireflies) {
-    const rnd = seeded(50722);
-    let html = "";
-    for (let i = 0; i < 16; i += 1) {
-      const x = (6 + rnd() * 88).toFixed(2);
-      const y = (34 + rnd() * 52).toFixed(2);
-      const dur = (3.2 + rnd() * 2.8).toFixed(2);
-      const delay = (rnd() * 4).toFixed(2);
-      html += `<span style="left:${x}%;top:${y}%;--dur:${dur}s;--delay:-${delay}s"></span>`;
-    }
-    els.festivalFireflies.innerHTML = html;
-  }
-
   state.backdropBuilt = true;
+}
+
+/* ---------------- 캔버스 도우미: 색 · 시간 · 팔레트 ---------------- */
+
+function easeInOut(t) {
+  return t * t * (3 - 2 * t);
+}
+
+/* 0→1→0 왕복 (CSS animation-direction: alternate + ease-in-out 과 같은 값) */
+function alternate(seconds, dur, delay = 0) {
+  const p = (seconds - delay) / dur;
+  const k = ((p % 2) + 2) % 2;
+  const v = k <= 1 ? k : 2 - k;
+  return easeInOut(v);
+}
+
+function parseCssColor(input) {
+  const s = String(input || "").trim();
+  if (!s) return [0, 0, 0, 0];
+  if (s.charAt(0) === "#") {
+    let h = s.slice(1);
+    if (h.length === 3 || h.length === 4) h = h.split("").map((ch) => ch + ch).join("");
+    const r = parseInt(h.slice(0, 2), 16) || 0;
+    const g = parseInt(h.slice(2, 4), 16) || 0;
+    const b = parseInt(h.slice(4, 6), 16) || 0;
+    const a = h.length >= 8 ? (parseInt(h.slice(6, 8), 16) || 0) / 255 : 1;
+    return [r, g, b, a];
+  }
+  const m = /^rgba?\(([^)]+)\)$/i.exec(s);
+  if (m) {
+    const parts = m[1].split(/[\s,/]+/).filter(Boolean);
+    const num = (v) => (String(v).endsWith("%") ? parseFloat(v) / 100 : parseFloat(v));
+    const r = parseFloat(parts[0]) || 0;
+    const g = parseFloat(parts[1]) || 0;
+    const b = parseFloat(parts[2]) || 0;
+    const a = parts.length > 3 ? num(parts[3]) : 1;
+    return [r, g, b, Number.isFinite(a) ? a : 1];
+  }
+  return [0, 0, 0, 0];
+}
+
+function cssRgb(c, alpha) {
+  const a = alpha == null ? c[3] : alpha;
+  const r = Math.round(clamp(c[0], 0, 255));
+  const g = Math.round(clamp(c[1], 0, 255));
+  const b = Math.round(clamp(c[2], 0, 255));
+  const aa = Math.round(clamp(a, 0, 1) * 1000) / 1000;
+  return aa >= 1 ? `rgb(${r}, ${g}, ${b})` : `rgba(${r}, ${g}, ${b}, ${aa})`;
+}
+
+function lerpColor(a, b, t) {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+}
+
+function readBackdropPalette() {
+  const cs = els.shell ? getComputedStyle(els.shell) : null;
+  if (!cs) return null;
+  const v = (name) => String(cs.getPropertyValue(name) || "").trim();
+  const num = (name, fb) => {
+    const n = parseFloat(v(name));
+    return Number.isFinite(n) ? n : fb;
+  };
+  return {
+    sky1: parseCssColor(v("--sky-1")),
+    sky2: parseCssColor(v("--sky-2")),
+    sky3: parseCssColor(v("--sky-3")),
+    sky4: parseCssColor(v("--sky-4")),
+    ground1: parseCssColor(v("--wf-ground-1")),
+    glow: parseCssColor(v("--sky-glow")),
+    cloud: parseCssColor(v("--cloud-color")),
+    sunOp: num("--sun-op", 1),
+    moonOp: num("--moon-op", 0),
+    starsOp: num("--stars-op", 0),
+  };
+}
+
+function lerpPalette(a, b, t) {
+  if (!a) return b;
+  if (!b) return a;
+  return {
+    sky1: lerpColor(a.sky1, b.sky1, t),
+    sky2: lerpColor(a.sky2, b.sky2, t),
+    sky3: lerpColor(a.sky3, b.sky3, t),
+    sky4: lerpColor(a.sky4, b.sky4, t),
+    ground1: lerpColor(a.ground1, b.ground1, t),
+    glow: lerpColor(a.glow, b.glow, t),
+    cloud: lerpColor(a.cloud, b.cloud, t),
+    sunOp: a.sunOp + (b.sunOp - a.sunOp) * t,
+    moonOp: a.moonOp + (b.moonOp - a.moonOp) * t,
+    starsOp: a.starsOp + (b.starsOp - a.starsOp) * t,
+  };
+}
+
+function paletteSig(p) {
+  return p ? JSON.stringify([
+    cssRgb(p.sky1), cssRgb(p.sky2), cssRgb(p.sky3), cssRgb(p.sky4), cssRgb(p.ground1), cssRgb(p.glow), cssRgb(p.cloud),
+    Math.round(p.sunOp * 100), Math.round(p.moonOp * 100), Math.round(p.starsOp * 100),
+  ]) : "";
+}
+
+function paletteNow(now) {
+  if (!scene.palTo) return null;
+  const k = clamp((now - scene.palT0) / 600, 0, 1);
+  if (k >= 1) {
+    scene.palFrom = scene.palTo;
+    return scene.palTo;
+  }
+  return lerpPalette(scene.palFrom, scene.palTo, easeInOut(k));
+}
+
+/* 시간대가 바뀌면 CSS 팔레트(--sky-*, --cloud-color …)를 다시 읽어 0.6s 크로스페이드 시작 */
+function syncBackdropPalette() {
+  const next = readBackdropPalette();
+  if (!next) return;
+  const now = performance.now();
+  const cur = paletteNow(now);
+  if (!scene.palTo) {
+    scene.palFrom = next;
+    scene.palTo = next;
+    scene.palT0 = now - 700;
+    return;
+  }
+  if (paletteSig(cur) === paletteSig(next)) return;
+  scene.palFrom = cur || next;
+  scene.palTo = next;
+  scene.palT0 = now;
+}
+
+/* ---------------- 캔버스 크기 · 렌더 루프 ---------------- */
+
+function isWorld3DActive() {
+  return Boolean(els.shell && els.shell.classList.contains("is-world3d"));
+}
+
+function syncSceneCanvasSize() {
+  const { vw, vh } = viewportSize();
+  if (!vw || !vh) return;
+  const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+  const cw = Math.round(vw * dpr);
+  const ch = Math.round(vh * dpr);
+  if (scene.cw === cw && scene.ch === ch && scene.dpr === dpr) return;
+  scene.dpr = dpr;
+  scene.cw = cw;
+  scene.ch = ch;
+  for (const canvas of [els.skyCanvas, els.artCanvas, els.weatherCanvas]) {
+    if (!canvas) continue;
+    canvas.width = cw;
+    canvas.height = ch;
+  }
+  scene.skyCtx = els.skyCanvas ? els.skyCanvas.getContext("2d") : null;
+  scene.artCtx = els.artCanvas ? els.artCanvas.getContext("2d") : null;
+  scene.weatherCtx = els.weatherCanvas ? els.weatherCanvas.getContext("2d") : null;
+  scene.cloudSprites.clear();
+  scene.artDirty = true;
+}
+
+function ensureSceneLoop() {
+  if (scene.raf) return;
+  scene.raf = window.requestAnimationFrame(sceneFrame);
+}
+
+function sceneFrame(ts) {
+  scene.raf = 0;
+  if (!state.open) return;
+  const now = typeof ts === "number" ? ts : performance.now();
+  if (!isWorld3DActive() && els.skyCanvas) {
+    syncSceneCanvasSize();
+    if (scene.artDirty) drawSectorArtCanvas();
+    drawSkyScene(now / 1000);
+    drawWeatherScene(now / 1000);
+  } else {
+    scene.artDirty = true;
+  }
+  scene.raf = window.requestAnimationFrame(sceneFrame);
+}
+
+/* ---------------- 하늘 캔버스: 하늘 · 빛무리 · 해/달 · 별 · 구름 · 오로라 · 반딧불 ---------------- */
+
+function cloudSpriteFor(colorStr, blurOn, res) {
+  const key = `${colorStr}|${blurOn ? 1 : 0}|${res.toFixed(2)}`;
+  const cached = scene.cloudSprites.get(key);
+  if (cached) return cached;
+  if (scene.cloudSprites.size > 28) scene.cloudSprites.clear();
+  const W = 280 + CLOUD_PAD * 2;
+  const H = 84 + CLOUD_PAD * 2;
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.ceil(W * res));
+  c.height = Math.max(1, Math.ceil(H * res));
+  const g = c.getContext("2d");
+  g.scale(res, res);
+  if (blurOn && "filter" in g) g.filter = "blur(7px)";
+  g.fillStyle = colorStr;
+  const ell = (x, y, w, h) => {
+    g.beginPath();
+    g.ellipse(x + w / 2, y + h / 2, w / 2, h / 2, 0, 0, TAU);
+    g.fill();
+  };
+  ell(CLOUD_PAD, CLOUD_PAD + 30, 190, 54);
+  ell(CLOUD_PAD + 62, CLOUD_PAD, 132, 78);
+  ell(CLOUD_PAD + 130, CLOUD_PAD + 22, 150, 60);
+  scene.cloudSprites.set(key, c);
+  return c;
+}
+
+function drawAuroraScene(ctx, w, h, t, narrow, reduced) {
+  const boxX = -0.10 * w;
+  const boxY = -0.10 * h;
+  const boxW = 1.2 * w;
+  const boxH = 0.92 * h;
+  const bands = [
+    { top: 0.02, left: 0, dur: 16, delay: 0, stops: [[0, "rgba(140,220,255,0)"], [0.30, "rgba(140,220,255,0.85)"], [0.56, "rgba(190,160,255,0.85)"], [1, "rgba(255,180,220,0)"]] },
+    { top: 0.13, left: -0.20, dur: 20, delay: -6, stops: [[0, "rgba(160,255,210,0)"], [0.35, "rgba(160,255,210,0.7)"], [0.60, "rgba(150,200,255,0.75)"], [1, "rgba(255,200,240,0)"]] },
+    { top: 0.24, left: 0.10, dur: 24, delay: -11, stops: [[0, "rgba(255,220,160,0)"], [0.40, "rgba(255,210,160,0.65)"], [0.65, "rgba(200,170,255,0.7)"], [1, "rgba(180,230,255,0)"]] },
+  ];
+  const bw = 1.4 * boxW;
+  const bh = 0.38 * boxH;
+  for (const b of bands) {
+    const v = reduced ? 0 : alternate(t, b.dur, b.delay);
+    const tx = (-0.06 + 0.12 * v) * bw;
+    const rot = ((-4 + 7 * v) * Math.PI) / 180;
+    const sy = 1 + 0.25 * v;
+    const cx = boxX + b.left * boxW + bw / 2;
+    const cy = boxY + b.top * boxH + bh / 2;
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    if ("filter" in ctx) ctx.filter = `blur(${narrow ? 22 : 38}px)`;
+    ctx.translate(cx, cy);
+    ctx.rotate(rot);
+    ctx.translate(tx, 0);
+    ctx.scale(1, sy);
+    const g = ctx.createLinearGradient(-bw / 2, 0, bw / 2, 0);
+    for (const [off, col] of b.stops) g.addColorStop(off, col);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, bw / 2, bh / 2, 0, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    if ("filter" in ctx) ctx.filter = "none";
+  }
+}
+
+function drawFestivalFirefliesScene(ctx, w, h, t, narrow, reduced) {
+  const list = narrow ? scene.fireflies.slice(0, 8) : scene.fireflies;
+  for (const f of list) {
+    const v = reduced ? 1 : alternate(t, f.dur, -f.delay);
+    const dx = -16 + 36 * v;
+    const dy = 9 - 27 * v;
+    ctx.save();
+    ctx.globalAlpha = 0.9 * (reduced ? 0.9 : 0.22 + 0.78 * v);
+    ctx.translate(f.x * w + dx, f.y * h + dy);
+    if (!narrow) {
+      ctx.shadowColor = "rgba(255, 235, 130, 0.65)";
+      ctx.shadowBlur = 14;
+    }
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 9);
+    g.addColorStop(0, "#fffde0");
+    g.addColorStop(0.55, "#ffe98a");
+    g.addColorStop(1, "rgba(255, 233, 138, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, 9, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawSkyScene(t) {
+  const ctx = scene.skyCtx;
+  const w = state.vw;
+  const h = state.vh;
+  if (!ctx || !w || !h) return;
+  const p = paletteNow(performance.now());
+  if (!p) return;
+  const dpr = scene.dpr;
+  const narrow = w <= 760;
+  const reduced = state.reducedMotion;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+
+  /* .world-sky 그라디언트 */
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, cssRgb(p.sky1));
+  grad.addColorStop(0.28, cssRgb(p.sky2));
+  grad.addColorStop(0.52, cssRgb(p.sky3));
+  grad.addColorStop(0.62, cssRgb(p.sky4));
+  grad.addColorStop(0.72, cssRgb(p.ground1));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  /* .world-sky-glow — radial-gradient(ellipse at 66% 30%, sky-glow, transparent 56%) */
+  if (p.glow[3] > 0.003) {
+    ctx.save();
+    ctx.translate(w * 0.66, h * 0.30);
+    ctx.scale(w * 0.66, h * 0.70);
+    const rg = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.56);
+    rg.addColorStop(0, cssRgb(p.glow));
+    rg.addColorStop(1, cssRgb(p.glow, 0));
+    ctx.fillStyle = rg;
+    ctx.beginPath();
+    ctx.arc(0, 0, 1, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* .world-sun (left 68%, top 11%, 220px) */
+  if (p.sunOp > 0.004) {
+    const breathe = narrow || reduced ? 1 : 0.96 + 0.08 * alternate(t, 8);
+    ctx.save();
+    ctx.globalAlpha = clamp(p.sunOp, 0, 1);
+    ctx.translate(w * 0.68 + 110, h * 0.11 + 110);
+    ctx.scale(breathe, breathe);
+    ctx.beginPath();
+    ctx.arc(0, 0, 110, 0, TAU);
+    ctx.clip();
+    const sx = (0.42 - 0.5) * 220;
+    const sy = (0.40 - 0.5) * 220;
+    const sr = 183.4 * 0.72;
+    const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+    sg.addColorStop(0, "#fffbe8");
+    sg.addColorStop(0.42 / 0.72, "#ffe9a8");
+    sg.addColorStop(1, "rgba(255, 220, 140, 0)");
+    ctx.fillStyle = sg;
+    ctx.fillRect(-110, -110, 220, 220);
+    ctx.restore();
+  }
+
+  /* .world-moon (left 76%, top 9%, 168px) + drop-shadow 빛무리 */
+  if (p.moonOp > 0.004) {
+    ctx.save();
+    ctx.globalAlpha = clamp(p.moonOp, 0, 1);
+    ctx.translate(w * 0.76 + 84, h * 0.09 + 84);
+    const halo = ctx.createRadialGradient(0, 0, 30, 0, 0, 84 + 60);
+    halo.addColorStop(0, "rgba(232, 238, 255, 0.5)");
+    halo.addColorStop(0.55, "rgba(232, 238, 255, 0.22)");
+    halo.addColorStop(1, "rgba(232, 238, 255, 0)");
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, 84 + 60, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, 0, 84, 0, TAU);
+    ctx.clip();
+    const mx = (0.38 - 0.5) * 168;
+    const my = (0.36 - 0.5) * 168;
+    const mr = 149.7 * 0.72;
+    const mg = ctx.createRadialGradient(mx, my, 0, mx, my, mr);
+    mg.addColorStop(0, "#fffdf0");
+    mg.addColorStop(0.52 / 0.72, "#f4f1d8");
+    mg.addColorStop(1, "rgba(244, 241, 216, 0)");
+    ctx.fillStyle = mg;
+    ctx.fillRect(-84, -84, 168, 168);
+    ctx.restore();
+  }
+
+  /* .world-stars i (46개 · 3.2s twinkle) */
+  if (p.starsOp > 0.004) {
+    ctx.save();
+    ctx.fillStyle = "#fffbe0";
+    if (!narrow) {
+      ctx.shadowColor = "rgba(255, 248, 200, 0.85)";
+      ctx.shadowBlur = 6;
+    }
+    const count = narrow ? 16 : scene.stars.length;
+    for (let i = 0; i < count; i += 1) {
+      const s = scene.stars[i];
+      const v = reduced ? 0.85 : alternate(t, 3.2, -s.delay);
+      const op = reduced ? 0.85 : 0.35 + 0.65 * v;
+      const sc = reduced ? 1 : 0.85 + 0.25 * v;
+      ctx.globalAlpha = clamp(p.starsOp * op, 0, 1);
+      ctx.beginPath();
+      ctx.arc(s.x * w, s.y * h, (s.size / 2) * sc, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  /* .world-cloud (280×84 · 3겹 원 · translateX -380 → 100vw+440 · scale) */
+  const cloudColor = cssRgb(p.cloud);
+  const cloudDefs = narrow ? SKY_CLOUD_DEFS.slice(0, 3) : SKY_CLOUD_DEFS;
+  const sprite = cloudSpriteFor(cloudColor, !narrow, dpr);
+  for (const c of cloudDefs) {
+    let x;
+    if (reduced) x = 900;
+    else {
+      const prog = (((t - c.delay) / c.dur) % 1 + 1) % 1;
+      x = -380 + prog * (w + 820);
+    }
+    const s = c.scale;
+    const cx = x + 140;
+    const cy = (c.top / 100) * h + 42;
+    ctx.globalAlpha = clamp(c.op, 0, 1);
+    ctx.drawImage(sprite, cx - (140 + CLOUD_PAD) * s, cy - (42 + CLOUD_PAD) * s, (280 + CLOUD_PAD * 2) * s, (84 + CLOUD_PAD * 2) * s);
+  }
+  ctx.globalAlpha = 1;
+
+  /* 축제(.is-festival): 오로라 3겹 + 반딧불 16개 */
+  if (els.shell && els.shell.classList.contains("is-festival")) {
+    drawAuroraScene(ctx, w, h, t, narrow, reduced);
+    drawFestivalFirefliesScene(ctx, w, h, t, narrow, reduced);
+  }
+}
+
+/* ---------------- 날씨 캔버스: 하늘 덮개 · 서리 · 눈송이 · 보슬비 · 잎 우산 · 유성우 ---------------- */
+
+const LEAF_UMBRELLA_PATHS = {
+  body: "M5 78 C 12 26 76 4 134 16 C 108 56 56 86 5 78 Z",
+  stem: "M7 76 C 46 58 90 38 128 18",
+  veins: "M40 62 C 52 62 62 56 70 46 M72 44 C 84 42 96 34 104 24",
+};
+let leafPathCache = null;
+function leafPaths() {
+  if (leafPathCache) return leafPathCache;
+  leafPathCache = {
+    body: new Path2D(LEAF_UMBRELLA_PATHS.body),
+    stem: new Path2D(LEAF_UMBRELLA_PATHS.stem),
+    veins: new Path2D(LEAF_UMBRELLA_PATHS.veins),
+  };
+  return leafPathCache;
+}
+
+function drawLeafUmbrellasScene(ctx, w, h, t, narrow, reduced) {
+  const paths = leafPaths();
+  const leaves = [
+    { x: -70, y: -18, w: 260, rot: 14, flip: false, delay: 0, op: 0.92 },
+    { x: w - 180, y: 0.06 * h, w: 260, rot: -16, flip: true, delay: -2.6, op: 0.92 },
+    { x: 0.34 * w, y: -64, w: 170, rot: -6, flip: false, delay: -4, op: 0.8 },
+  ];
+  for (const L of leaves) {
+    if (narrow && L.w === 170) continue;
+    const v = reduced ? 0 : alternate(t, 6, L.delay);
+    const rotDeg = L.rot + (-2 + 5 * v);
+    const sc = L.w / 140;
+    ctx.save();
+    ctx.globalAlpha = L.op;
+    ctx.translate(L.x + L.w / 2, L.y);
+    ctx.rotate((rotDeg * Math.PI) / 180);
+    ctx.scale(L.flip ? -sc : sc, sc);
+    ctx.translate(-70, 0);
+    ctx.fillStyle = "#7fb27a";
+    ctx.fill(paths.body);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#4f8560";
+    ctx.lineWidth = 4;
+    ctx.stroke(paths.stem);
+    ctx.strokeStyle = "#5c9468";
+    ctx.lineWidth = 3;
+    ctx.stroke(paths.veins);
+    ctx.restore();
+  }
+}
+
+function drawWeatherScene(t) {
+  const ctx = scene.weatherCtx;
+  const w = state.vw;
+  const h = state.vh;
+  if (!ctx || !w || !h) return;
+  const dpr = scene.dpr;
+  const fx = scene.weather;
+  const narrow = w <= 760;
+  const reduced = state.reducedMotion;
+  const weatherKey = state.weather?.key || "clear";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.globalAlpha = 1;
+  ctx.shadowBlur = 0;
+
+  /* .world-weather-sky */
+  if (weatherKey === "meteor") {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "rgba(10, 16, 60, 0.66)");
+    g.addColorStop(0.46, "rgba(18, 28, 86, 0.42)");
+    g.addColorStop(0.78, "rgba(16, 24, 70, 0.14)");
+    g.addColorStop(1, "rgba(16, 24, 70, 0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  } else if (weatherKey === "rain") {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "rgba(96, 122, 138, 0.2)");
+    g.addColorStop(0.55, "rgba(150, 175, 170, 0.06)");
+    g.addColorStop(1, "rgba(90, 110, 130, 0.12)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  /* .world-weather-frost (겨울 시즌 켜짐) */
+  if (state.season?.on) {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, "rgba(206, 230, 255, 0.2)");
+    g.addColorStop(0.52, "rgba(255, 246, 232, 0.1)");
+    g.addColorStop(1, "rgba(200, 226, 255, 0.16)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  /* 눈송이 (.world-snow i) — 흰색 그대로 (강제 다크에서 검은 점이 되지 않게) */
+  for (const f of fx.snow) {
+    const prog = (((t - f.delay) / f.dur) % 1 + 1) % 1;
+    const x = f.left * w + f.drift * prog;
+    const y = (1.22 * prog - 0.18) * h;
+    const r = f.size / 2;
+    if (y < -r || y > h + r) continue;
+    ctx.save();
+    ctx.globalAlpha = clamp(f.op, 0, 1);
+    if (fx.heavy && !narrow) {
+      ctx.shadowColor = "rgba(255, 255, 255, 0.55)";
+      ctx.shadowBlur = 6;
+    }
+    const g = ctx.createRadialGradient(x - r * 0.24, y - r * 0.24, 0, x, y, r);
+    g.addColorStop(0, "#ffffff");
+    g.addColorStop(0.62, "#eef6ff");
+    g.addColorStop(1, "rgba(238, 246, 255, 0)");
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  /* 보슬비 (.world-rain i) */
+  if (weatherKey === "rain") {
+    for (const r of fx.rain) {
+      const prog = (((t - r.delay) / r.dur) % 1 + 1) % 1;
+      const x = r.left * w - 0.16 * w * prog;
+      const y = (1.40 * prog - 0.48) * h;
+      ctx.save();
+      ctx.globalAlpha = clamp(r.op, 0, 1);
+      ctx.translate(x + 1, y + r.len / 2);
+      ctx.rotate((14 * Math.PI) / 180);
+      const g = ctx.createLinearGradient(0, -r.len / 2, 0, r.len / 2);
+      g.addColorStop(0, "rgba(206, 228, 255, 0)");
+      g.addColorStop(1, "rgba(196, 222, 255, 0.78)");
+      ctx.strokeStyle = g;
+      ctx.lineWidth = 2;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, -r.len / 2);
+      ctx.lineTo(0, r.len / 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    drawLeafUmbrellasScene(ctx, w, h, t, narrow, reduced);
+  }
+
+  /* 유성우 (.world-meteors i + b ✦) */
+  if (weatherKey === "meteor") {
+    for (const m of fx.meteors) {
+      const p = (((t - m.delay) / m.dur) % 1 + 1) % 1;
+      if (p >= 0.19) continue;
+      let tx, ty, sc, op;
+      if (p < 0.15) {
+        const a = p / 0.15;
+        tx = -0.52 * w * a;
+        ty = 0.30 * h * a;
+        sc = 0.4 + 0.68 * a;
+        op = p < 0.03 ? p / 0.03 : 1 - 0.05 * ((p - 0.03) / 0.12);
+      } else {
+        const a = (p - 0.15) / 0.04;
+        tx = -0.52 * w - 0.04 * w * a;
+        ty = 0.30 * h + 0.02 * h * a;
+        sc = 1.08 - 0.08 * a;
+        op = 0.95 * (1 - a);
+      }
+      ctx.save();
+      ctx.globalAlpha = clamp(op, 0, 1);
+      ctx.translate(m.left * w + tx, m.top * h + ty);
+      ctx.rotate((152 * Math.PI) / 180);
+      ctx.scale(sc, 1);
+      const g = ctx.createLinearGradient(-m.len / 2, 0, m.len / 2, 0);
+      g.addColorStop(0, "rgba(210, 228, 255, 0)");
+      g.addColorStop(0.68, "rgba(220, 236, 255, 0.85)");
+      g.addColorStop(1, "#ffffff");
+      ctx.fillStyle = g;
+      ctx.fillRect(-m.len / 2, -1, m.len, 2);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.font = "12px 'Pretendard', 'Noto Sans KR', system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#fff7cf";
+    ctx.shadowColor = "rgba(255, 236, 170, 0.9)";
+    ctx.shadowBlur = 8;
+    for (const s of fx.meteorStars) {
+      const v = reduced ? 0.85 : alternate(t, 2.4, -s.delay);
+      const sc = 0.85 + 0.3 * v;
+      ctx.save();
+      ctx.globalAlpha = 0.35 + 0.65 * v;
+      ctx.translate(s.left * w, s.top * h);
+      ctx.scale(sc, sc);
+      ctx.fillText("✦", 0, 0);
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+}
+
+/* ---------------- 섹터 아트: DOM SVG → 캔버스 비트맵 (3200×1700 · 시간대별 재굽기) ---------------- */
+
+function stripSvgOuter(markup) {
+  return String(markup || "").trim().replace(/^<svg[^>]*>/, "").replace(/<\/svg>$/, "");
+}
+
+function buildSectorArtSvgString() {
+  /* 맨 아래(.world-foreground 높이 260 중 하단 132px) 초록 물결 베일도 여기에 함께 굽습니다. */
+  const veil = `<defs><linearGradient id="wfFgVeil" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ca486" stop-opacity="0"/><stop offset="0.46" stop-color="#7ca486" stop-opacity="0.42"/><stop offset="1" stop-color="#6e967c" stop-opacity="0.86"/></linearGradient></defs><rect x="0" y="1568" width="3200" height="132" fill="url(#wfFgVeil)"/>`;
+  const raw = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3200 1700" width="3200" height="1700" preserveAspectRatio="none"><style>${ART_SVG_RULES}</style>`
+    + stripSvgOuter(buildFarMarkup())
+    + stripSvgOuter(buildMidMarkup(ART_SFX))
+    + stripSvgOuter(buildPropsMarkup(ART_SFX))
+    + veil
+    + `</svg>`;
+  const cs = els.shell ? getComputedStyle(els.shell) : null;
+  return raw.replace(/var\((--[A-Za-z0-9-]+)\)/g, (m, name) => {
+    const val = cs ? String(cs.getPropertyValue(name) || "").trim() : "";
+    return val || "rgba(0, 0, 0, 0)";
+  });
+}
+
+function loadArtAssetDataUrl(path) {
+  const map = scene.art.assetPromises;
+  if (!map.has(path)) {
+    const p = fetch(path)
+      .then((res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.blob();
+      })
+      .then((blob) => new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result || ""));
+        fr.onerror = () => reject(fr.error);
+        fr.readAsDataURL(blob);
+      }))
+      .catch(() => "");
+    map.set(path, p);
+  }
+  return map.get(path);
+}
+
+async function rasterizeSectorArt(slot) {
+  const token = (scene.art.token += 1);
+  scene.art.busy = true;
+  scene.art.slot = slot;
+  let url = "";
+  try {
+    const svg0 = buildSectorArtSvgString();
+    const paths = [];
+    svg0.replace(ART_ASSET_RE, (m, p) => {
+      if (paths.indexOf(p) < 0) paths.push(p);
+      return m;
+    });
+    const datas = await Promise.all(paths.map((p) => loadArtAssetDataUrl(p)));
+    if (token !== scene.art.token) return;
+    let svg = svg0;
+    paths.forEach((p, i) => {
+      if (datas[i]) svg = svg.split(`href="${p}"`).join(`href="${datas[i]}"`);
+    });
+    url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    if (token !== scene.art.token) return;
+    let off = scene.art.off;
+    if (!off) {
+      off = document.createElement("canvas");
+      off.width = SECTOR_W;
+      off.height = WORLD_H;
+      scene.art.off = off;
+    }
+    const octx = off.getContext("2d");
+    octx.clearRect(0, 0, SECTOR_W, WORLD_H);
+    octx.drawImage(img, 0, 0, SECTOR_W, WORLD_H);
+    scene.art.offSlot = slot;
+    scene.artDirty = true;
+    if (!scene.raf) drawSectorArtCanvas();
+  } catch (err) {
+    /* SVG 굽기 실패 시 이전 아트 / 하늘 캔버스를 그대로 둡니다. */
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+    if (token === scene.art.token) scene.art.busy = false;
+  }
+}
+
+function refreshSectorArt() {
+  const slot = state.time || "day";
+  if (!scene.art.busy && scene.art.offSlot === slot && scene.art.off) {
+    scene.artDirty = true;
+    drawSectorArtCanvas();
+    return;
+  }
+  if (scene.art.busy && scene.art.pendingSlot === slot) return;
+  scene.art.pendingSlot = slot;
+  void rasterizeSectorArt(slot);
+}
+
+function drawSectorArtCanvas() {
+  const ctx = scene.artCtx;
+  if (!ctx) return;
+  const { vw, vh } = viewportSize();
+  if (!vw || !vh) return;
+  const dpr = scene.dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, vw, vh);
+  const off = scene.art.off;
+  scene.artDirty = true;
+  if (!off) return;
+  const z = state.zoom || 1;
+  const sw = SECTOR_W * z;
+  const sh = WORLD_H * z;
+  const sectors = state.worldSectors || MIN_SECTORS;
+  const first = Math.max(0, Math.floor(-state.panX / sw));
+  const last = Math.min(sectors - 1, Math.floor((vw - state.panX - 0.5) / sw));
+  ctx.imageSmoothingEnabled = true;
+  if ("imageSmoothingQuality" in ctx) ctx.imageSmoothingQuality = "high";
+  for (let s = first; s <= last; s += 1) {
+    const dx = state.panX + s * sw;
+    ctx.drawImage(off, 0, 0, SECTOR_W, WORLD_H, dx, state.panY, sw + 0.5, sh);
+  }
+  scene.artDirty = false;
+}
+
+/* 작은 인라인 SVG(겨울 눈사람·리스 · 나무 옆 소품)를 배경 이미지로 바꿔 강제 다크 변환을 피합니다.
+   (svg 자식은 CSS 로 숨기고, svg 박스 배경에 같은 그림을 data URL 이미지로 칠합니다) */
+function upgradeInlineSvgArt(root) {
+  if (!root || !root.querySelectorAll) return;
+  root.querySelectorAll(".world-winter-deco > svg, .world-tree-prop > svg").forEach((svg) => {
+    if (svg.dataset.imgArt === "1") return;
+    svg.dataset.imgArt = "1";
+    const vb = String(svg.getAttribute("viewBox") || "").trim().split(/[\s,]+/).map(Number);
+    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+      svg.style.aspectRatio = `${vb[2]} / ${vb[3]}`;
+      svg.style.height = "auto";
+    }
+    let s = svg.outerHTML;
+    if (!/xmlns=/.test(s)) s = s.replace(/^<svg/, '<svg xmlns="http://www.w3.org/2000/svg"');
+    svg.style.backgroundImage = `url("data:image/svg+xml;charset=utf-8,${encodeURIComponent(s)}")`;
+    svg.style.backgroundSize = "100% 100%";
+    svg.style.backgroundRepeat = "no-repeat";
+    svg.classList.add("svg-as-img");
+  });
 }
 
 /* ---------------- 섹터 타일 배경 마크업 (이음새 없는 주기 타일) ---------------- */
@@ -1141,9 +1916,10 @@ function buildPropsMarkup(sfx) {
 
 function buildForegroundMarkup() {
   /* 2단계: 딱딱한 진녹색 톱니 풀잎 SVG → 수채화 풀숲 띠(assets/world/wc-grass-strip.webp).
-     좌우 미러 이음새 이미지라 repeat-x로 이어도 경계가 없고, CSS로 아주 약하게 바람에 흔들립니다. */
+     좌우 미러 이음새 이미지라 repeat-x로 이어도 경계가 없고, CSS로 아주 약하게 바람에 흔들립니다.
+     2026-12-28: 맨 아래 초록 물결 베일(.wf-fg-veil)은 캔버스 아트 SVG 맨 아래에 같은 그라디언트로 그립니다
+     (CSS 그라디언트는 강제 다크에서 어둡게 변환되기 때문). */
   return `
-    <span class="wf-fg-veil" aria-hidden="true"></span>
     <span class="wf-fg-strip wf-fg-strip-back" aria-hidden="true"></span>
     <span class="wf-fg-strip wf-fg-strip-front" aria-hidden="true"></span>`;
 }
@@ -1279,11 +2055,9 @@ function sidePropMarkup(propKey) {
 /* ---------------- 섹터 타일 풀(가상화) ---------------- */
 
 function tileInnerHtml(tileIndex) {
-  const sfx = `-t${tileIndex}`;
+  /* 2026-12-28: 원경 산 · 언덕 · 개울 · 돌길 · 꽃밭 · 소품 SVG 레이어는 캔버스 아트(#worldArtCanvas)로 옮겼습니다.
+     강제 다크모드에서도 원색을 유지하려고 DOM SVG 대신 캔버스에 구워 그립니다. */
   return `
-    <div class="world-far world-sector-far" aria-hidden="true">${buildFarMarkup()}</div>
-    <div class="world-mid world-sector-mid" aria-hidden="true">${buildMidMarkup(sfx)}</div>
-    <div class="world-props world-sector-props" aria-hidden="true">${buildPropsMarkup(sfx)}</div>
     <div class="world-props world-winter-decos" aria-hidden="true">${winterDecosMarkup()}</div>
     <div class="world-sector-animals" aria-hidden="true">${animalsMarkup()}</div>
     <div class="world-entities world-sector-entities"></div>
@@ -1307,6 +2081,7 @@ function ensureTilePool() {
     tile.innerHTML = tileInnerHtml(index);
     tile.entitiesEl = tile.querySelector(".world-sector-entities");
     els.sectors.appendChild(tile);
+    upgradeInlineSvgArt(tile);
     state.tiles.push(tile);
   }
 }
@@ -1586,6 +2361,7 @@ function renderSectorEntities(sector, container) {
     else frag.appendChild(buildSlotElement(item.slot, sector));
   });
   container.replaceChildren(frag);
+  upgradeInlineSvgArt(container);
 }
 
 function renderMountedEntities() {
@@ -1809,6 +2585,11 @@ function clampPan() {
 function writeCamera() {
   if (!els.stage) return;
   els.stage.style.transform = `translate3d(${state.panX.toFixed(2)}px, ${state.panY.toFixed(2)}px, 0) scale(${state.zoom.toFixed(4)})`;
+  /* 섹터 아트 캔버스도 같은 카메라에 맞춰 다시 그립니다(강제 다크 불변). */
+  if (state.open && els.artCanvas && !isWorld3DActive()) {
+    syncSceneCanvasSize();
+    drawSectorArtCanvas();
+  }
 }
 
 /* 오른쪽 끝(개척지)에 닿으면 섹터를 하나 더 열어 무한 확장합니다. */
@@ -2081,6 +2862,11 @@ function applyTimeSlot(slot) {
   if (els.stage) els.stage.dataset.time = key;
   if (els.overlay) els.overlay.dataset.time = key;
   if (els.timeBadge) els.timeBadge.textContent = `${TIME_META[key].icon} ${TIME_META[key].label}`;
+  /* 캔버스 장면(하늘·섹터 아트)도 같은 시간대 팔레트로 다시 그립니다. */
+  if (!state.open) return;
+  syncBackdropPalette();
+  refreshSectorArt();
+  ensureSceneLoop();
 }
 
 /* ---------------- ❄️ 겨울 시즌 · 🌦️ 특별 날씨 · 🌠 소원 ---------------- */
@@ -2189,81 +2975,64 @@ function buildWeatherLayers() {
   if (state.weatherBuilt === sig) return;
   state.weatherBuilt = sig;
 
-  if (els.snowLayer) {
-    if (!snowOn) {
-      els.snowLayer.innerHTML = "";
-      els.snowLayer.dataset.heavy = "0";
-    } else {
-      const count = narrow ? 16 : 28;
-      const rnd = seeded(heavySnow ? 20261224 : 20261221);
-      let html = "";
-      for (let i = 0; i < count; i += 1) {
-        const left = (rnd() * 100).toFixed(1);
-        const size = heavySnow ? (8 + rnd() * 8).toFixed(1) : (5 + rnd() * 6).toFixed(1);
-        const dur = heavySnow ? (7 + rnd() * 6).toFixed(1) : (10 + rnd() * 9).toFixed(1);
-        const delay = (-(rnd() * Number(dur))).toFixed(1);
-        const drift = Math.round(rnd() * 140 - 70);
-        const spin = Math.round(rnd() * 360);
-        const op = (0.45 + rnd() * 0.45).toFixed(2);
-        html += `<i style="left:${left}%;--size:${size}px;--dur:${dur}s;--delay:${delay}s;--drift:${drift}px;--spin:${spin}deg;--op:${op}"></i>`;
-      }
-      els.snowLayer.innerHTML = html;
-      els.snowLayer.dataset.heavy = heavySnow ? "1" : "0";
+  /* 2026-12-28: 날씨 파티클은 DOM 대신 #worldWeatherCanvas 에 직접 그립니다(강제 다크에서도 흰 눈송이 유지).
+     시드·개수·범위는 기존 DOM 생성과 같습니다. */
+  const fx = scene.weather;
+  fx.mode = weather;
+  fx.heavy = heavySnow;
+  fx.narrow = narrow;
+  fx.snow = [];
+  fx.rain = [];
+  fx.meteors = [];
+  fx.meteorStars = [];
+
+  if (snowOn) {
+    const count = narrow ? 16 : 28;
+    const rnd = seeded(heavySnow ? 20261224 : 20261221);
+    for (let i = 0; i < count; i += 1) {
+      const left = rnd();
+      const size = heavySnow ? 8 + rnd() * 8 : 5 + rnd() * 6;
+      const dur = heavySnow ? 7 + rnd() * 6 : 10 + rnd() * 9;
+      const delay = -(rnd() * dur);
+      const drift = Math.round(rnd() * 140 - 70);
+      const spin = Math.round(rnd() * 360);
+      const op = 0.45 + rnd() * 0.45;
+      fx.snow.push({ left, size, dur, delay, drift, spin, op });
     }
   }
 
-  if (els.rainLayer) {
-    if (weather !== "rain") {
-      els.rainLayer.innerHTML = "";
-    } else {
-      const count = narrow ? 12 : 24;
-      const rnd = seeded(20261225);
-      let html = "";
-      for (let i = 0; i < count; i += 1) {
-        const left = (rnd() * 108).toFixed(1);
-        const dur = (0.55 + rnd() * 0.5).toFixed(2);
-        const delay = (-(rnd() * 2)).toFixed(2);
-        const len = (18 + rnd() * 16).toFixed(0);
-        const op = (0.4 + rnd() * 0.4).toFixed(2);
-        html += `<i style="left:${left}%;--dur:${dur}s;--delay:${delay}s;--len:${len}px;--op:${op}"></i>`;
-      }
-      els.rainLayer.innerHTML = html;
+  if (weather === "rain") {
+    const count = narrow ? 12 : 24;
+    const rnd = seeded(20261225);
+    for (let i = 0; i < count; i += 1) {
+      const left = rnd() * 1.08;
+      const dur = 0.55 + rnd() * 0.5;
+      const delay = -(rnd() * 2);
+      const len = 18 + rnd() * 16;
+      const op = 0.4 + rnd() * 0.4;
+      fx.rain.push({ left, dur, delay, len, op });
     }
   }
 
-  if (els.leafUmbrellas) {
-    if (weather !== "rain") {
-      els.leafUmbrellas.innerHTML = "";
-    } else {
-      const leaf = `<svg viewBox="0 0 140 86" aria-hidden="true"><path d="M5 78 C 12 26 76 4 134 16 C 108 56 56 86 5 78 Z" fill="#7fb27a"/><path d="M7 76 C 46 58 90 38 128 18" fill="none" stroke="#4f8560" stroke-width="4" stroke-linecap="round"/><path d="M40 62 C 52 62 62 56 70 46 M72 44 C 84 42 96 34 104 24" fill="none" stroke="#5c9468" stroke-width="3" stroke-linecap="round"/></svg>`;
-      els.leafUmbrellas.innerHTML = `<span class="world-leaf-umbrella world-leaf-umbrella-1">${leaf}</span><span class="world-leaf-umbrella world-leaf-umbrella-2">${leaf}</span><span class="world-leaf-umbrella world-leaf-umbrella-3">${leaf}</span>`;
+  if (weather === "meteor") {
+    const count = narrow ? 5 : 8;
+    const rnd = seeded(20261226);
+    for (let i = 0; i < count; i += 1) {
+      const left = (30 + rnd() * 68) / 100;
+      const top = (2 + rnd() * 30) / 100;
+      const dur = 3.6 + rnd() * 3.4;
+      const delay = -(rnd() * 6);
+      const len = 90 + rnd() * 70;
+      fx.meteors.push({ left, top, dur, delay, len });
+    }
+    for (let i = 0; i < (narrow ? 6 : 10); i += 1) {
+      const left = rnd();
+      const top = (rnd() * 36) / 100;
+      const delay = rnd() * 3;
+      fx.meteorStars.push({ left, top, delay });
     }
   }
-
-  if (els.meteorLayer) {
-    if (weather !== "meteor") {
-      els.meteorLayer.innerHTML = "";
-    } else {
-      const count = narrow ? 5 : 8;
-      const rnd = seeded(20261226);
-      let html = "";
-      for (let i = 0; i < count; i += 1) {
-        const left = (30 + rnd() * 68).toFixed(1);
-        const top = (2 + rnd() * 30).toFixed(1);
-        const dur = (3.6 + rnd() * 3.4).toFixed(1);
-        const delay = (-(rnd() * 6)).toFixed(1);
-        const len = (90 + rnd() * 70).toFixed(0);
-        html += `<i style="left:${left}%;top:${top}%;--dur:${dur}s;--delay:${delay}s;--len:${len}px"></i>`;
-      }
-      for (let i = 0; i < (narrow ? 6 : 10); i += 1) {
-        const left = (rnd() * 100).toFixed(1);
-        const top = (rnd() * 36).toFixed(1);
-        const delay = (rnd() * 3).toFixed(1);
-        html += `<b style="left:${left}%;top:${top}%;animation-delay:-${delay}s">✦</b>`;
-      }
-      els.meteorLayer.innerHTML = html;
-    }
-  }
+  ensureSceneLoop();
 }
 
 function toggleWinterSeason() {
@@ -4184,6 +4953,21 @@ function closeWorld() {
   els.prompt?.classList.add("hidden");
   els.overlay?.classList.add("hidden");
   document.body.classList.remove("forest-world-open");
+  /* 닫을 때는 캔버스 장면의 큰 버퍼(섹터 아트 3200×1700)를 놓아 모바일 메모리를 아낍니다. */
+  scene.art.token += 1;
+  scene.art.busy = false;
+  scene.art.pendingSlot = "";
+  scene.art.off = null;
+  scene.art.offSlot = "";
+  scene.artDirty = true;
+  /* 캔버스 백킹 스토어도 비워 둡니다(다음 열기에서 크기를 다시 잡고 그립니다). */
+  scene.cw = 0;
+  scene.ch = 0;
+  for (const canvas of [els.skyCanvas, els.artCanvas, els.weatherCanvas]) {
+    if (!canvas) continue;
+    canvas.width = 0;
+    canvas.height = 0;
+  }
   window.dispatchEvent(new CustomEvent("todayforest:world-closed"));
   const trigger = state.lastTrigger;
   if (trigger && typeof trigger.focus === "function") {
@@ -4600,8 +5384,9 @@ function init() {
     viewport: document.querySelector("#worldViewport"),
     stage: document.querySelector("#worldStage"),
     sectors: document.querySelector("#worldSectors"),
-    stars: document.querySelector("#worldStars"),
-    clouds: document.querySelector("#worldClouds"),
+    skyCanvas: document.querySelector("#worldSkyCanvas"),
+    artCanvas: document.querySelector("#worldArtCanvas"),
+    weatherCanvas: document.querySelector("#worldWeatherCanvas"),
     loading: document.querySelector("#worldLoading"),
     error: document.querySelector("#worldError"),
     errorDesc: document.querySelector("#worldErrorDesc"),
@@ -4621,7 +5406,6 @@ function init() {
     milestoneButton: document.querySelector("#worldMilestoneButton"),
     milestoneIcon: document.querySelector("#worldMilestoneIcon"),
     sentCount: document.querySelector("#worldSentCount"),
-    festivalFireflies: document.querySelector("#worldFestivalFireflies"),
     neighborModal: document.querySelector("#worldNeighborModal"),
     neighborClose: document.querySelector("#worldNeighborClose"),
     neighborList: document.querySelector("#worldNeighborList"),
@@ -4638,10 +5422,6 @@ function init() {
     weatherLabel: document.querySelector("#worldWeatherLabel"),
     seasonButton: document.querySelector("#worldSeasonButton"),
     weatherLayer: document.querySelector("#worldWeatherLayer"),
-    snowLayer: document.querySelector("#worldSnowLayer"),
-    rainLayer: document.querySelector("#worldRainLayer"),
-    leafUmbrellas: document.querySelector("#worldLeafUmbrellas"),
-    meteorLayer: document.querySelector("#worldMeteorLayer"),
     weatherModal: document.querySelector("#worldWeatherModal"),
     weatherClose: document.querySelector("#worldWeatherClose"),
     weatherModalIcon: document.querySelector("#worldWeatherModalIcon"),
@@ -4782,4 +5562,12 @@ window.TodayForestWorld = {
   __weatherMeta: WEATHER_META,
   __replyStamps: REPLY_STAMPS,
   __sideProps: SIDE_PROPS,
+  __scene: () => ({
+    artReady: Boolean(scene.art.off),
+    artSlot: scene.art.offSlot,
+    artBusy: scene.art.busy,
+    canvas: { w: scene.cw, h: scene.ch, dpr: scene.dpr },
+    weather: { mode: scene.weather.mode, snow: scene.weather.snow.length, rain: scene.weather.rain.length, meteors: scene.weather.meteors.length },
+    palette: paletteSig(paletteNow(performance.now())),
+  }),
 };
