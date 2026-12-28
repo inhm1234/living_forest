@@ -38,7 +38,7 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v9";
+export const VERSION = "world3d-v10";
 const ASSET = "./assets/world3d/v1/";
 const PI = Math.PI, TWO_PI = PI * 2;
 
@@ -3038,7 +3038,8 @@ export async function create({ host, api, flags = {} }) {
       const parsed = parseSlotId(el.dataset.slotId);
       if (!parsed || parsed.sector !== sector) return;
       const name = el.querySelector(".world-tree-tag b")?.textContent || "이름 없는 숲";
-      const src = el.querySelector(".world-tree-sprite")?.getAttribute("src") || "";
+      const spriteEl = el.querySelector(".world-tree-sprite");
+      const src = spriteEl?.getAttribute("src") || spriteEl?.dataset?.spriteSrc || "";
       const m = src.match(/tree_stage(\d{2})\.webp/);
       const daysEl = el.querySelector(".world-tree-tag small");
       const days = Number((daysEl?.textContent || "").replace(/[^0-9]/g, "")) || 0;

@@ -28,7 +28,7 @@
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
 
-const WORLD_MODULE_VERSION = "forest-world-v6-5";
+const WORLD_MODULE_VERSION = "forest-world-v6-6";
 const SECTOR_W = 3200;
 const WORLD_H = 1700;
 const MIN_SECTORS = 2;      // 8그루만 있어도 옆 섹터(개척지)까지는 걸어가 볼 수 있게
@@ -81,6 +81,16 @@ const TRAITS = {
     particle: "✧",
     desc: "반짝이는 열매가 열린 나무예요. 지나가는 새가 자주 들러요.",
   },
+};
+
+/* 나무 후광(--aura) 색 — forest-world.css 의 .world-tree.is-* `--aura` 값과 같은 RGB 입니다.
+   2026-12-28: CSS radial-gradient 는 강제 다크에서 어두운 색으로 변환되므로(밝은 크림 → 검은 갈색)
+   후광·받은 마음 오라·빈 자리 링·보물 빛은 캔버스 픽셀로 그립니다. */
+const TREE_AURA_RGB = {
+  "is-sunny": [255, 226, 150, 0.95],
+  "is-moonlit": [164, 190, 255, 0.95],
+  "is-mossy": [150, 214, 158, 0.92],
+  "is-fruit": [255, 232, 150, 0.95],
 };
 
 const DECORATIONS = {
@@ -620,6 +630,7 @@ function worldTemplate() {
         <div class="world-stage" id="worldStage" data-time="day" style="width:${MIN_SECTORS * SECTOR_W}px">
           <div class="world-sectors" id="worldSectors"></div>
         </div>
+        <canvas class="world-fg-canvas" id="worldFgCanvas" aria-hidden="true"></canvas>
         <div class="world-tint" aria-hidden="true"></div>
         <div class="world-weather" id="worldWeatherLayer" data-weather="clear" aria-hidden="true">
           <canvas class="world-weather-canvas" id="worldWeatherCanvas"></canvas>
@@ -815,13 +826,18 @@ const scene = {
   raf: 0,
   dpr: 1,
   cw: 0, ch: 0,
-  skyCtx: null, weatherCtx: null, artCtx: null,
+  skyCtx: null, weatherCtx: null, artCtx: null, fgCtx: null,
   palFrom: null, palTo: null, palT0: -1e9,
   stars: [], fireflies: [],
   cloudSprites: new Map(),
   weather: { mode: "clear", heavy: false, narrow: false, snow: [], rain: [], meteors: [], meteorStars: [] },
   artDirty: true,
   art: { slot: "", pendingSlot: "", busy: false, token: 0, off: null, offSlot: "", assetPromises: new Map() },
+  /* 강제 다크 이미지 감쇠 표본(흰 SVG → 캔버스 픽셀). gain 이 1 보다 크면 캔버스에 그리는 이미지에 보정 배율을 겁니다. */
+  dim: { ready: false, promise: null, sample: null, gain: 1 },
+  imgSources: new Map(),      // url -> Promise<{ src, w, h } | null> (감쇠 보정된 소스)
+  fg: { img: null, promise: null }, // 전경 풀숲 띠(wc-grass-strip) 캔버스 소스
+  narrow: false,
 };
 
 function buildBackdrop() {
@@ -973,6 +989,265 @@ function syncBackdropPalette() {
   scene.palT0 = now;
 }
 
+/* ---------------- 강제 다크 이미지 감쇠 보정 · 이미지→캔버스 ----------------
+   삼성 인터넷 강제 다크(스마트 다크)는 <img>·CSS 그라디언트·배경 이미지를 어둡게 바꾸고,
+   캔버스에 그리는 이미지 픽셀도 같은 배율(≈0.7)로 감쇠시킵니다(흰 SVG 를 캔버스에 그려
+   읽으면 255 대신 179). 그래서 ① 나무 스프라이트·장식·동물·새·전경 풀숲 띠는 캔버스 픽셀로
+   그리고 ② 흰색 표본으로 실제 감쇠 배율을 재서(255/sample) 그만큼 되돌린 소스를 씁니다.
+   감쇠가 없으면(일반 브라우저) gain=1 이라 아무 것도 달라지지 않습니다. */
+
+function isNarrowScene() {
+  try {
+    return window.matchMedia("(max-width: 760px), (hover: none) and (pointer: coarse)").matches;
+  } catch (e) { return false; }
+}
+
+function probeImageDimGain() {
+  if (scene.dim.ready) return Promise.resolve(scene.dim);
+  if (scene.dim.promise) return scene.dim.promise;
+  scene.dim.promise = new Promise((resolve) => {
+    let settled = false;
+    const finish = (rawSample) => {
+      if (settled) return;
+      settled = true;
+      let sample = rawSample;
+      /* QA 전용: 실기기 강제 다크의 캔버스 감쇠(표본 179)를 브라우저에서 흉내 낼 때 사용 */
+      if (typeof window.__tfWorldDimSample === "number") sample = window.__tfWorldDimSample;
+      const dimmed = typeof sample === "number" && Number.isFinite(sample) && sample >= 16 && sample < 250;
+      const gain = dimmed ? Math.min(255 / sample, 2.4) : 1;
+      scene.dim = { ready: true, promise: null, sample: typeof sample === "number" ? sample : null, gain };
+      resolve(scene.dim);
+    };
+    try {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const c = document.createElement("canvas");
+          c.width = 1; c.height = 1;
+          const g = c.getContext("2d", { willReadFrequently: true });
+          g.drawImage(img, 0, 0, 1, 1);
+          const d = g.getImageData(0, 0, 1, 1).data;
+          finish(Math.max(d[0], d[1], d[2]));
+        } catch (e) { finish(null); }
+      };
+      img.onerror = () => finish(null);
+      img.src = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="#ffffff"/></svg>');
+    } catch (e) { finish(null); }
+  });
+  return scene.dim.promise;
+}
+
+function gainFilter() {
+  return scene.dim.gain > 1.01 ? `brightness(${scene.dim.gain.toFixed(4)})` : "none";
+}
+
+/* url 이미지를 한 번만 불러와(강제 다크 감쇠 보정 포함) 캔버스에 그릴 수 있는 소스로 캐시합니다. */
+function worldImageSource(url) {
+  if (!url) return Promise.resolve(null);
+  const cached = scene.imgSources.get(url);
+  if (cached) return cached;
+  const p = (async () => {
+    await probeImageDimGain();
+    const img = await new Promise((resolve) => {
+      try {
+        const im = new Image();
+        im.decoding = "async";
+        im.onload = () => resolve(im);
+        im.onerror = () => resolve(null);
+        im.src = url;
+      } catch (e) { resolve(null); }
+    });
+    if (!img) return null;
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    let src = img;
+    if (scene.dim.gain > 1.01 && w > 0 && h > 0) {
+      try {
+        const c = document.createElement("canvas");
+        c.width = Math.max(1, Math.round(w));
+        c.height = Math.max(1, Math.round(h));
+        const g = c.getContext("2d");
+        g.filter = gainFilter();
+        g.drawImage(img, 0, 0, c.width, c.height);
+        src = c;
+      } catch (e) { src = img; }
+    }
+    return { src, w: w || 1, h: h || 1 };
+  })();
+  scene.imgSources.set(url, p);
+  return p;
+}
+
+/* 캔버스로 바꾼 장식 이미지(나무 스프라이트·장식·동물·새)를 실제 픽셀로 칠합니다. */
+function paintWorldImageCanvas(canvas) {
+  const url = canvas.dataset.spriteSrc || canvas.dataset.imgSrc || "";
+  if (!url) return;
+  worldImageSource(url).then((res) => {
+    if (!res || !canvas.isConnected) return;
+    const dpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
+    if (canvas.classList.contains("world-tree-sprite")) {
+      /* --art 정사각 박스 꽉 채우기 — 스프라이트 원본(500×500)과 같은 비율이라 img object-fit: contain 과 같습니다. */
+      const css = Math.max(1, Math.round(parseFloat(canvas.dataset.art || "0") || canvas.clientWidth || res.w));
+      const size = Math.max(1, Math.min(Math.round(css * dpr), Math.max(res.w, res.h), 640));
+      canvas.width = size; canvas.height = size;
+      const g = canvas.getContext("2d");
+      if (!g) return;
+      g.imageSmoothingEnabled = true;
+      if ("imageSmoothingQuality" in g) g.imageSmoothingQuality = "high";
+      g.drawImage(res.src, 0, 0, size, size);
+      return;
+    }
+    /* width:100%; height:auto 였던 <img> 와 같은 비율 박스 */
+    canvas.style.aspectRatio = `${res.w} / ${res.h}`;
+    const cssW = Math.max(1, canvas.clientWidth || parseFloat(canvas.dataset.cssW || "0") || res.w);
+    const bw = Math.max(1, Math.min(Math.round(cssW * dpr), res.w));
+    const bh = Math.max(1, Math.round(bw / (res.w / res.h)));
+    canvas.width = bw; canvas.height = bh;
+    const g = canvas.getContext("2d");
+    if (!g) return;
+    g.imageSmoothingEnabled = true;
+    if ("imageSmoothingQuality" in g) g.imageSmoothingQuality = "high";
+    g.drawImage(res.src, 0, 0, bw, bh);
+  }).catch(() => {});
+}
+
+function hydrateWorldCanvases(root) {
+  if (!root || !root.querySelectorAll) return;
+  root.querySelectorAll("canvas[data-img-src], canvas[data-sprite-src]").forEach(paintWorldImageCanvas);
+}
+
+/* 부드러운 원형 그라디언트(CSS radial-gradient(circle …, farthest-corner))를 캔버스에 그립니다. */
+function paintRadialGlowCanvas(canvas, wCss, hCss, stops, bw = 192) {
+  const W = Math.max(1, Math.round(bw));
+  const H = Math.max(1, Math.round(W * (hCss / Math.max(1, wCss))));
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext("2d");
+  if (!g) return;
+  const cx = W / 2, cy = H / 2;
+  const r = Math.hypot(W / 2, H / 2);
+  const grad = g.createRadialGradient(cx, cy, 0, cx, cy, r);
+  stops.forEach((s) => grad.addColorStop(s[0], `rgba(${s[1]}, ${s[2]}, ${s[3]}, ${s[4]})`));
+  g.fillStyle = grad;
+  g.fillRect(0, 0, W, H);
+}
+
+function paintTreeAuraCanvases(treeEl, art) {
+  const aura = treeEl.querySelector(".world-tree-aura");
+  if (aura && aura.tagName === "CANVAS") {
+    const c = TREE_AURA_RGB[treeEl.dataset.traitCls || ""] || TREE_AURA_RGB["is-fruit"];
+    paintRadialGlowCanvas(aura, art * 1.22, art * 1.16, [[0, c[0], c[1], c[2], c[3]], [0.68, c[0], c[1], c[2], 0]], 160);
+  }
+  const glow = treeEl.querySelector(".world-tree-glow");
+  if (glow && glow.tagName === "CANVAS") {
+    paintRadialGlowCanvas(glow, art * 1.12, art * 1.04, [[0, 255, 236, 160, 0.8], [0.44, 255, 216, 128, 0.3], [0.7, 255, 216, 128, 0]], 160);
+  }
+}
+
+/* 빈 자리 링(점선 타원 + 크림빛 발광) — CSS 그라디언트가 강제 다크에서 검게 변해 캔버스로 옮겼습니다. */
+function paintSlotRingCanvas(canvas) {
+  const W = 236, H = 92, k = W / 118;
+  canvas.width = W; canvas.height = H;
+  const g = canvas.getContext("2d");
+  if (!g) return;
+  g.clearRect(0, 0, W, H);
+  g.save();
+  g.scale(k, k);
+  const cx = 59, cy = 23, rx = 59, ry = 23;
+  g.beginPath(); g.ellipse(cx, cy, rx + 6, ry + 6, 0, 0, Math.PI * 2);
+  g.fillStyle = "rgba(255, 255, 255, 0.14)"; g.fill();
+  g.save();
+  g.translate(cx, cy); g.scale(1, ry / rx);
+  const base = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+  base.addColorStop(0, "rgba(255, 248, 214, 0.68)");
+  base.addColorStop(0.7, "rgba(255, 248, 214, 0.14)");
+  base.addColorStop(1, "rgba(255, 248, 214, 0.14)");
+  g.fillStyle = base;
+  g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill();
+  const rim = g.createRadialGradient(0, 0, 0, 0, 0, rx);
+  rim.addColorStop(0.62, "rgba(255, 240, 180, 0)");
+  rim.addColorStop(1, "rgba(255, 240, 180, 0.6)");
+  g.fillStyle = rim;
+  g.beginPath(); g.arc(0, 0, rx, 0, Math.PI * 2); g.fill();
+  g.restore();
+  g.beginPath(); g.ellipse(cx, cy, rx - 1.5, ry - 1.5, 0, 0, Math.PI * 2);
+  g.lineWidth = 3; g.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  g.setLineDash([7.5, 5.5]);
+  g.stroke();
+  g.restore();
+}
+
+/* ---------------- 전경 풀숲 띠 캔버스 (기존 .world-foreground / .wf-fg-strip 대체) ----------------
+   배경 이미지(webp)는 강제 다크에서 50% 검은 막이 덮입니다 → 화면 고정 캔버스에 직접 그립니다. */
+const FG_STRIP = { src: "assets/world/wc-grass-strip.webp", h: 260, frontW: 1701, frontDur: 8.6, backW: 1459, backH: 223.6, backOffset: 420, backDur: 11.2, backDelay: -4.5 };
+
+function ensureForegroundStripImage() {
+  if (scene.fg.img || scene.fg.promise) return scene.fg.promise;
+  scene.fg.promise = worldImageSource(FG_STRIP.src).then((res) => {
+    if (res) scene.fg.img = res.src;
+    return res;
+  }).catch(() => null);
+  return scene.fg.promise;
+}
+
+function drawForegroundCanvas(seconds) {
+  const ctx = scene.fgCtx;
+  if (!ctx || isWorld3DActive()) return;
+  const { vw, vh } = viewportSize();
+  if (!vw || !vh) return;
+  const dpr = scene.dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, vw, vh);
+  const img = scene.fg.img;
+  if (!img) { void ensureForegroundStripImage(); return; }
+  const zoom = state.zoom || 1;
+  const panX = state.panX, panY = state.panY;
+  const sectors = state.worldSectors || MIN_SECTORS;
+  const sw = SECTOR_W * zoom;
+  const sh = FG_STRIP.h * zoom;
+  const stripY = panY + (WORLD_H - FG_STRIP.h) * zoom;
+  if (stripY + sh <= 0 || stripY >= vh) return;
+  const first = Math.max(0, Math.floor(-panX / sw));
+  const last = Math.min(sectors - 1, Math.floor((vw - panX) / sw));
+  const still = state.reducedMotion;
+  for (let s = first; s <= last; s += 1) {
+    const sx = panX + s * sw;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(sx, Math.max(0, stripY), sw, sh);
+    ctx.clip();
+    const bottom = stripY + sh;
+    const cx = sx + sw / 2;
+    /* 앞 풀숲 띠 — world-fg-sway 8.6s (rotate -0.3deg → 0.3deg, translateX -2px → 2px, origin 50% 100%) */
+    const eFront = still ? 0.5 : alternate(seconds, FG_STRIP.frontDur, 0);
+    ctx.save();
+    ctx.translate(cx + (eFront * 4 - 2) * zoom, bottom);
+    ctx.rotate(((-0.3 + eFront * 0.6) * Math.PI) / 180);
+    ctx.translate(-cx, -bottom);
+    const tileW = FG_STRIP.frontW * zoom;
+    for (let x = sx - tileW; x < sx + sw + tileW; x += tileW) {
+      ctx.drawImage(img, x, bottom - sh, tileW, sh);
+    }
+    ctx.restore();
+    /* 뒷 풀숲 띠 — 모바일 성능 모드(.world-stage 미디어 쿼리와 같은 조건)에서는 생략, opacity 0.72 */
+    if (!scene.narrow) {
+      const eBack = still ? 0.5 : alternate(seconds, FG_STRIP.backDur, FG_STRIP.backDelay);
+      ctx.save();
+      ctx.globalAlpha = 0.72;
+      ctx.translate(cx + (eBack * 4 - 2) * zoom, bottom);
+      ctx.rotate(((-0.3 + eBack * 0.6) * Math.PI) / 180);
+      ctx.translate(-cx, -bottom);
+      const bw = FG_STRIP.backW * zoom;
+      const bh = FG_STRIP.backH * zoom;
+      const off = FG_STRIP.backOffset * zoom;
+      for (let x = sx + off - bw; x < sx + sw + bw; x += bw) {
+        ctx.drawImage(img, x, bottom - bh, bw, bh);
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+}
+
 /* ---------------- 캔버스 크기 · 렌더 루프 ---------------- */
 
 function isWorld3DActive() {
@@ -989,7 +1264,7 @@ function syncSceneCanvasSize() {
   scene.dpr = dpr;
   scene.cw = cw;
   scene.ch = ch;
-  for (const canvas of [els.skyCanvas, els.artCanvas, els.weatherCanvas]) {
+  for (const canvas of [els.skyCanvas, els.artCanvas, els.weatherCanvas, els.fgCanvas]) {
     if (!canvas) continue;
     canvas.width = cw;
     canvas.height = ch;
@@ -997,6 +1272,8 @@ function syncSceneCanvasSize() {
   scene.skyCtx = els.skyCanvas ? els.skyCanvas.getContext("2d") : null;
   scene.artCtx = els.artCanvas ? els.artCanvas.getContext("2d") : null;
   scene.weatherCtx = els.weatherCanvas ? els.weatherCanvas.getContext("2d") : null;
+  scene.fgCtx = els.fgCanvas ? els.fgCanvas.getContext("2d") : null;
+  scene.narrow = isNarrowScene();
   scene.cloudSprites.clear();
   scene.artDirty = true;
 }
@@ -1015,6 +1292,7 @@ function sceneFrame(ts) {
     if (scene.artDirty) drawSectorArtCanvas();
     drawSkyScene(now / 1000);
     drawWeatherScene(now / 1000);
+    drawForegroundCanvas(now / 1000);
   } else {
     scene.artDirty = true;
   }
@@ -1517,7 +1795,12 @@ async function rasterizeSectorArt(slot) {
     }
     const octx = off.getContext("2d");
     octx.clearRect(0, 0, SECTOR_W, WORLD_H);
+    /* 강제 다크가 캔버스로 그리는 이미지까지 감쇠시키는 기기에서는(표본 179) 그 배율을 되돌립니다. */
+    await probeImageDimGain();
+    if (token !== scene.art.token) return;
+    octx.filter = gainFilter();
     octx.drawImage(img, 0, 0, SECTOR_W, WORLD_H);
+    octx.filter = "none";
     scene.art.offSlot = slot;
     scene.artDirty = true;
     if (!scene.raf) drawSectorArtCanvas();
@@ -1914,16 +2197,9 @@ function buildPropsMarkup(sfx) {
     </svg>`;
 }
 
-function buildForegroundMarkup() {
-  /* 2단계: 딱딱한 진녹색 톱니 풀잎 SVG → 수채화 풀숲 띠(assets/world/wc-grass-strip.webp).
-     좌우 미러 이음새 이미지라 repeat-x로 이어도 경계가 없고, CSS로 아주 약하게 바람에 흔들립니다.
-     2026-12-28: 맨 아래 초록 물결 베일(.wf-fg-veil)은 캔버스 아트 SVG 맨 아래에 같은 그라디언트로 그립니다
-     (CSS 그라디언트는 강제 다크에서 어둡게 변환되기 때문). */
-  return `
-    <span class="wf-fg-strip wf-fg-strip-back" aria-hidden="true"></span>
-    <span class="wf-fg-strip wf-fg-strip-front" aria-hidden="true"></span>`;
-}
-
+/* 2026-12-28: 전경 수채화 풀숲 띠(assets/world/wc-grass-strip.webp)는 화면 고정 캔버스(#worldFgCanvas)가
+   그립니다. background-image 는 강제 다크에서 50% 검은 막이 덮이고, 배경 그라디언트 베일은
+   캔버스 아트 SVG 맨 아래에 함께 굽기 때문입니다. */
 function crittersMarkup() {
   const birds = [
     { top: 13, size: 74, dur: 42, delay: -6, flip: false, op: 0.85 },
@@ -1931,7 +2207,7 @@ function crittersMarkup() {
     { top: 31, size: 62, dur: 49, delay: -18, flip: true, op: 0.75 },
   ];
   const birdsHtml = birds.map((b) =>
-    `<span class="world-bird ${b.flip ? "is-flip" : ""}" style="top:${b.top}%;--size:${b.size}px;--dur:${b.dur}s;--delay:${b.delay}s;--op:${b.op}"><img src="assets/visitors/forest-bird-idle.svg" alt="" draggable="false" loading="lazy"></span>`
+    `<span class="world-bird ${b.flip ? "is-flip" : ""}" style="top:${b.top}%;--size:${b.size}px;--dur:${b.dur}s;--delay:${b.delay}s;--op:${b.op}"><canvas class="world-bird-img" data-img-src="assets/visitors/forest-bird-idle.svg" aria-hidden="true"></canvas></span>`
   ).join("");
 
   const butterfliesHtml = BUTTERFLY_SPOTS.map((b, i) =>
@@ -1953,7 +2229,7 @@ function animalsMarkup() {
   return ANIMALS.map((a) => {
     const fromPx = ((parseFloat(a.from) / 100) * SECTOR_W).toFixed(1);
     const toPx = ((parseFloat(a.to) / 100) * SECTOR_W).toFixed(1);
-    return `<span class="world-animal-route world-animal-${a.key}" style="--from-px:${fromPx}px;--to-px:${toPx}px;top:${a.y}%;--size:${a.size}px;--dur:${a.dur}s;--delay:${a.delay}s" aria-label="${escapeHtml(a.label)}"><span class="world-animal-body"><img src="${a.asset}" alt="" draggable="false" loading="lazy"></span></span>`;
+    return `<span class="world-animal-route world-animal-${a.key}" style="--from-px:${fromPx}px;--to-px:${toPx}px;top:${a.y}%;--size:${a.size}px;--dur:${a.dur}s;--delay:${a.delay}s" aria-label="${escapeHtml(a.label)}"><span class="world-animal-body"><canvas class="world-animal-img" data-img-src="${a.asset}" aria-hidden="true"></canvas></span></span>`;
   }).join("");
 }
 
@@ -2061,8 +2337,7 @@ function tileInnerHtml(tileIndex) {
     <div class="world-props world-winter-decos" aria-hidden="true">${winterDecosMarkup()}</div>
     <div class="world-sector-animals" aria-hidden="true">${animalsMarkup()}</div>
     <div class="world-entities world-sector-entities"></div>
-    <div class="world-sector-critters" aria-hidden="true">${crittersMarkup()}</div>
-    <div class="world-foreground world-sector-foreground" aria-hidden="true">${buildForegroundMarkup()}</div>`;
+    <div class="world-sector-critters" aria-hidden="true">${crittersMarkup()}</div>`;
 }
 
 function ensureTilePool() {
@@ -2082,6 +2357,7 @@ function ensureTilePool() {
     tile.entitiesEl = tile.querySelector(".world-sector-entities");
     els.sectors.appendChild(tile);
     upgradeInlineSvgArt(tile);
+    hydrateWorldCanvases(tile);
     state.tiles.push(tile);
   }
 }
@@ -2205,7 +2481,7 @@ function decorationsMarkup(tree) {
   return keys.map((key, index) => {
     const deco = DECORATIONS[key];
     if (!deco) return "";
-    return `<span class="world-tree-deco world-tree-deco-${index + 1}"><img src="${deco.asset}" alt="" draggable="false" loading="lazy"></span>`;
+    return `<span class="world-tree-deco world-tree-deco-${index + 1}"><canvas class="world-deco-img" data-img-src="${deco.asset}" aria-hidden="true"></canvas></span>`;
   }).join("");
 }
 
@@ -2265,6 +2541,7 @@ function buildTreeElement(tree) {
   el.dataset.slotId = tree.slot_id;
   el.dataset.sector = String(tree.sector_idx);
   el.dataset.trait = trait.key;
+  el.dataset.traitCls = trait.cls;
   el.dataset.loveTier = String(loveTier.key);
   el.style.left = `${tree.x_pct}%`;
   el.style.top = `${tree.y_pct}%`;
@@ -2280,12 +2557,12 @@ function buildTreeElement(tree) {
   el.setAttribute("aria-label", `${tree.sector_idx + 1}번 숲 · ${tree.garden_name} — ${trait.label}, 마음 ${tree.record_days}일째${isMe ? ", 내 나무" : ""}${neighbor ? (neighbor.is_mutual ? ", 맞이웃" : ", 이웃") : ""}${loveTier.key ? `, 받은 마음 ${Math.round(Number(tree.cheer_count) || 0)}개` : ""}${propLabel}. 눌러서 관찰하기`);
   el.innerHTML = `
     <span class="world-tree-anchor">
-    <span class="world-tree-aura" aria-hidden="true"></span>
-    <span class="world-tree-glow" aria-hidden="true"></span>
+    <canvas class="world-tree-aura" aria-hidden="true"></canvas>
+    <canvas class="world-tree-glow" aria-hidden="true"></canvas>
     <span class="world-tree-shadow" aria-hidden="true"></span>
     <span class="world-tree-plate" aria-hidden="true">
       <span class="world-tree-sway">
-        <img class="world-tree-sprite" src="${stage.asset}" alt="" draggable="false" decoding="async">
+        <canvas class="world-tree-sprite" data-sprite-src="${stage.asset}" data-art="${art}" aria-hidden="true"></canvas>
       </span>
     </span>
     <span class="world-tree-particles" aria-hidden="true">${particlesMarkup(tree, trait)}</span>
@@ -2295,6 +2572,8 @@ function buildTreeElement(tree) {
     <span class="world-tree-decos" aria-hidden="true">${decorationsMarkup(tree)}</span>
     <span class="world-tree-tag"><span class="world-tree-tag-trait" aria-hidden="true">${trait.icon}</span><b>${escapeHtml(tree.garden_name)}</b>${isMe ? '<em>내 나무</em>' : ""}${neighborTag}<small>마음 ${Math.max(0, Number(tree.record_days) || 0)}일째</small>${Number(tree.cheer_count) > 0 ? `<span class="world-tree-cheer" data-tree-cheer>💛 ${Number(tree.cheer_count)}</span>` : '<span class="world-tree-cheer" data-tree-cheer hidden></span>'}</span>
     </span>`;
+  /* 후광·받은 마음 오라는 CSS 그라디언트 대신 캔버스 픽셀로 그립니다(강제 다크 불변). */
+  paintTreeAuraCanvases(el, art);
   return el;
 }
 
@@ -2312,10 +2591,12 @@ function buildSlotElement(slot, sector) {
   el.setAttribute("aria-label", `${sector + 1}번 숲 ${zone?.label || "숲"}의 빈 자리 — 눌러서 내 나무 심기`);
   el.innerHTML = `
     <span class="world-slot-anchor">
-    <span class="world-slot-ring" aria-hidden="true"></span>
+    <canvas class="world-slot-ring" aria-hidden="true"></canvas>
     <span class="world-slot-plus" aria-hidden="true">＋</span>
     <span class="world-slot-label">빈 자리</span>
     </span>`;
+  const ring = el.querySelector(".world-slot-ring");
+  if (ring) paintSlotRingCanvas(ring);
   return el;
 }
 
@@ -2333,11 +2614,13 @@ function buildTreasureElement(treasure) {
   el.setAttribute("aria-label", `${treasure.claimed_by_me ? "오늘 이미 찾은" : "숨은 보물"} ${treasure.label} — 눌러서 만나기`);
   el.innerHTML = `
     <span class="world-treasure-anchor" aria-hidden="true">
-      <span class="world-treasure-glow"></span>
+      <canvas class="world-treasure-glow" aria-hidden="true"></canvas>
       <span class="world-treasure-spark">✦</span><span class="world-treasure-spark">✧</span><span class="world-treasure-spark">✦</span>
       <span class="world-treasure-icon">${meta.icon}</span>
       <span class="world-treasure-label">${treasure.claimed_by_me ? "찾음 ✓" : "✦ 반짝"}</span>
     </span>`;
+  const glow = el.querySelector(".world-treasure-glow");
+  if (glow) paintRadialGlowCanvas(glow, 156, 156, [[0, 255, 238, 170, 0.86], [0.46, 255, 222, 140, 0.3], [0.72, 255, 222, 140, 0]], 128);
   return el;
 }
 
@@ -2362,6 +2645,7 @@ function renderSectorEntities(sector, container) {
   });
   container.replaceChildren(frag);
   upgradeInlineSvgArt(container);
+  hydrateWorldCanvases(container);
 }
 
 function renderMountedEntities() {
@@ -4960,10 +5244,14 @@ function closeWorld() {
   scene.art.off = null;
   scene.art.offSlot = "";
   scene.artDirty = true;
+  /* 캔버스로 옮긴 이미지 소스(감쇠 보정본 포함)도 놓아 둡니다 — 다음 열기에서 다시 불러옵니다. */
+  scene.imgSources.clear();
+  scene.fg.img = null;
+  scene.fg.promise = null;
   /* 캔버스 백킹 스토어도 비워 둡니다(다음 열기에서 크기를 다시 잡고 그립니다). */
   scene.cw = 0;
   scene.ch = 0;
-  for (const canvas of [els.skyCanvas, els.artCanvas, els.weatherCanvas]) {
+  for (const canvas of [els.skyCanvas, els.artCanvas, els.weatherCanvas, els.fgCanvas]) {
     if (!canvas) continue;
     canvas.width = 0;
     canvas.height = 0;
@@ -5387,6 +5675,7 @@ function init() {
     skyCanvas: document.querySelector("#worldSkyCanvas"),
     artCanvas: document.querySelector("#worldArtCanvas"),
     weatherCanvas: document.querySelector("#worldWeatherCanvas"),
+    fgCanvas: document.querySelector("#worldFgCanvas"),
     loading: document.querySelector("#worldLoading"),
     error: document.querySelector("#worldError"),
     errorDesc: document.querySelector("#worldErrorDesc"),
@@ -5569,5 +5858,7 @@ window.TodayForestWorld = {
     canvas: { w: scene.cw, h: scene.ch, dpr: scene.dpr },
     weather: { mode: scene.weather.mode, snow: scene.weather.snow.length, rain: scene.weather.rain.length, meteors: scene.weather.meteors.length },
     palette: paletteSig(paletteNow(performance.now())),
+    imageDim: { ready: scene.dim.ready, sample: scene.dim.sample, gain: scene.dim.gain },
+    fg: { ready: Boolean(scene.fg.img), narrow: scene.narrow },
   }),
 };
