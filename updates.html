@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>오늘의숲 운영 기록 | 업데이트와 바뀐 점</title>
-  <meta name="description" content="친구 대전, 정원 광고, 모바일 화면과 함께한 숲 등 오늘의숲에서 실제로 반영한 주요 운영 변경을 기록합니다." />
+  <meta name="description" content="2026년 12월의 수종 4종·수채화 바구니·감상 모드·3D 숲 함께 걷기·밤 화면 보정까지, 오늘의숲에서 실제로 반영한 주요 운영 변경을 날짜별로 기록합니다." />
   <meta name="theme-color" content="#eef1ff" />
   <meta name="color-scheme" content="light only" />
   <meta name="supported-color-schemes" content="light" />
@@ -12,7 +12,7 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="오늘의숲" />
   <meta property="og:title" content="오늘의숲 운영 기록 | 업데이트와 바뀐 점" />
-  <meta property="og:description" content="친구 대전, 정원 광고, 모바일 화면과 함께한 숲 등 오늘의숲에서 실제로 반영한 주요 운영 변경을 기록합니다." />
+  <meta property="og:description" content="수종 4종·수채화 바구니·감상 모드·3D 숲 함께 걷기·밤 화면 보정까지, 오늘의숲에서 실제로 반영한 주요 운영 변경을 날짜별로 기록합니다." />
   <meta property="og:url" content="https://todayforest.pages.dev/updates" />
   <meta property="og:image" content="https://todayforest.pages.dev/assets/share/todayforest-og-v2.png" />
   <meta property="og:image:secure_url" content="https://todayforest.pages.dev/assets/share/todayforest-og-v2.png" />
@@ -22,7 +22,7 @@
   <meta property="og:image:alt" content="꽃이 핀 큰 나무와 편지, 우체통이 있는 수채화 풍경. '오늘의 마음이 나무로 자라는 곳, 오늘의숲' 문구가 함께 있습니다." />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="오늘의숲 운영 기록 | 업데이트와 바뀐 점" />
-  <meta name="twitter:description" content="친구 대전, 정원 광고, 모바일 화면과 함께한 숲 등 오늘의숲에서 실제로 반영한 주요 운영 변경을 기록합니다." />
+  <meta name="twitter:description" content="수종 4종·수채화 바구니·감상 모드·3D 숲 함께 걷기·밤 화면 보정까지, 오늘의숲에서 실제로 반영한 주요 운영 변경을 날짜별로 기록합니다." />
   <meta name="twitter:image" content="https://todayforest.pages.dev/assets/share/todayforest-og-v2.png" />
   <meta name="twitter:image:alt" content="꽃이 핀 큰 나무와 편지, 우체통이 있는 수채화 풍경. '오늘의 마음이 나무로 자라는 곳, 오늘의숲' 문구가 함께 있습니다." />
   <meta name="google-adsense-account" content="ca-pub-2394251223563817" />
@@ -37,18 +37,22 @@
 </head>
 <body>
   <main class="wrap">
-    <header class="top"><a class="brand" href="/">🌳 오늘의숲</a><nav class="nav" aria-label="공개 문서"><a href="/">첫 화면</a><a href="/whitepaper">서비스 소개</a><a href="/guide">이용 가이드</a><a href="/one-of-ten-guide">원오브텐</a><a href="/updates" aria-current="page">운영 기록</a><a href="/privacy">개인정보</a></nav></header>
+    <header class="top"><a class="brand" href="/">🌳 오늘의숲</a><nav class="nav" aria-label="공개 문서"><a href="/">첫 화면</a><a href="/whitepaper">서비스 소개</a><a href="/guide">이용 가이드</a><a href="/daily-note-guide">한 줄 기록 가이드</a><a href="/trees-and-world">나무와 숲</a><a href="/one-of-ten-guide">원오브텐</a><a href="/faq">자주 묻는 질문</a><a href="/updates" aria-current="page">운영 기록</a><a href="/privacy">개인정보</a></nav></header>
     <article class="card">
       <header class="hero"><p class="kicker">SERVICE UPDATES</p><h1>오늘의숲이<br>자라온 기록</h1><p>사용자에게 영향을 주는 기능 변경과 실제 운영 검수 내용을 날짜와 함께 남깁니다.</p><p>기능이 만들어지고 가벼워진 과정은 <a href="https://inhm1234.github.io/blog/2026/12/22/webgame-asset-optimization-60fps/" target="_blank" rel="noopener">작업실 블로그의 개발 이야기(70MB→6.7MB·60fps)</a>에 더 자세히 남겨 두었습니다.</p></header>
       <div class="body">
-<section><h2>2026년 12월 28일 · 감상 모드(UI 숨기기)·수채화 바구니·5종 수종</h2><p>모두의 숲 2D·3D 화면에 <b>UI 숨기기(👁)</b> 감상 모드를 더했습니다. 누르면 상단 메뉴·안내·이름표·버튼을 숨기고 풍경만 보이며, 우상단 복구 버튼이나 Esc 키로 되돌아옵니다. 감상 모드에서 3D 빈 자리 표시가 남던 문제도 함께 고쳤습니다.</p><p>내 정원의 마음 열매는 나무 위 열매 대신 정원 왼쪽 아래 <b>수채화 바구니</b>에 전체 개수로 보여 주고, 바구니를 누르면 「내 마음 열매」에서 최근 마음부터 다시 볼 수 있습니다. 메뉴의 「내 나무 바꾸기」에서 클래식·벚나무·단풍나무·전나무·버드나무 <b>5종 수종</b>을 고를 수 있고, 2D·3D 모두의 숲에 수종 그림을 반영했습니다.</p><p>같은 날 함께 고친 것: 3D 안내 문구 완성, 상단 HUD에 가리던 3D 빈 자리 라벨 정리, 모바일 이름표 겹침 정리, 목표 칩과 「특별장식 만들기」 시트의 재료 안내 문구 일치, 첫 화면 히어로 캡션 위치 조정, 서비스 소개·이용 가이드 문서 최신화.</p></section>
+<section><h2>2026년 12월 29일 · 밤·노을 장식 색감 마무리</h2><p>밤 정원에서 숲 유니콘만 낮 색으로 남아 있던 문제를 고쳤습니다. 유니콘에 밤·노을 필터를 새로 넣고, 다른 장식·동물·바구니·편지·나무에 걸려 있던 시간대 색조도 밤 대비를 조금 더 맞췄습니다(밤 톤 0.64~0.73, 노을 0.92). 반딧불 병·달빛 버섯등처럼 스스로 빛나는 소품은 밤에도 빛을 유지하고 받침만 은은하게 가라앉힙니다.</p><p>색과 관련된 스타일 규칙만 바꾼 업데이트로, 게임 로직과 저장 방식은 그대로입니다.</p></section>
+<section><h2>2026년 12월 28일 · 감상 모드(UI 숨기기)·수채화 바구니·5종 수종</h2><p>모두의 숲 2D·3D 화면에 <b>UI 숨기기(👁)</b> 감상 모드를 더했습니다. 누르면 상단 메뉴·안내·이름표·버튼을 숨기고 풍경만 보이며, 우상단 복구 버튼이나 Esc 키로 되돌아옵니다. 감상 모드에서 3D 빈 자리 표시가 남던 문제도 함께 고쳤습니다.</p><p>내 정원의 마음 열매는 나무 위 열매 대신 정원 왼쪽 아래 <b>수채화 바구니</b>에 전체 개수로 보여 주고, 바구니를 누르면 「내 마음 열매」에서 최근 마음부터 다시 볼 수 있습니다. 메뉴의 「내 나무 바꾸기」에서 클래식·벚나무·단풍나무·전나무·버드나무 <b>5종 수종</b>을 고를 수 있고, 2D·3D 모두의 숲에 수종 그림을 반영했습니다. 수종 그림과 숲 이야기는 <a href="/trees-and-world">나무와 숲</a> 페이지에 정리했습니다.</p><p>같은 날 함께 고친 것: 3D 안내 문구 완성, 상단 HUD에 가리던 3D 빈 자리 라벨 정리, 모바일 이름표 겹침 정리, 목표 칩과 「특별장식 만들기」 시트의 재료 안내 문구 일치, 첫 화면 히어로 캡션 위치 조정, 서비스 소개·이용 가이드 문서 최신화.</p></section>
+<section><h2>2026년 12월 27일 · 3D 숲 함께 걷기와 밤 화면 보정</h2><p>3D 모두의 숲에 오솔길 산책 카메라와 3인칭 여행자를 더하고, 하루 동안 다섯 번의 개선을 이어 갔습니다.</p><ul><li><b>첫 화면 숲 채우기</b> — 3D 숲의 빈 곳을 수채화 장식 나무로 채워 오솔길 양옆이 실제 숲처럼 이어집니다. 장식 나무는 눌러도 관찰 카드가 열리지 않아 이용자 나무와 구분됩니다.</li><li><b>어지럼 완화</b> — 길가 나무 사이를 넓히고 좌우 회전 감도·시선 추종·관성·걸음 흔들림을 줄였습니다. 실제 나무에는 금빛 빛무리와 이름표가 붙고, 가까이 가면 이름·마음 일수·마음 개수를 보여 주는 온기 칩이 나타납니다(일기 본문은 보이지 않음).</li><li><b>3인칭 여행자와 땅 탭 이동</b> — 망토·고깔모자·배낭·랜턴을 멘 여행자가 땅을 누른 자리까지 걸어갑니다. 물 위를 누르면 징검다리를 돌아가고, 나무·빈 자리를 누르면 그 앞까지 다가갑니다.</li><li><b>함께 걷기</b> — 같은 섹터의 다른 여행자가 실시간으로 최대 12명까지 보입니다. 위치는 서버에 저장하지 않고 닉네임과 캐릭터 모습만 1.5초 간격으로 오갑니다. 익명 발자국은 사용자 ID 없이 5m 격자·30분 단위로 모여 7일 뒤 사라지고, <b>🙈 모습 숨기기</b>로 내 모습을 가릴 수 있습니다.</li><li><b>밤 화면 보정</b> — 밤(20~06시) 3D 숲에 금빛 등불 팔레트를 적용하고 밤 구름을 가라앉혀 안내와 글자가 잘 읽히도록 다듬었습니다.</li></ul><p>3D 숲은 <a href="/app.html?guestPreview=1&amp;world=1&amp;world3d=1">🌲 로그인 없이 맛보기</a>로 바로 둘러볼 수 있고, 밤 풍경은 <a href="/app.html?guestPreview=1&amp;world=1&amp;world3d=1&amp;timePreview=night">🌙 밤의 3D 숲 맛보기</a>에서 볼 수 있습니다. 수종과 숲 이야기는 <a href="/trees-and-world">나무와 숲</a> 페이지에 정리했습니다.</p></section>
+<section><h2>2026년 12월 26일 · 모두의 숲 3D 오솔길과 2D 전환 토글</h2><p>모두의 숲에 깊이 있는 3D 숲을 더했습니다. 나무가 유기적으로 겹쳐 보이는 빌보드 숲으로, 내 나무가 앞나무에 가리면 앞나무가 반투명하게 비칩니다.</p><ul><li><b>3D 1단계</b> — 숲 안쪽으로 깊이 들어가는 빌보드 숲. 일반 2D 접속자는 3D 데이터를 내려받지 않습니다.</li><li><b>오솔길 산책과 ±90° 시선</b> — 돌길·갈림길·개울가·징검다리·햇살 언덕·달빛 숲을 잇는 오솔길을 따라 걷고, 좌우로는 ±90°까지 둘러봅니다.</li><li><b>모바일 경량화</b> — 휴대폰에서는 해상도와 소품 밀도를 낮춰 3D 화면의 삼각형 수를 약 70% 줄이고 더 가볍게 동작하도록 맞췄습니다.</li><li><b>🌲 3D 숲 ↔ 🗺️ 2D 전환 토글</b> — 모두의 숲은 2D로 열리고, 버튼을 누르기 전까지 3D 에셋을 내려받지 않습니다. 고른 모드는 이 기기에 기억되고, WebGL을 쓸 수 없으면 2D로 자동 전환됩니다.</li></ul></section>
 <section><h2>2026년 7월 30일 · 친구 대전 실제 이용 흐름 검수</h2><p>서로 다른 두 계정으로 친구 초대, 대전방 입장, 실시간 턴과 카드 동기화, 경기 채팅, 결과와 원포인트 반영, 같은 상대 재대전을 실제 운영 환경에서 확인했습니다.</p><p>채팅 패널이 열려 있을 때 떠 있는 대화 버튼이 입력창을 가리던 문제를 수정했고, 경기 종료 시 결과창을 가리지 않도록 채팅 패널이 자동으로 닫히게 정리했습니다.</p></section>
 <section><h2>2026년 7월 30일 · 정원 광고 노출 조건 정리</h2><p>로그인한 사용자가 내 정원에 진입하면 그날 마음 기록 여부와 관계없이 기능 메뉴 아래 독립 영역에서 카카오 애드핏 광고가 표시되도록 조건을 분리했습니다. 기록 작성창과 나무 감상 영역을 가리지 않는 배치를 유지합니다.</p></section>
 <section><h2>2026년 7월 29일 · 친구 대전 로비와 모바일 화면 개선</h2><p>친구 대전 로비에서 랜덤 상대와 친구 목록의 역할을 분명히 하고, 모바일에서는 소개 영역과 친구 행의 높이를 줄여 핵심 행동까지 빠르게 도달하도록 개선했습니다.</p></section>
 <section><h2>2026년 7월 · 함께한 숲 공간 경험 정리</h2><p>함께 완성한 나무가 쌓일수록 숲의 입구, 안쪽, 가장 깊은 곳으로 이어지는 공간 구조를 적용했습니다. 나무 수에 따라 페이지와 배치가 달라지고, 완성 나무 주변에는 둘이 남긴 작은 흔적과 시간대별 분위기가 이어집니다.</p></section>
-<section><h2>운영 기록을 공개하는 이유</h2><p class="quote">오늘의숲이 실제로 운영되고 있고, 사용자 경험을 어떤 기준으로 고치고 있는지 숨기지 않기 위해 기록합니다.</p><p>모든 내부 개발 작업을 나열하기보다 사용자에게 영향을 주는 변화와 운영 기준을 중심으로 갱신합니다.</p><p class="meta">운영 기록 문서 시작: 2026년 7월 30일</p></section></div>
+<section><h2>운영 기록을 공개하는 이유</h2><p class="quote">오늘의숲이 실제로 운영되고 있고, 사용자 경험을 어떤 기준으로 고치고 있는지 숨기지 않기 위해 기록합니다.</p><p>모든 내부 개발 작업을 나열하기보다 사용자에게 영향을 주는 변화와 운영 기준을 중심으로 갱신합니다.</p><p class="meta">운영 기록 문서 시작: 2026년 7월 30일</p></section>
+</div>
     </article>
-    <footer class="footer">© 2026 TodayForest · <a href="/">오늘의숲으로 돌아가기</a></footer>
+    <footer class="footer">© 2026 TodayForest · <a href="/">오늘의숲으로 돌아가기</a> · <a href="/faq">자주 묻는 질문</a> · <a href="/daily-note-guide">한 줄 기록 가이드</a> · <a href="/trees-and-world">나무와 숲</a></footer>
   </main>
 </body>
 </html>

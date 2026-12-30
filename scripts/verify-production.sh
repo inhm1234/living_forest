@@ -44,6 +44,49 @@ if grep -q '<html' "$DIST_DIR/robots.txt"; then
 fi
 grep -q '^Sitemap: https://todayforest.pages.dev/sitemap.xml' "$DIST_DIR/robots.txt" || fail "robots.txt Sitemap directive is missing"
 
+# Public content pages (2026-12-30) and the custom 404 page must ship in production.
+for page in faq.html daily-note-guide.html trees-and-world.html; do
+  [[ -f "$DIST_DIR/$page" ]] || fail "public content page is missing: $page"
+done
+[[ -f "$DIST_DIR/404.html" ]] || fail "custom 404.html is missing"
+[[ -f "$DIST_DIR/sitemap.xml" ]] || fail "sitemap.xml is missing"
+
+grep -q 'name="robots" content="noindex' "$DIST_DIR/404.html" || fail "404.html must carry a noindex robots meta"
+
+# Sitemap must list every indexable public URL with a canonical match and must exclude noindex pages.
+while read -r page url; do
+  grep -q "<loc>${url}</loc>" "$DIST_DIR/sitemap.xml" || fail "sitemap.xml is missing ${url}"
+  grep -q "rel=\"canonical\" href=\"${url}\"" "$DIST_DIR/$page" || fail "${page} canonical does not match ${url}"
+done <<'EOF'
+index.html https://todayforest.pages.dev/
+guide.html https://todayforest.pages.dev/guide
+whitepaper.html https://todayforest.pages.dev/whitepaper
+daily-note-guide.html https://todayforest.pages.dev/daily-note-guide
+trees-and-world.html https://todayforest.pages.dev/trees-and-world
+faq.html https://todayforest.pages.dev/faq
+one-of-ten-guide.html https://todayforest.pages.dev/one-of-ten-guide
+updates.html https://todayforest.pages.dev/updates
+privacy.html https://todayforest.pages.dev/privacy
+EOF
+if grep -q '/app' "$DIST_DIR/sitemap.xml"; then
+  fail "noindex /app must not be listed in sitemap.xml"
+fi
+python3 - "$DIST_DIR/sitemap.xml" <<'PY'
+import sys, xml.etree.ElementTree as ET
+ns = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
+root = ET.parse(sys.argv[1]).getroot()
+urls = root.findall('s:url', ns)
+if not urls:
+    raise SystemExit('sitemap.xml has no <url> entries')
+for entry in urls:
+    loc = entry.findtext('s:loc', namespaces=ns)
+    lastmod = entry.findtext('s:lastmod', namespaces=ns)
+    if not loc or not loc.startswith('https://todayforest.pages.dev/'):
+        raise SystemExit(f'bad sitemap loc: {loc!r}')
+    if not lastmod or len(lastmod) != 10:
+        raise SystemExit(f'bad sitemap lastmod for {loc}: {lastmod!r}')
+PY
+
 if grep -RIl --exclude='*.map' 'forest2026' "$DIST_DIR" | grep -q .; then
   fail "legacy DEV password leaked into production artifact"
 fi

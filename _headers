@@ -17,11 +17,18 @@
   X-Robots-Tag: noindex, nofollow, noarchive
 /*.txt
   X-Robots-Tag: noindex, nofollow, noarchive
-# ads.txt and robots.txt are crawler directives and must stay readable without noindex.
+# ads.txt, robots.txt and sitemap.xml are crawler directives and must stay readable without noindex.
 /ads.txt
   ! X-Robots-Tag
 /robots.txt
   ! X-Robots-Tag
+/sitemap.xml
+  ! X-Robots-Tag
+# Custom 404 page: served for unknown paths (disables SPA fallback), never indexed.
+/404
+  X-Robots-Tag: noindex, nofollow, noarchive
+/404.html
+  X-Robots-Tag: noindex, nofollow, noarchive
 # IndexNow key file is a crawler ownership proof, not an indexed page.
 /7120f6a25b31c2fcf1ac50c27bca9f20.txt
   ! X-Robots-Tag
