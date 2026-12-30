@@ -35,6 +35,53 @@
     body{background:linear-gradient(180deg,#f4f7ff,#fbfaf4);color:#435663}.brand{color:#4f6c5e}.nav a{background:rgba(255,255,255,.78);border-color:rgba(82,116,97,.14);color:#60766b}.nav a[aria-current="page"]{background:#6f9e82;color:#fff}.card{background:#fff;border-color:rgba(100,125,145,.15)}.hero{background:radial-gradient(circle at 12% 10%,rgba(255,224,232,.82),transparent 34%),radial-gradient(circle at 88% 8%,rgba(211,241,218,.86),transparent 34%),#f7f9ff}.hero h1,.hero p{color:#435663}.kicker{color:#789283}.hero p{color:#617684}h2{color:#3f5c4e}h3{color:#526b5f}p,li{color:#526876}.lead{color:#4e665a}.mini{background:#f8fbf7;border-color:rgba(101,133,113,.14)}.mini b{color:#476353}.note{background:#fff6df;color:#74613d}.quote{background:#f1f7ef;color:#536e61}.meta{color:#8a9a91}.footer{color:#8a9991}.footer a{color:#647a6f}section{border-bottom-color:rgba(100,125,145,.12)}
 </style>
   <script type="application/ld+json">{"@context":"https://schema.org","@type":"Game","name":"원오브텐","url":"https://todayforest.pages.dev/one-of-ten-guide","description":"숫자카드와 사칙연산으로 결과값을 만들고 남은 카드의 거리를 비교하는 오늘의숲 숫자 대전","gamePlatform":"Web Browser","inLanguage":"ko-KR","isPartOf":{"@type":"WebApplication","name":"오늘의숲"}}</script>
+  <script src="qa-access.js?v=qa-access-v1"></script>
+  <script>
+    // DEV 주소에서는 실제 GA4로 전송하지 않아 운영 통계를 섞지 않습니다.
+    // 운영 루트(/)에 같은 파일을 반영하면 G-YC872G7MH1로 자동 전송됩니다.
+    (function () {
+      const isDevPath = /\/dev(?:\/|$)/.test(window.location.pathname);
+      const query = new URLSearchParams(window.location.search);
+      // 운영에서는 qa-access.js 가 QA·미리보기 파라미터를 주소에서 먼저 지웁니다.
+      // 로컬·개발 빌드·미리보기 배포와 자동화(webdriver) 환경은 내부 트래픽으로 보고 GA4·시트에서 제외합니다.
+      const qaAccess = window.TODAYFOREST_QA_ACCESS || null;
+      const isInternalTraffic = qaAccess
+        ? Boolean(qaAccess.internalTraffic)
+        : (window.navigator.webdriver === true || /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname));
+      const isQaPage = query.get("qa") === "1" || query.has("firstDayQa") || query.has("welcomePreview") || query.has("tutorialPreview") || query.has("adPreview");
+      window.TODAYFOREST_ANALYTICS = {
+        measurementId: "G-YC872G7MH1",
+        enabled: !isDevPath && !isQaPage && !isInternalTraffic,
+        debug: query.get("analyticsDebug") === "1",
+        build: isDevPath ? "dev" : "operation",
+      };
+
+      // Google Sheets 운영 통계도 DEV와 운영을 분리합니다.
+      // DEV에서는 ?sheetsDebug=1일 때 콘솔에만 보이고, 운영 루트에서만 실제 전송합니다.
+      window.TODAYFOREST_SHEETS = {
+        endpointUrl: "https://script.google.com/macros/s/AKfycbyeqnUwroduXytKBFMs9Tpl2gngoJ0f6JmF9oKbEA-QAoJY0aFJ-bvOUWS15SFeErgkiA/exec",
+        projectKey: "living_forest_v1",
+        enabled: !isDevPath && !isQaPage && !isInternalTraffic,
+        debug: query.get("sheetsDebug") === "1",
+        environment: isDevPath ? "dev" : "production",
+        build: isDevPath ? "dev-v16" : "operation-v16",
+      };
+
+      if (!window.TODAYFOREST_ANALYTICS.enabled) return;
+
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+      window.gtag("js", new Date());
+      window.gtag("config", window.TODAYFOREST_ANALYTICS.measurementId, {
+        send_page_view: true,
+      });
+
+      const tag = document.createElement("script");
+      tag.async = true;
+      tag.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(window.TODAYFOREST_ANALYTICS.measurementId);
+      document.head.appendChild(tag);
+    })();
+  </script>
 </head>
 <body>
   <main class="wrap">
