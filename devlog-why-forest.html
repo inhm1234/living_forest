@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>왜 물 주기 대신 '마음을 남기는 숲'을 만들었을까 | 오늘의숲 개발 일지</title>
+  <meta name="description" content="물 주기 대신 '마음을 남기는 숲'을 고른 이유, 하루 한 줄 기록이 반짝이는 빛과 장식으로 이어지는 구조, 일기 본문은 비공개로 두고 발자국과 응원만 나누는 설계 원칙." />
+  <meta name="theme-color" content="#eef1ff" />
+  <meta name="color-scheme" content="light only" />
+  <meta name="supported-color-schemes" content="light" />
+  <link rel="canonical" href="https://todayforest.pages.dev/devlog-why-forest" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="오늘의숲" />
+  <meta property="og:title" content="왜 물 주기 대신 '마음을 남기는 숲'을 만들었을까 | 오늘의숲 개발 일지" />
+  <meta property="og:description" content="물 주기 대신 '마음을 남기는 숲'을 고른 이유, 하루 한 줄 기록이 반짝이는 빛과 장식으로 이어지는 구조, 일기 본문은 비공개로 두고 발자국과 응원만 나누는 설계 원칙." />
+  <meta property="og:url" content="https://todayforest.pages.dev/devlog-why-forest" />
+  <meta property="og:image" content="https://todayforest.pages.dev/assets/share/todayforest-og-v2.png" />
+  <meta property="og:image:secure_url" content="https://todayforest.pages.dev/assets/share/todayforest-og-v2.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="꽃이 핀 큰 나무와 편지, 우체통이 있는 수채화 풍경. '오늘의 마음이 나무로 자라는 곳, 오늘의숲' 문구가 함께 있습니다." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="왜 물 주기 대신 '마음을 남기는 숲'을 만들었을까 | 오늘의숲 개발 일지" />
+  <meta name="twitter:description" content="물 주기 대신 '마음을 남기는 숲'을 고른 이유, 하루 한 줄 기록이 반짝이는 빛과 장식으로 이어지는 구조, 일기 본문은 비공개로 두고 발자국과 응원만 나누는 설계 원칙." />
+  <meta name="twitter:image" content="https://todayforest.pages.dev/assets/share/todayforest-og-v2.png" />
+  <meta name="twitter:image:alt" content="꽃이 핀 큰 나무와 편지, 우체통이 있는 수채화 풍경. '오늘의 마음이 나무로 자라는 곳, 오늘의숲' 문구가 함께 있습니다." />
+  <meta name="google-adsense-account" content="ca-pub-2394251223563817" />
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2394251223563817" crossorigin="anonymous"></script>
+  <style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:linear-gradient(180deg,#f4f7ff,#fbfaf4);color:#435663;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.75;word-break:keep-all}.wrap{width:min(100% - 28px,920px);margin:0 auto;padding:24px 0 64px}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:18px}.brand{font-weight:950;color:#4f6c5e;text-decoration:none}.nav{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.nav a{padding:8px 12px;border:1px solid rgba(82,116,97,.14);border-radius:999px;background:rgba(255,255,255,.78);color:#60766b;text-decoration:none;font-size:12px;font-weight:850}.nav a[aria-current="page"]{background:#6f9e82;color:#fff}.card{overflow:hidden;border:1px solid rgba(100,125,145,.15);border-radius:30px;background:#fff;box-shadow:0 18px 48px rgba(76,99,115,.10)}.hero{padding:clamp(34px,7vw,62px);background:radial-gradient(circle at 12% 10%,rgba(255,224,232,.82),transparent 34%),radial-gradient(circle at 88% 8%,rgba(211,241,218,.86),transparent 34%),#f7f9ff}.kicker{margin:0;color:#789283;font-size:12px;font-weight:950;letter-spacing:.08em}.hero h1{margin:8px 0 0;font-size:clamp(34px,7vw,58px);line-height:1.08;letter-spacing:-.065em}.hero p{max-width:680px;margin:18px 0 0;color:#617684}.body{padding:6px clamp(22px,5vw,44px) 38px}section{padding:26px 0;border-bottom:1px solid rgba(100,125,145,.12)}section:last-child{border-bottom:0}h2{margin:0 0 11px;font-size:23px;letter-spacing:-.045em;color:#3f5c4e}h3{margin:18px 0 6px;font-size:17px;color:#526b5f}p,li{font-size:15px;color:#526876}.lead{font-size:17px;color:#4e665a}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}.mini{padding:18px;border:1px solid rgba(101,133,113,.14);border-radius:20px;background:#f8fbf7}.mini b{display:block;margin-bottom:6px;color:#476353}.note{padding:15px 17px;border-radius:18px;background:#fff6df;color:#74613d}.quote{padding:17px 19px;border-radius:19px;background:#f1f7ef;color:#536e61;font-weight:850}.meta{font-size:12px;color:#8a9a91}.footer{padding:24px 4px 0;text-align:center;color:#8a9991;font-size:12px}.footer a{color:#647a6f}@media(max-width:680px){.top{align-items:flex-start;flex-direction:column}.nav{justify-content:flex-start}.card{border-radius:23px}.grid{grid-template-columns:1fr}.hero{padding-left:23px;padding-right:23px}.body{padding-left:20px;padding-right:20px}}
+
+    /* 강제 다크모드 가드 (2026-12-28): Android Chrome Auto Dark·WebView 는 color-scheme: only light 를 존중하고, Samsung Internet 강제 다크는 color-scheme 까지 무시하므로 명시적인 밝은 배경·글자·테두리 색을 함께 선언합니다. */
+    html{color-scheme:only light}body,.wrap,.top,.brand,.nav a,.card,.hero,.mini,.note,.quote,.footer,.footer a{color-scheme:only light}
+    body{background:linear-gradient(180deg,#f4f7ff,#fbfaf4);color:#435663}.brand{color:#4f6c5e}.nav a{background:rgba(255,255,255,.78);border-color:rgba(82,116,97,.14);color:#60766b}.nav a[aria-current="page"]{background:#6f9e82;color:#fff}.card{background:#fff;border-color:rgba(100,125,145,.15)}.hero{background:radial-gradient(circle at 12% 10%,rgba(255,224,232,.82),transparent 34%),radial-gradient(circle at 88% 8%,rgba(211,241,218,.86),transparent 34%),#f7f9ff}.hero h1,.hero p{color:#435663}.kicker{color:#789283}.hero p{color:#617684}h2{color:#3f5c4e}h3{color:#526b5f}p,li{color:#526876}.lead{color:#4e665a}.mini{background:#f8fbf7;border-color:rgba(101,133,113,.14)}.mini b{color:#476353}.note{background:#fff6df;color:#74613d}.quote{background:#f1f7ef;color:#536e61}.meta{color:#8a9a91}.footer{color:#8a9991}.footer a{color:#647a6f}section{border-bottom-color:rgba(100,125,145,.12)}
+
+    .trees{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+    .tree{margin:0;padding:12px 10px;border:1px solid rgba(101,133,113,.14);border-radius:20px;background:#f8fbf7;text-align:center}
+    .tree img{display:block;width:100%;height:170px;object-fit:contain}
+    .tree figcaption b{display:block;margin-top:8px;color:#476353;font-size:15px}
+    .tree figcaption span{display:block;font-size:12px;line-height:1.55;color:#5b7166;word-break:keep-all}
+    .mini a{color:#476353}
+    @media(max-width:680px){.trees{grid-template-columns:repeat(2,minmax(0,1fr))}.tree img{height:150px}}
+
+    .devlog p{margin:0 0 18px;font-size:16px;line-height:1.9}
+    .devlog p:first-child{font-size:17px;color:#4e665a}
+    .devlog-end{margin-top:8px}
+</style>
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"왜 물 주기 대신 '마음을 남기는 숲'을 만들었을까","description":"물 주기 대신 '마음을 남기는 숲'을 고른 이유, 하루 한 줄 기록이 반짝이는 빛과 장식으로 이어지는 구조, 일기 본문은 비공개로 두고 발자국과 응원만 나누는 설계 원칙.","url":"https://todayforest.pages.dev/devlog-why-forest","mainEntityOfPage":{"@type":"WebPage","@id":"https://todayforest.pages.dev/devlog-why-forest"},"datePublished":"2026-12-31","dateModified":"2026-12-31","inLanguage":"ko-KR","author":{"@type":"Organization","name":"오늘의숲","url":"https://todayforest.pages.dev/"},"publisher":{"@type":"Organization","name":"오늘의숲","logo":{"@type":"ImageObject","url":"https://todayforest.pages.dev/assets/share/favicon.svg"}},"image":"https://todayforest.pages.dev/assets/share/todayforest-og-v2.png","isPartOf":{"@type":"WebSite","name":"오늘의숲","url":"https://todayforest.pages.dev/"}}</script>
+  <script src="qa-access.js?v=qa-access-v1"></script>
+  <script>
+    // DEV 주소에서는 실제 GA4로 전송하지 않아 운영 통계를 섞지 않습니다.
+    // 운영 루트(/)에 같은 파일을 반영하면 G-YC872G7MH1로 자동 전송됩니다.
+    (function () {
+      const isDevPath = /\/dev(?:\/|$)/.test(window.location.pathname);
+      const query = new URLSearchParams(window.location.search);
+      // 운영에서는 qa-access.js 가 QA·미리보기 파라미터를 주소에서 먼저 지웁니다.
+      // 로컬·개발 빌드·미리보기 배포와 자동화(webdriver) 환경은 내부 트래픽으로 보고 GA4·시트에서 제외합니다.
+      const qaAccess = window.TODAYFOREST_QA_ACCESS || null;
+      const isInternalTraffic = qaAccess
+        ? Boolean(qaAccess.internalTraffic)
+        : (window.navigator.webdriver === true || /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname));
+      const isQaPage = query.get("qa") === "1" || query.has("firstDayQa") || query.has("welcomePreview") || query.has("tutorialPreview") || query.has("adPreview");
+      window.TODAYFOREST_ANALYTICS = {
+        measurementId: "G-YC872G7MH1",
+        enabled: !isDevPath && !isQaPage && !isInternalTraffic,
+        debug: query.get("analyticsDebug") === "1",
+        build: isDevPath ? "dev" : "operation",
+      };
+
+      // Google Sheets 운영 통계도 DEV와 운영을 분리합니다.
+      // DEV에서는 ?sheetsDebug=1일 때 콘솔에만 보이고, 운영 루트에서만 실제 전송합니다.
+      window.TODAYFOREST_SHEETS = {
+        endpointUrl: "https://script.google.com/macros/s/AKfycbyeqnUwroduXytKBFMs9Tpl2gngoJ0f6JmF9oKbEA-QAoJY0aFJ-bvOUWS15SFeErgkiA/exec",
+        projectKey: "living_forest_v1",
+        enabled: !isDevPath && !isQaPage && !isInternalTraffic,
+        debug: query.get("sheetsDebug") === "1",
+        environment: isDevPath ? "dev" : "production",
+        build: isDevPath ? "dev-v16" : "operation-v16",
+      };
+
+      if (!window.TODAYFOREST_ANALYTICS.enabled) return;
+
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+      window.gtag("js", new Date());
+      window.gtag("config", window.TODAYFOREST_ANALYTICS.measurementId, {
+        send_page_view: true,
+      });
+
+      const tag = document.createElement("script");
+      tag.async = true;
+      tag.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(window.TODAYFOREST_ANALYTICS.measurementId);
+      document.head.appendChild(tag);
+    })();
+  </script>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top"><a class="brand" href="/">🌳 오늘의숲</a><nav class="nav" aria-label="공개 문서"><a href="/">첫 화면</a><a href="/whitepaper">소개</a><a href="/guide">이용 가이드</a><a href="/daily-note-guide">기록 가이드</a><a href="/trees-and-world">나무와 숲</a><a href="/one-of-ten-guide">원오브텐</a><a href="/faq">자주 묻는 질문</a><a href="/updates">운영 기록</a><a href="/privacy">개인정보</a></nav></header>
+    <article class="card">
+      <header class="hero"><p class="kicker">DEV LOG · 03</p><h1>왜 물 주기 대신 '마음을 남기는 숲'을 만들었을까</h1><p>물 주기에서 '마음 남기기'로 — 오늘의숲의 정체성을 다듬은 기록</p></header>
+      <div class="body devlog">
+<div class="devlog-body">
+<p>오늘의숲에는 처음에 다른 사람의 나무에 물을 주는 '💧 물 주기' 버튼이 있었다. 그런데 만들다 보니 물 주기는 누르면 끝나는 일이었고, 나무는 그냥 자라기만 했다. 어느 날 '물주기보다는 마음을 남기는 게 기존 방식'이라고 스스로 못을 박고, 게임 안의 물 주기 버튼을 전부 걷어냈다.</p>
+<p>그 자리에 넣은 게 '💛 마음 남기기'다. 다른 사람의 나무에 여섯 가지 마음 스탬프를 찍고, 짧은 한마디를 최대 40자까지 붙인다. 받은 마음은 내 나무의 '도착한 마음들'에 차곡차곡 쌓이고, 금빛과 연두빛 하트와 잎사귀가 피어오른다.</p>
+<p>내 기록은 따로 흐른다. 하루에 한 번, 18가지 마음 중에서 오늘의 기분을 고르고(섞인 날은 최대 세 개) 한 줄을 남기면 나무가 한 칸 자란다. 한 줄은 120자면 충분하고, 길게 쓰고 싶은 날에만 1,000자까지 덧붙인다. 저장을 마치면 풀숲 어딘가가 반짝이기 시작한다. 그 빛을 누르면 오늘의 장식이나 조합 재료가 손에 들어오고, 그걸로 내 정원을 꾸민다. 첫날은 첫 장식, 이튿날은 조합 재료, 사흘째는 오늘의 장식. 나흘째부터는 '오늘 숲에서 작은 것을 찾았어요' 하고 반짝이는 곳을 눌러 보라는 안내로 돌아온다. 기록, 반짝이는 빛, 장식, 정원 꾸미기. 이 네 걸음이 게임의 뼈대다.</p>
+<p>출석을 재촉하는 알림도, 하루에 여러 번 기록하라고 부추기는 장치도 넣지 않았다. 며칠 쉬어도 나무는 그 자리에서 기다린다.</p>
+<p>나무는 마음을 남긴 날 수에 따라 14단계로 자란다. 30일째에 꽃이 핀 첫 완성 나무가 되고, 45일·60일·90일을 지나면 정원을 품은 나무와 작은 숲으로 이어진다. 완성된 뒤에도 성장은 멈추지 않는다. 며칠 비운 뒤 돌아와도 남긴 날부터 다시 한 칸씩 자란다.</p>
+<p>사람들이 왜 여기 와야 하는지 한참 생각했다. 끝에 남은 답은 '나도 함께하고 싶다'였다. 그래서 3D 숲에서 먼저 챙긴 것도 풍경이 아니라 사람의 흔적이었다. 실제 사람 나무에는 금빛 빛무리와 이름표를 붙이고, 가까이 가면 이름과 마음 일수, 마음 개수를 보여 주는 온기 칩이 뜨게 했다. 빈 자리에는 햇살 기둥과 새싹을 세워 '🌱 여기에 내 나무 심기' 안내를 띄웠다. 모두의 숲은 로그인하지 않아도 둘러볼 수 있고, 빈 자리를 누르면 로그인한 뒤 그곳에 내 나무를 심을 수 있다.</p>
+<p>그리고 일기 본문은 다른 사람에게 보이지 않는다. 남에게 보이는 건 이름과 나무 단계, 함께한 날 수, 마음 개수 정도다. 남의 나무에는 관찰하고 마음을 남기는 것만 할 수 있다. 누군가에게 일기를 읽히는 곳이 아니라, 각자의 사정은 감춘 채 서로의 나무가 서 있는 자리만 바라보는 숲이다. 모두의 숲에서도 지나간 자리에는 익명 발자국만 남고, 실시간으로 스쳐 가는 모습 말고는 위치를 서버에 저장하지 않는다. 다른 사람에게 내 모습이 보이지 않게 하는 숨기기 버튼도 그 옆에 두었다.</p>
+<p>나무 하나하나가 사람 한 명처럼 느껴졌다. 나무들이 모여 숲을 이루듯 사람들이 모여 숲이 되었으면 했다. 거창한 목표를 세우지 않아도, 하루 한 줄 남기고 돌아오면 내 나무가 그 자리에서 기다리고 있다.</p>
+</div>
+<section class="devlog-end">
+  <h2>개발 일지 더 보기</h2>
+  <div class="grid">
+    <div class="mini"><b><a href="/devlog-trees">1편 · 스티커 같던 나무가 숨 쉬기까지</a></b><span>수채화 4종과 물속 어지러움을 줄인 흔들림 방식, 밤·노을 색조까지의 기록.</span></div>
+    <div class="mini"><b><a href="/devlog-3d-forest">2편 · 2.5D를 엎고 3D 오솔길을 만든 이유</a></b><span>90×90m·12자리·1,000섹터 구조와 모바일 경량화, 2D↔3D 토글 기록.</span></div>
+    <div class="mini"><b><a href="/trees-and-world">나무와 숲</a></b><span>수종 5종과 2D·3D 모두의 숲을 소개합니다.</span></div>
+    <div class="mini"><b><a href="/updates">운영 기록</a></b><span>날짜별로 정리한 실제 운영·업데이트 기록입니다.</span></div>
+    <div class="mini"><b><a href="/">오늘의숲 첫 화면</a></b><span>오늘의 마음이 나무로 자라는 곳으로 돌아갑니다.</span></div>
+  </div>
+  <p class="meta">개발 일지 3편 · 2026년 12월 31일</p>
+</section>
+</div>
+    </article>
+    <footer class="footer">© 2026 TodayForest · <a href="/">오늘의숲으로 돌아가기</a> · <a href="/trees-and-world">나무와 숲</a> · <a href="/updates">운영 기록</a></footer>
+  </main>
+</body>
+</html>
