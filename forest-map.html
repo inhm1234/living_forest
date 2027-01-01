@@ -909,7 +909,15 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.className = "animal-btn" + (state.animalId === a.id ? " is-active" : "");
-          btn.innerHTML = `<img src="${a.src}" alt="${a.name}" /><span>${a.name}</span><span class="tag">${a.modeLabel}</span>`;
+          const img = document.createElement("img");
+          img.src = a.src;
+          img.alt = a.name;
+          const nm = document.createElement("span");
+          nm.textContent = a.name;
+          const tg = document.createElement("span");
+          tg.className = "tag";
+          tg.textContent = a.modeLabel;
+          btn.append(img, nm, tg);
           btn.addEventListener("click", () => {
             state.animalId = a.id;
             saveState();
@@ -1061,7 +1069,13 @@
         if (!sprite) {
           sprite = document.createElement("div");
           sprite.className = `carrier-sprite is-${animal.mode}`;
-          sprite.innerHTML = `<img src="${animal.src}" alt="${animal.name}" /><span class="carrier-envelope">✉️</span>`;
+          const simg = document.createElement("img");
+          simg.src = animal.src;
+          simg.alt = animal.name;
+          const env = document.createElement("span");
+          env.className = "carrier-envelope";
+          env.textContent = "✉️";
+          sprite.append(simg, env);
           carrierLayer.appendChild(sprite);
         }
         sprite.style.left = `${(pt.x / 420) * 100}%`;
