@@ -826,14 +826,14 @@ test("🌳 ?parkPreview=1 미니파크 미리보기 — 별도 페이지로 열�
   expect(res.ok()).toBeTruthy();
   const html = await res.text();
   expect(html).toContain('name="robots" content="noindex, nofollow, noarchive"');
-  expect(html).toContain("park-preview.css?v=park-preview-v2-2027-01-01-1");
-  expect(html).toContain("park-preview.js?v=park-preview-v2-2027-01-01-1");
+  expect(html).toContain("park-preview.css?v=park-preview-v3-2027-01-01-1");
+  expect(html).toContain("park-preview.js?v=park-preview-v3-2027-01-01-1");
   expect(html).toContain("assets/world3d/v1/three.min.js");
   for (const tab of ["walk", "furniture", "wardrobe", "mannequin"]) expect(html).toContain('data-park-tab="' + tab + '"');
   expect(html).not.toContain("googletagmanager");
   expect(html).not.toContain("supabase");
 
-  const js = await (await page.request.get("/park-preview.js?v=park-preview-v2-2027-01-01-1")).text();
+  const js = await (await page.request.get("/park-preview.js?v=park-preview-v3-2027-01-01-1")).text();
   for (const token of [
     "todayforest_park_preview_v1",
     "assets/park-preview/park-avatar-girl-v7.webp",
@@ -842,7 +842,15 @@ test("🌳 ?parkPreview=1 미니파크 미리보기 — 별도 페이지로 열�
     "assets/world3d/v2/",
     "shop-glass-greenhouse-wc.webp",
     "shop-moss-arch-gate-wc.webp",
-    "park-preview-v2-2027-01-01-1",
+    "park-preview-v3-2027-01-01-1",
+    "assets/park-preview/park-avatar-girl-v7-back.webp",
+    "assets/park-preview/park-avatar-girl-v7-side.webp",
+    "assets/park-preview/park-avatar-girl-v7-side-walk-a.webp",
+    "assets/park-preview/park-avatar-girl-v7-side-walk-b.webp",
+    "assets/park-preview/park-avatar-boy-v7-back.webp",
+    "assets/park-preview/park-avatar-boy-v7-side.webp",
+    "assets/park-preview/park-avatar-boy-v7-side-walk-a.webp",
+    "assets/park-preview/park-avatar-boy-v7-side-walk-b.webp",
   ]) expect(js).toContain(token);
   expect(js).not.toContain("supabase");
 

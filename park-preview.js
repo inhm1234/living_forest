@@ -1,5 +1,9 @@
 /* =========================================================
- * 오늘의숲 · ?parkPreview=1 미니파크 융합 프로토타입 — park-preview.js (park-preview-v2 · 2027-01-01)
+ * 오늘의숲 · ?parkPreview=1 미니파크 융합 프로토타입 — park-preview.js (park-preview-v3 · 2027-01-01)
+ *
+ *  v3 개편(2027-01-01 밤): 형민님 선택 "🚶 1. A안: v7 턴어라운드로 ‘앞/옆/뒤 + 다리 교차 걷기 프레임’ 지금 바로 적용"
+ *  · v7 턴어라운드 시트의 뒷면(back)/측면(side) 컷아웃 + images --edit로 만든 측면 보행 2프레임(스트라이드 ↔ 패싱)으로
+ *    이동 방향에 따라 앞/옆/뒤 스프라이트가 바뀌고, 옆으로 걸을 때는 두 다리가 교차합니다(종이인형 tilt 제거).
  *
  *  형민님 승인(2027-01-01 19:20): "오늘의숲 안에 ?parkPreview=1 미니파크 융합 프로토타입
  *  (캐릭터 이동 + 수채화 가구 배치 + 모자/소품 교체) 만들어서 띄워 줘."
@@ -9,12 +13,14 @@
  *    app.html 은 ?parkPreview=1 이 붙었을 때만 이 페이지(park-preview.html)로 바로 넘깁니다.
  *  · DB 쓰기 0 · Supabase/GA4/시트 호출 0 · noindex · sitemap 미포함.
  *  · 저장은 이 기기의 localStorage(todayforest_park_preview_v1)에만 합니다(새로고침해도 유지).
- *  · 자산: 수채화 나무(assets/world3d/v2/tree_*.webp) · 4.8등신 아바타 여아/남아(v7 스무스 로우폴리 컷아웃 · assets/park-preview/park-avatar-*-v7.webp)
+ *  · 자산: 수채화 나무(assets/world3d/v2/tree_*.webp) · 4.8등신 아바타 여아/남아(v7 스무스 로우폴리 컷아웃 · assets/park-preview/park-avatar-*-v7.webp
+ *    + v3 방향·보행 프레임(같은 폴더 park-avatar-*-v7-{back,side,side-walk-a,side-walk-b}.webp · 300×768 · 발바닥 y=763 정렬)
  *    · 로우폴리 강아지 펫(assets/park-preview/park-pet-puppy-v2.webp) · 숲콩 상점 수채화 가구 10종(assets/decorations/shop-*-wc.webp)
  *    · 같은 번들 Three.js(r158, assets/world3d/v1/three.min.js).
  *
  *  핵심 인터랙션 5가지
- *   1) 걷기: 잔디를 탭하면 링이 퍼지고 아바타가 통통 걸어갑니다(좌우 반전·바운스·그림자·깊이 정렬).
+ *   1) 걷기: 잔디를 탭하면 링이 퍼지고 아바타가 걸어갑니다 — 이동 방향에 따라 앞/뒤/옆 프레임이 바뀌고, 좌우로 걸을 땐
+ *      스트라이드↔패싱 2프레임으로 두 다리가 교차합니다(약 5.9프레임/초 · 왼쪽은 좌우 반전 · 그림자·깊이 정렬).
  *   2) 가구: 10종 트레이에서 고르고 잔디를 탭하면 그림자와 함께 설치. 놓인 가구를 탭하면 옮기기/치우기.
  *   3) 옷장: 아바타(여아/남아)·모자(3+없음)·옷 색조(기본/핑크/버터/네이비)·소품(없음+3)을 바꾸면 캔버스 합성으로 즉시 반영.
  *   4) 마네킹: 아치문 앞 나무 받침대 위에 지금 코디(아바타 포함)를 세우고, 마네킹을 탭하면 "오늘의 코디 · 💛 응원 +1" 말풍선.
@@ -23,9 +29,9 @@
 (function () {
   "use strict";
 
-  var VERSION = "park-preview-v2-2027-01-01-1";
+  var VERSION = "park-preview-v3-2027-01-01-1";
   var STORE_KEY = "todayforest_park_preview_v1";
-  var CW = 264, CH = 768;            // 아바타 합성 캔버스(여아·남아 공통, 컷아웃 원본 높이 768 그대로)
+  var CW = 300, CH = 768;            // 아바타 합성 캔버스(여아·남아 공통 · 방향별 프레임 300×768 · 발바닥 y=763 정렬)
   var CHAR_H = 2.25;
   var MAN_W = 300, MAN_H_PX = 800;   // 마네킹(받침대 + 아바타) 캔버스
   var MAN_AV_H = 690;                // 마네킹 위 아바타 픽셀 높이
@@ -164,47 +170,110 @@
   /* 옷 색조(상의염색) — sage = 기본(원본 색 그대로) */
   var TINT_RGB = { pink: [236, 168, 188], butter: [240, 205, 120], navy: [84, 98, 152] };
 
-  /* 4.8등신 스무스 로우폴리 아바타 2종(v7 확정본) — 좌표는 컷아웃 이미지(로컬) 기준, 캔버스에는 ox만큼 오른쪽에 그립니다 */
+  /* 4.8등신 스무스 로우폴리 아바타 2종(v7 확정본 + v3 방향·보행 프레임)
+   *  frames: front(기존 v7 정면 WebP) · back(v7 턴어라운드 뒷면) · side(측면) · side_walk_a(스트라이드) · side_walk_b(패싱)
+   *  모든 좌표는 300×768 합성 캔버스 기준(발바닥 y=763 · 머리끝 y=4~7 · 좌우 중심 x=150). 측면 프레임은 모두 오른쪽을 향합니다(왼쪽 이동은 flip=-1). */
+  var FRAME_IDS = ["front", "back", "side", "side_walk_a", "side_walk_b"];
   var AVATARS = {
     girl: {
       name: "여아",
       src: "assets/park-preview/park-avatar-girl-v7.webp",
-      w: 243, h: 768, ox: 10.5, lum: 214.1,
-      hand: { x: 216, y: 435 },
-      hat: {
-        wreath: { x: 122, y: 44, s: 0.95 },
-        beret: { x: 122, y: 78, s: 1.0 },
-        straw: { x: 122, y: 58, s: 0.9 }
-      },
+      lum: 214.1,
+      /* 염색 영역 색 규칙: 아이보리 카디건+니트 상의 */
+      tint: { hMin: 26, hMax: 52, sMax: 0.22, vMin: 0.58, paleS: 0.20, paleV: 0.76 },
       prop: {
         candle: { h: 118, dx: 4, dy: 26 },
         can: { h: 104, dx: 26, dy: -6 },
         bouquet: { k: 1.02, dx: -8, dy: -10 }
       },
-      /* 염색 영역: 아이보리 카디건+니트 상의(손·스커트·흰 양말은 제외) */
-      top: [[0, 170], [243, 170], [243, 404], [190, 404], [188, 426], [60, 426], [58, 404], [0, 404]],
-      collar: [],
-      tint: { hMin: 26, hMax: 52, sMax: 0.22, vMin: 0.58, paleS: 0.20, paleV: 0.76 }
+      frames: {
+        front: {
+          src: "assets/park-preview/park-avatar-girl-v7.webp", w: 243, h: 768, ox: 28.5,
+          hand: { x: 244.5, y: 435 },
+          hat: { wreath: { x: 150.5, y: 44, s: 0.95 }, beret: { x: 150.5, y: 78, s: 1.0 }, straw: { x: 150.5, y: 58, s: 0.9 } },
+          top: [[28.5, 170], [271.5, 170], [271.5, 404], [218.5, 404], [216.5, 426], [88.5, 426], [86.5, 404], [28.5, 404]],
+          collar: []
+        },
+        back: {
+          src: "assets/park-preview/park-avatar-girl-v7-back.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 256, y: 440 },
+          hat: { wreath: { x: 150, y: 47, s: 0.95 }, beret: { x: 150, y: 81, s: 1.0 }, straw: { x: 150, y: 61, s: 0.9 } },
+          top: [[25, 205], [275, 205], [275, 418], [25, 418]],
+          collar: []
+        },
+        side: {
+          src: "assets/park-preview/park-avatar-girl-v7-side.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 162, y: 438 },
+          hat: { wreath: { x: 152, y: 45, s: 0.95 }, beret: { x: 152, y: 79, s: 1.0 }, straw: { x: 152, y: 59, s: 0.9 } },
+          top: [[95, 195], [235, 195], [235, 445], [95, 445]],
+          collar: []
+        },
+        side_walk_a: {
+          src: "assets/park-preview/park-avatar-girl-v7-side-walk-a.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 268, y: 418 },
+          hat: { wreath: { x: 150, y: 45, s: 0.95 }, beret: { x: 150, y: 79, s: 1.0 }, straw: { x: 150, y: 59, s: 0.9 } },
+          top: [[55, 180], [285, 180], [285, 445], [55, 445]],
+          collar: []
+        },
+        side_walk_b: {
+          src: "assets/park-preview/park-avatar-girl-v7-side-walk-b.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 120, y: 440 },
+          hat: { wreath: { x: 150, y: 45, s: 0.95 }, beret: { x: 150, y: 79, s: 1.0 }, straw: { x: 150, y: 59, s: 0.9 } },
+          top: [[70, 180], [255, 180], [255, 470], [70, 470]],
+          collar: []
+        }
+      }
     },
     boy: {
       name: "남아",
       src: "assets/park-preview/park-avatar-boy-v7.webp",
-      w: 235, h: 768, ox: 14.5, lum: 171.2,
-      hand: { x: 190, y: 410 },
-      hat: {
-        wreath: { x: 117, y: 50, s: 0.95 },
-        beret: { x: 117, y: 79, s: 1.0 },
-        straw: { x: 117, y: 58, s: 0.9 }
-      },
+      lum: 171.2,
+      /* 염색 영역 색 규칙: 오트밀 하프집업 */
+      tint: { hMin: 24, hMax: 44, sMax: 0.36, vMin: 0.33, paleS: 0.20, paleV: 0.76 },
       prop: {
         candle: { h: 120, dx: 0, dy: 26 },
         can: { h: 104, dx: 24, dy: -4 },
         bouquet: { k: 1.0, dx: -10, dy: -12 }
       },
-      /* 염색 영역: 오트밀 하프집업(흰 티셔츠 V넥·손·슬랙스는 제외) */
-      top: [[0, 172], [235, 172], [235, 440], [190, 440], [188, 420], [52, 420], [50, 438], [0, 438]],
-      collar: [[96, 164], [146, 164], [148, 206], [136, 236], [124, 250], [116, 250], [106, 236], [94, 206]],
-      tint: { hMin: 24, hMax: 44, sMax: 0.36, vMin: 0.33, paleS: 0.20, paleV: 0.76 }
+      frames: {
+        front: {
+          src: "assets/park-preview/park-avatar-boy-v7.webp", w: 235, h: 768, ox: 32.5,
+          hand: { x: 222.5, y: 410 },
+          hat: { wreath: { x: 149.5, y: 50, s: 0.95 }, beret: { x: 149.5, y: 79, s: 1.0 }, straw: { x: 149.5, y: 58, s: 0.9 } },
+          top: [[32.5, 172], [267.5, 172], [267.5, 440], [222.5, 440], [220.5, 420], [84.5, 420], [82.5, 438], [32.5, 438]],
+          collar: [[128.5, 164], [178.5, 164], [180.5, 206], [168.5, 236], [156.5, 250], [148.5, 250], [138.5, 236], [126.5, 206]]
+        },
+        back: {
+          src: "assets/park-preview/park-avatar-boy-v7-back.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 258, y: 450 },
+          hat: { wreath: { x: 150, y: 53, s: 0.95 }, beret: { x: 150, y: 82, s: 1.0 }, straw: { x: 150, y: 61, s: 0.9 } },
+          top: [[20, 140], [280, 140], [280, 418], [215, 418], [215, 432], [85, 432], [85, 418], [20, 418]],
+          collar: []
+        },
+        side: {
+          src: "assets/park-preview/park-avatar-boy-v7-side.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 150, y: 445 },
+          hat: { wreath: { x: 148, y: 51, s: 0.95 }, beret: { x: 148, y: 80, s: 1.0 }, straw: { x: 148, y: 59, s: 0.9 } },
+          top: [[82, 168], [220, 168], [220, 421], [82, 421]],
+          collar: []
+        },
+        side_walk_a: {
+          src: "assets/park-preview/park-avatar-boy-v7-side-walk-a.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 262, y: 418 },
+          hat: { wreath: { x: 148, y: 51, s: 0.95 }, beret: { x: 148, y: 80, s: 1.0 }, straw: { x: 148, y: 59, s: 0.9 } },
+          top: [[25, 178], [290, 178], [290, 470], [25, 470]],
+          collar: [],
+          holes: [[[30, 382], [86, 382], [86, 482], [30, 482]], [[235, 390], [282, 390], [282, 455], [235, 455]]]
+        },
+        side_walk_b: {
+          src: "assets/park-preview/park-avatar-boy-v7-side-walk-b.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 225, y: 425 },
+          hat: { wreath: { x: 148, y: 51, s: 0.95 }, beret: { x: 148, y: 80, s: 1.0 }, straw: { x: 148, y: 59, s: 0.9 } },
+          top: [[60, 178], [250, 178], [250, 470], [60, 470]],
+          collar: [],
+          holes: [[[96, 385], [146, 385], [146, 488], [96, 488]], [[214, 395], [252, 395], [252, 457], [214, 457]]]
+        }
+      }
     }
   };
   /* 모자 SVG(296×560 좌표계)의 기준점 → 아바타 로컬 좌표로 매핑 */
@@ -285,8 +354,8 @@
   var state = loadState();
   var idSeq = 100;
 
-  /* ---------------- 아바타 합성 엔진 (v2: 여아/남아 4.8등신 + 옷 색조 염색 + 모자·소품) ---------------- */
-  var avatarImgs = {};       // girl/boy → HTMLImageElement (흰 배경 컷아웃 WebP)
+  /* ---------------- 아바타 합성 엔진 (v3: 여아/남아 4.8등신 + 방향·보행 프레임 + 옷 색조 염색 + 모자·소품) ---------------- */
+  var avatarImgs = {};       // "girl:front" / "boy:side_walk_a" … → HTMLImageElement (흰 배경 컷아웃 WebP)
   var hatImgs = {};          // wreath/beret/straw — 296×560 벡터 좌표계(2배 래스터)
   var bouquetImg = null;
   var pedestalImg = null;
@@ -301,19 +370,25 @@
     return inside;
   }
 
-  /* 아바타별 염색 마스크(상의 폴리곤 − 흰 셔츠 칼라) — 캔버스 픽셀 좌표 */
-  function buildTintMask(av) {
+  /* 아바타·프레임별 염색 마스크(상의 폴리곤 − 손 제외 구멍 − 흰 셔츠 칼라) — 캔버스 픽셀 좌표 */
+  function buildTintMask(av, fk) {
+    var fr = av.frames[fk] || av.frames.front;
     var mask = new Uint8Array(CW * CH);
     for (var y = 0; y < CH; y++) {
       for (var x = 0; x < CW; x++) {
-        var lx = x - av.ox;
-        if (lx < 0 || lx >= av.w) continue;
-        if (!pointInPoly(lx, y, av.top)) continue;
-        if (pointInPoly(lx, y, av.collar)) continue;
+        if (!pointInPoly(x, y, fr.top)) continue;
+        if (fr.holes && fr.holes.length) {
+          var inHole = false;
+          for (var h = 0; h < fr.holes.length; h++) if (pointInPoly(x, y, fr.holes[h])) { inHole = true; break; }
+          if (inHole) continue;
+        }
+        if (fr.collar && fr.collar.length && pointInPoly(x, y, fr.collar)) continue;
         mask[y * CW + x] = 1;
       }
     }
-    av._tintMask = mask;
+    if (!av._tintMask) av._tintMask = {};
+    av._tintMask[fk] = mask;
+    return mask;
   }
   /* 상의 색만 골라 염색: 옷(아이보리·오트밀) 색 범위 또는 아주 밝은 옷 결(버튼·하이라이트)만 대상, 피부·머리카락·어두운 하의는 통과 */
   function isClothPixel(av, r, g, b) {
@@ -323,11 +398,10 @@
     if (v >= rule.paleV && s <= rule.paleS) return true;
     return false;
   }
-  function applyTint(cx, av, cloak) {
+  function applyTint(cx, av, fk, cloak) {
     var tgt = TINT_RGB[cloak];
     if (!tgt) return;
-    if (!av._tintMask) buildTintMask(av);
-    var mask = av._tintMask;
+    var mask = (av._tintMask && av._tintMask[fk]) || buildTintMask(av, fk);
     var im = cx.getImageData(0, 0, CW, CH), d = im.data;
     for (var i = 0; i < CW * CH; i++) {
       if (!mask[i]) continue;
@@ -343,19 +417,19 @@
     }
     cx.putImageData(im, 0, 0);
   }
-  function drawHat(cx, av, id) {
+  function drawHat(cx, fr, id) {
     var img = hatImgs[id];
-    var place = av.hat && av.hat[id];
+    var place = fr.hat && fr.hat[id];
     var an = HAT_ANCHOR[id];
     if (!img || !place || !an) return;
     var s = place.s;
     cx.drawImage(img, 0, 0, img.naturalWidth || 592, img.naturalHeight || 1120,
-      av.ox + place.x - an.x * s, place.y - an.y * s, 296 * s, 560 * s);
+      place.x - an.x * s, place.y - an.y * s, 296 * s, 560 * s);
   }
-  function drawProp(cx, av, id) {
-    var h = av.hand, pp = av.prop && av.prop[id];
-    if (!pp) return;
-    var px = av.ox + h.x, py = h.y;
+  function drawProp(cx, av, fr, id) {
+    var h = fr.hand, pp = av.prop && av.prop[id];
+    if (!h || !pp) return;
+    var px = h.x, py = h.y;
     if (id === "candle") {
       var ci = furnImgs.pinecone_candle;
       if (!ci) return;
@@ -372,26 +446,48 @@
         px + pp.dx - 258 * k, py + pp.dy - 284 * k, 296 * k, 560 * k);
     }
   }
-  /* 아바타+코디를 작업 캔버스(CW×CH)에 합성 */
-  function composeAvatar(key, outfit) {
+  function frameImg(key, fk) {
+    return avatarImgs[key + ":" + fk] || avatarImgs[key + ":front"] || avatarImgs["girl:front"] || avatarImgs["boy:front"];
+  }
+  /* 아바타+코디를 고른 방향/보행 프레임으로 작업 캔버스(CW×CH)에 합성 */
+  function composeAvatar(key, outfit, frameId) {
     var av = AVATARS[key] || AVATARS.girl;
+    var fk = (frameId && av.frames[frameId]) ? frameId : "front";
+    var fr = av.frames[fk];
     var o = outfit || state.outfit;
     var c = document.createElement("canvas");
     c.width = CW; c.height = CH;
     var cx = c.getContext("2d", { willReadFrequently: true });
-    var img = avatarImgs[key] || avatarImgs.girl;
+    var img = frameImg(key, fk);
     if (!img) return c;
-    cx.drawImage(img, av.ox, 0, av.w, av.h);
-    if (o.cloak && o.cloak !== "sage") applyTint(cx, av, o.cloak);
-    if (o.hat && o.hat !== "none") drawHat(cx, av, o.hat);
-    if (o.prop && o.prop !== "none") drawProp(cx, av, o.prop);
+    cx.drawImage(img, fr.ox, 0, fr.w, fr.h);
+    if (o.cloak && o.cloak !== "sage") applyTint(cx, av, fk, o.cloak);
+    if (o.hat && o.hat !== "none") drawHat(cx, fr, o.hat);
+    if (o.prop && o.prop !== "none") drawProp(cx, av, fr, o.prop);
     return c;
   }
-  var composeCache = {};
-  function composeCached(key, outfit) {
-    var k = key + "|" + outfit.hat + "|" + outfit.cloak + "|" + outfit.prop;
-    if (!composeCache[k]) composeCache[k] = composeAvatar(key, outfit);
+  var composeCache = {}, composeCacheCount = 0;
+  function composeCached(key, outfit, frameId) {
+    var fk = frameId || "front";
+    var k = key + "|" + fk + "|" + outfit.hat + "|" + outfit.cloak + "|" + outfit.prop;
+    if (!composeCache[k]) {
+      /* 캐시 상한(현재 코디 5프레임 + 마네킹 1프레임 + 여유) — 넘으면 비워 메모리 누수 방지 */
+      if (composeCacheCount > 16) { composeCache = {}; composeCacheCount = 0; }
+      composeCache[k] = composeAvatar(key, outfit, fk);
+      composeCacheCount++;
+    }
     return composeCache[k];
+  }
+  /* 방향·보행 프레임을 한 장씩 미리 합성해 두어 걷기 시작할 때 끊김 없이 바로 전환 */
+  var warmToken = 0;
+  function warmAvatarFrames(key, outfit) {
+    var token = ++warmToken, i = 0;
+    function next() {
+      if (token !== warmToken || i >= FRAME_IDS.length) return;
+      composeCached(key, outfit, FRAME_IDS[i++]);
+      setTimeout(next, 0);
+    }
+    setTimeout(next, 0);
   }
   /* ---------------- SVG 아트 (모자·꽃다발·마네킹) ---------------- */
   var SVG_DEFS =
@@ -509,11 +605,14 @@
   var charCanvas = null, charCtx = null, charTex = null;
   var manCanvas = null, manCtx = null, manTex = null;
 
-  function drawCharacterSprite(outfit) {
+  var charFrameNow = "front";
+  function drawCharacterSprite(outfit, frameId) {
     if (!charCtx) return;
-    var comp = composeAvatar(state.avatar, outfit);
+    var fk = (frameId && AVATARS[state.avatar] && AVATARS[state.avatar].frames[frameId]) ? frameId : "front";
+    var comp = composeCached(state.avatar, outfit, fk);
     charCtx.clearRect(0, 0, CW, CH);
     charCtx.drawImage(comp, 0, 0);
+    charFrameNow = fk;
     if (charTex) charTex.needsUpdate = true;
   }
 
@@ -523,7 +622,7 @@
     if (pedestalImg) manCtx.drawImage(pedestalImg, 0, 0, MAN_W, MAN_H_PX);
     if (man && man.set) {
       var key = man.avatar || "girl";
-      var comp = composeCached(key, man);
+      var comp = composeCached(key, man, "front");
       var s = MAN_AV_H / CH;
       var dw = CW * s;
       var dx = (MAN_W - dw) / 2;
@@ -756,7 +855,8 @@
   }
 
   /* ---------------- 씬 구성 ---------------- */
-  var charState = { x: CHAR_START.x, z: CHAR_START.z, tx: CHAR_START.x, tz: CHAR_START.z, moving: false, phase: 0, flip: 1, hop: 0, stepAcc: 0, nextStepAt: 0 };
+  var charState = { x: CHAR_START.x, z: CHAR_START.z, tx: CHAR_START.x, tz: CHAR_START.z, moving: false, phase: 0, flip: 1, hop: 0, stepAcc: 0, nextStepAt: 0,
+    dir: "front", idleT: 9, stepPhase: 0, stepIdx: 0, frameCur: "front" };
   var charMesh = null, charShadow = null, charBaseW = 1, charBaseH = CHAR_H;
   var manMesh = null, manShadow = null, manGlow = null, manBaseW = 1, manBaseH = MAN_H, manPop = 0;
   /* 강아지 펫 상태 — 시작 시점에는 주인 뒤/옆(거리 0.84m)에 앉아 있음 */
@@ -881,7 +981,8 @@
     /* 저장된 가구 */
     state.placed.forEach(function (it) { addFurnitureMesh(it, true); });
 
-    drawCharacterSprite(state.outfit);
+    drawCharacterSprite(state.outfit, "front");
+    charState.frameCur = "front";
     drawMannequinSprite(state.mannequin);
 
     layoutCamera();
@@ -1204,7 +1305,8 @@
     if (cat === "avatar") {
       if (!hasAvatar(val) || state.avatar === val) return;
       state.avatar = val;
-      drawCharacterSprite(state.outfit);
+      drawCharacterSprite(state.outfit, charState.frameCur);
+      warmAvatarFrames(state.avatar, state.outfit);
       charState.hop = 1;
       spawnRing(charState.x, charState.z, "#ffd27a", false);
       saveState();
@@ -1215,7 +1317,8 @@
     if (!hasOpt(cat, val)) return;
     if (state.outfit[cat] === val) return;
     state.outfit[cat] = val;
-    drawCharacterSprite(state.outfit);
+    drawCharacterSprite(state.outfit, charState.frameCur);
+    warmAvatarFrames(state.avatar, state.outfit);
     charState.hop = 1;
     spawnRing(charState.x, charState.z, "#ff9ec2", false);
     saveState();
@@ -1527,8 +1630,10 @@
     camera.updateMatrixWorld();
   }
 
+  var SIDE_STEP_LEN = 0.40;   // 옆걸음 한 발짝 거리(m) — 2.35m/s 기준 약 5.9프레임/초(스트라이드 ↔ 패싱)
   function updateCharacter(dt) {
     var cs = charState;
+    var frame = "front";
     if (cs.moving) {
       var dx = cs.tx - cs.x, dz = cs.tz - cs.z;
       var dist = Math.sqrt(dx * dx + dz * dz);
@@ -1536,30 +1641,78 @@
       if (dist <= step + 0.001) {
         cs.x = cs.tx; cs.z = cs.tz; cs.moving = false;
       } else {
-        cs.x += dx / dist * step;
-        cs.z += dz / dist * step;
-        if (dx < -0.04) cs.flip = -1; else if (dx > 0.04) cs.flip = 1;
-        cs.phase += dt * 10.2;
-        cs.stepAcc += step;
-        if (cs.stepAcc >= 0.42) {
-          cs.stepAcc = 0;
-          var side = (cs.phase % (Math.PI * 2)) < Math.PI ? 1 : -1;
-          spawnFoot(cs.x + side * 0.09 * cs.flip, cs.z + 0.05, cs.flip);
+        var ux = dx / dist, uz = dz / dist;
+        cs.x += ux * step;
+        cs.z += uz * step;
+        cs.idleT = 0;
+        var adx = Math.abs(ux), adz = Math.abs(uz);
+        if (adx >= adz * 0.55) {
+          /* 좌/우 이동: 측면 2프레임(스트라이드 ↔ 패싱)으로 두 다리가 교차하며 걷기 */
+          cs.dir = "side";
+          cs.flip = ux < 0 ? -1 : 1;
+          cs.stepPhase += step / SIDE_STEP_LEN;
+          var si = Math.floor(cs.stepPhase);
+          if (si !== cs.stepIdx) {
+            cs.stepIdx = si;
+            spawnFoot(cs.x - (si % 2 ? 0.10 : -0.10) * cs.flip, cs.z + 0.05, cs.flip);
+          }
+          frame = (si % 2 === 0) ? "side_walk_a" : "side_walk_b";
+        } else if (uz < 0) {
+          /* 위로(멀어짐): 뒷모습으로 걸어가기 */
+          cs.dir = "back";
+          cs.flip = 1;
+          cs.phase += dt * 10.2;
+          frame = "back";
+        } else {
+          /* 아래로(다가옴): 정면 */
+          cs.dir = "front";
+          if (ux < -0.04) cs.flip = -1; else if (ux > 0.04) cs.flip = 1;
+          cs.phase += dt * 10.2;
+          frame = "front";
+        }
+        if (cs.dir !== "side") {
+          cs.stepAcc += step;
+          if (cs.stepAcc >= 0.42) {
+            cs.stepAcc = 0;
+            var sideSign = (cs.phase % (Math.PI * 2)) < Math.PI ? 1 : -1;
+            spawnFoot(cs.x + sideSign * 0.09 * cs.flip, cs.z + 0.05, cs.flip);
+          }
         }
       }
     }
+    if (!cs.moving) {
+      /* 정지: 0.3초 동안 보던 방향(측면 idle·뒷모습)을 유지한 뒤 부드럽게 정면 미소로 */
+      cs.idleT += dt;
+      if (cs.dir === "side") {
+        if (cs.idleT < 0.3) frame = "side";
+        else { frame = "front"; cs.dir = "front"; cs.flip = 1; cs.stepPhase = 0; cs.stepIdx = 0; }
+      } else if (cs.dir === "back") {
+        if (cs.idleT < 0.3) frame = "back";
+        else { frame = "front"; cs.dir = "front"; }
+      } else frame = "front";
+      cs.stepAcc = Math.min(cs.stepAcc, 0.2);
+    }
+    /* 종이인형 오뚜기 tilt 제거 — 진짜 두 다리로 걷는 느낌만 살짝(미세 바운스·미세 sway) */
     var bob = 0, tilt = 0, sq = 1;
-    if (cs.moving) {
-      bob = Math.abs(Math.sin(cs.phase)) * 0.115;
-      tilt = Math.sin(cs.phase) * 0.062;
-      sq = 1 + Math.sin(cs.phase * 2) * 0.012;
+    if (cs.moving && cs.dir === "side") {
+      var sp = cs.stepPhase * Math.PI;
+      bob = Math.abs(Math.sin(sp)) * 0.026;
+      tilt = Math.sin(sp) * 0.012;
+    } else if (cs.moving) {
+      bob = Math.abs(Math.sin(cs.phase)) * 0.032;
+      tilt = cs.dir === "back" ? Math.sin(cs.phase) * 0.022 : Math.sin(cs.phase) * 0.018;
+      sq = 1 + Math.sin(cs.phase * 2) * 0.007;
     } else {
-      bob = 0.012 + Math.sin(timeNow * 2.1) * 0.014;
+      bob = 0.010 + Math.sin(timeNow * 2.1) * 0.012;
     }
     if (cs.hop > 0) {
       cs.hop = Math.max(0, cs.hop - dt * 3.6);
       bob += Math.sin((1 - cs.hop) * Math.PI) * 0.14;
       sq *= 1 + Math.sin(cs.hop * Math.PI) * 0.05;
+    }
+    if (frame !== cs.frameCur) {
+      drawCharacterSprite(state.outfit, frame);
+      cs.frameCur = frame;
     }
     if (charMesh) {
       charMesh.position.set(cs.x, bob, cs.z);
@@ -1737,8 +1890,11 @@
       manTex.minFilter = THREE.LinearMipmapLinearFilter; manTex.magFilter = THREE.LinearFilter;
 
       var jobs = [];
-      jobs.push(loadImg(AVATARS.girl.src).then(function (im) { return { k: "avatar:girl", im: im }; }));
-      jobs.push(loadImg(AVATARS.boy.src).then(function (im) { return { k: "avatar:boy", im: im }; }));
+      ["girl", "boy"].forEach(function (key) {
+        FRAME_IDS.forEach(function (fk) {
+          jobs.push(loadImg(AVATARS[key].frames[fk].src).then(function (im) { return { k: "avatar:" + key + ":" + fk, im: im }; }));
+        });
+      });
       FURNITURE.forEach(function (f) {
         jobs.push(loadImg(f.asset).then(function (im) { return { k: "f:" + f.key, im: im }; }));
       });
@@ -1757,18 +1913,20 @@
           else if (o.k === "bouquet") bouquetImg = o.im;
           else if (o.k === "pedestal") pedestalImg = o.im;
         });
-        if (!avatarImgs.girl && !avatarImgs.boy) throw new Error("avatar-missing");
-        if (!avatarImgs.girl) avatarImgs.girl = avatarImgs.boy;
-        if (!avatarImgs.boy) avatarImgs.boy = avatarImgs.girl;
+        if (!avatarImgs["girl:front"] && !avatarImgs["boy:front"]) throw new Error("avatar-missing");
+        if (!avatarImgs["girl:front"]) avatarImgs["girl:front"] = avatarImgs["boy:front"];
+        if (!avatarImgs["boy:front"]) avatarImgs["boy:front"] = avatarImgs["girl:front"];
         petTex = new THREE.TextureLoader().load(PET_TEX);
         petTex.colorSpace = THREE.SRGBColorSpace;
         petTex.minFilter = THREE.LinearMipmapLinearFilter;
         petTex.magFilter = THREE.LinearFilter;
         loadFurnTextures();
         buildScene();
-        drawCharacterSprite(state.outfit);
+        drawCharacterSprite(state.outfit, "front");
+        charState.frameCur = "front";
         drawMannequinSprite(state.mannequin);
         renderer.render(scene, camera);
+        warmAvatarFrames(state.avatar, state.outfit);
         lastNow = 0;
         rafId = requestAnimationFrame(tick);
         window.__parkPreviewReady = true;
@@ -1796,7 +1954,7 @@
         cheers: state.cheers, tab: activeTab, pendingPlace: pendingPlace, selectedId: selectedId, movingId: movingId
       };
     },
-    getCharPos: function () { return { x: charState.x, z: charState.z, moving: charState.moving, flip: charState.flip }; },
+    getCharPos: function () { return { x: charState.x, z: charState.z, moving: charState.moving, flip: charState.flip, dir: charState.dir, frame: charState.frameCur }; },
     getPetPos: function () {
       var dx = petState.x - charState.x, dz = petState.z - charState.z;
       return { x: petState.x, z: petState.z, flip: petState.flip, moving: petState.moving, dist: Math.sqrt(dx * dx + dz * dz) };
