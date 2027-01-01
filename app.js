@@ -8831,7 +8831,7 @@ function sharedTreeImagePath(stage) {
 const SHARED_TREE_V2_STAGE_CONFIG = Object.freeze({
   1: {
     title: "뿌리를 내리는 시간",
-    description: "씨앗이 새로운 흙에서 자리를 찾고 있어요.",
+    description: "작은 벚나무가 새로운 흙에 뿌리를 내리고 있어요.",
     completeCopy: "첫 뿌리가 자리를 잡았어요.",
     careTypes: [
       {
@@ -8839,7 +8839,7 @@ const SHARED_TREE_V2_STAGE_CONFIG = Object.freeze({
         profileKey: "soilChoice",
         icon: "🪴",
         title: "흙 돌보기",
-        description: "씨앗이 편안히 머물 자리를 만들어요.",
+        description: "작은 벚나무가 편안히 머물 자리를 만들어요.",
         choices: [
           { key: "soft", label: "포슬하게 골라주기", hint: "뿌리가 넓게 길을 찾도록 도와줘요." },
           { key: "firm", label: "든든하게 다져주기", hint: "뿌리가 깊고 단단히 자리 잡도록 도와줘요." },
@@ -8850,25 +8850,25 @@ const SHARED_TREE_V2_STAGE_CONFIG = Object.freeze({
         profileKey: "waterChoice",
         icon: "💧",
         title: "물 건네기",
-        description: "씨앗 아래까지 물을 천천히 전해요.",
+        description: "뿌리 아래까지 물을 천천히 전해요.",
         choices: [
           { key: "gentle", label: "조금씩 스며들게 하기", hint: "잔잔한 물이 흙 사이로 천천히 번져요." },
-          { key: "deep", label: "깊이 머금게 하기", hint: "씨앗 아래까지 포근한 물기가 머물러요." },
+          { key: "deep", label: "깊이 머금게 하기", hint: "뿌리 아래까지 포근한 물기가 머물러요." },
         ],
       },
     ],
   },
   2: {
     title: "새잎이 자라는 시간",
-    description: "작은 새싹이 빛과 영양을 기다리고 있어요.",
-    completeCopy: "둘이 돋운 새잎이 바람을 만났어요.",
+    description: "어린 벚나무가 빛과 영양을 기다리고 있어요.",
+    completeCopy: "둘이 키운 어린 벚나무가 바람을 만났어요.",
     careTypes: [
       {
         key: "sunlight",
         profileKey: "sunlightChoice",
         icon: "☀️",
         title: "햇빛 비추기",
-        description: "새싹이 따라갈 빛의 온도를 정해요.",
+        description: "어린 벚나무가 따라갈 빛의 온도를 정해요.",
         choices: [
           { key: "morning", label: "아침빛 건네기", hint: "맑고 따뜻한 연두빛이 잎에 머물러요." },
           { key: "shade", label: "숲그늘 만들어주기", hint: "차분하고 깊은 초록빛이 잎에 스며들어요." },
@@ -9073,18 +9073,18 @@ function sharedTreeV2ImageStage(tree) {
 
 const SHARED_TREE_V2_STAGE_PROGRESS_COPY = Object.freeze({
   1: [
-    "흙 아래 작은 씨앗이 첫 손길을 기다리고 있어요.",
-    "씨앗이 흙의 결을 느끼며 머물 자리를 찾고 있어요.",
-    "물기와 흙이 만나 씨앗 아래로 가느다란 길이 생겼어요.",
+    "작은 벚나무가 새로운 흙에서 첫 손길을 기다리고 있어요.",
+    "작은 벚나무가 흙의 결을 느끼며 뿌리 내릴 자리를 찾고 있어요.",
+    "물기와 흙이 만나 뿌리 아래로 가느다란 길이 생겼어요.",
     "첫 뿌리가 흙 속으로 조심스럽게 뻗고 있어요.",
-    "뿌리가 자리를 잡으며 작은 새싹을 밀어 올리고 있어요.",
+    "뿌리가 자리를 잡으며 작은 벚나무가 한결 단단해지고 있어요.",
   ],
   2: [
-    "작은 새싹이 빛과 영양을 기다리고 있어요.",
-    "떡잎이 천천히 벌어지며 빛을 바라보고 있어요.",
-    "첫 새잎이 돋아나 나무의 표정을 만들기 시작했어요.",
-    "잎의 색과 모양이 두 사람의 선택을 따라 선명해지고 있어요.",
-    "새잎들이 바람을 맞을 준비를 마치고 있어요.",
+    "어린 벚나무가 빛과 영양을 기다리고 있어요.",
+    "잔가지마다 어린 잎이 빛을 바라보고 있어요.",
+    "새잎과 꽃이 한 겹씩 늘어나 나무의 표정을 만들기 시작했어요.",
+    "잎의 색과 꽃의 빛이 두 사람의 선택을 따라 선명해지고 있어요.",
+    "어린 벚나무가 바람을 맞을 준비를 마치고 있어요.",
   ],
   3: [
     "어린 줄기에서 첫 가지가 나올 자리를 찾고 있어요.",
