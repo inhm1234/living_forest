@@ -198,15 +198,18 @@
     // 빛·마법 — 발광 호흡 + 떠다니는 반딧불
     firefly_jar: { kind: "glow", dur: [3.8, 5.4], motes: 3 },
     crafted_moonlit_mushroom_lamp: { kind: "glow", dur: [4.4, 6.2], motes: 4 },
+    crafted_firefly_lantern: { kind: "glow", dur: [4.2, 6.0], motes: 4 },
     // 매달린 소품 — 위쪽 고정 진자
     forest_ribbon: { kind: "hang", amp: [1.5, 2.3], dur: [3.4, 5.0] },
     branch_letter: { kind: "hang", amp: [1.1, 1.7], dur: [4.2, 5.8] },
     // 낙엽 더미(빵 바구니) — 포근한 숨결 + 아주 여린 온기
     leafy_pile: { kind: "warm", dur: [5.8, 7.6], motes: 2 },
+    crafted_hedgehog_house: { kind: "warm", dur: [6.4, 8.4], motes: 3 },
     // 정적 소품 — 움직이지 않고 햇빛만 일렁임
     mossy_round_rock: { kind: "static", dur: [9, 13] },
     little_sign: { kind: "static", dur: [8, 12] },
     crafted_mossy_path: { kind: "static", dur: [10, 14] },
+    crafted_forest_mailbox: { kind: "static", dur: [9, 13] },
   };
   var DEFAULT_DECO_SPEC = { kind: "static", dur: [9, 13] };
 
@@ -214,6 +217,8 @@
   var MOTE_SPOTS = {
     firefly_jar: [[27, 46, 3.6], [74, 34, 3.2], [50, 16, 3.8], [64, 60, 2.8]],
     crafted_moonlit_mushroom_lamp: [[16, 34, 4.2], [84, 28, 3.8], [28, 58, 3.4], [72, 62, 3.6]],
+    crafted_firefly_lantern: [[32, 48, 3.8], [68, 42, 3.4], [50, 38, 3.6], [60, 64, 2.8]],
+    crafted_hedgehog_house: [[54, 58, 3.6], [42, 54, 2.8], [64, 52, 2.8]],
     amber_mushroom: [[30, 26, 2.8], [66, 22, 2.6]],
     mushroom_pair: [[35, 22, 2.8], [68, 38, 2.5]],
     leafy_pile: [[38, 46, 5.2], [62, 40, 4.6]],

@@ -120,6 +120,71 @@ test("손님맞이 미리보기에서 첫 씨앗 수종을 고르고 이름·첫
   verify();
 });
 
+test("특별장식 조합 레시피 카탈로그가 기존 3종 + 새 3종(6종)으로 열린다", async ({ page }) => {
+  const verify = observePage(page);
+
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+
+  // V2(2027-01-01): 반딧불 정원등 · 숲 우체통 · 고슴도치의 작은 집 추가.
+  // 새 3종의 재료는 기존 기본 장식 12종만 사용해야 합니다(새 기본 장식 의존 금지).
+  const recipes = await page.evaluate(async () => {
+    const mod = await import("/decoration-recipes.js");
+    return mod.DECORATION_RECIPE_CATALOG.map((recipe) => ({
+      key: recipe.key,
+      itemKey: recipe.result.itemKey,
+      asset: recipe.result.asset,
+      required: (recipe.ingredients || []).map((ingredient) => ingredient.itemKey),
+      flexible: recipe.flexible?.quantity || 0,
+      allowed: recipe.flexible?.allowedItemKeys || [],
+      enabled: recipe.enabled !== false,
+      sortOrder: recipe.sortOrder,
+    }));
+  });
+
+  expect(recipes.map((recipe) => recipe.key)).toEqual([
+    "flower_meadow_v1",
+    "moonlit_mushroom_lamp_v1",
+    "mossy_path_v1",
+    "firefly_lantern_v1",
+    "forest_mailbox_v1",
+    "hedgehog_house_v1",
+  ]);
+  expect(recipes.map((recipe) => recipe.itemKey)).toEqual([
+    "crafted_flower_meadow",
+    "crafted_moonlit_mushroom_lamp",
+    "crafted_mossy_path",
+    "crafted_firefly_lantern",
+    "crafted_forest_mailbox",
+    "crafted_hedgehog_house",
+  ]);
+  const basicKeys = [
+    "pink_wildflower", "white_daisies", "mushroom_pair", "mossy_round_rock", "amber_mushroom", "leafy_pile",
+    "tiny_hedgehog", "tiny_squirrel", "branch_letter", "forest_ribbon", "firefly_jar", "little_sign",
+  ];
+  const newKeys = ["firefly_lantern_v1", "forest_mailbox_v1", "hedgehog_house_v1"];
+  for (const recipe of recipes) {
+    expect(recipe.enabled).toBe(true);
+    expect(recipe.flexible).toBe(1);
+    expect(recipe.allowed).toEqual(basicKeys);
+    for (const itemKey of recipe.required) expect(basicKeys).toContain(itemKey);
+    const assetResponse = await page.request.get("/" + recipe.asset);
+    expect(assetResponse.ok(), `${recipe.asset} 파일이 dist에 있어야 합니다.`).toBeTruthy();
+    const assetBody = await assetResponse.body();
+    // WebP 컨테이너(RIFF….WEBP)인지 확인합니다(로컬 정적 서버는 Content-Type을 octet-stream으로 줄 수 있음).
+    expect(assetBody.subarray(0, 4).toString(), `${recipe.asset} 는 WebP여야 합니다.`).toBe("RIFF");
+    expect(assetBody.subarray(8, 12).toString(), `${recipe.asset} 는 WebP여야 합니다.`).toBe("WEBP");
+    // V2 새 3종 결과 아트는 가볍게(80KB 이하) 유지합니다.
+    if (newKeys.includes(recipe.key)) {
+      expect(assetBody.length, `${recipe.asset} 용량`).toBeLessThanOrEqual(80 * 1024);
+      expect(assetBody.length, `${recipe.asset} 용량`).toBeGreaterThan(20 * 1024);
+    }
+  }
+  expect(new Set(recipes.map((recipe) => recipe.required.join("+"))).size).toBe(6);
+  expect(recipes.map((recipe) => recipe.sortOrder)).toEqual([10, 20, 30, 40, 50, 60]);
+
+  verify();
+});
+
 test("원오브텐 혼자 연습 화면으로 진입한다", async ({ page }) => {
   const verify = observePage(page);
 

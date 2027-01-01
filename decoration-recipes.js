@@ -1,6 +1,8 @@
-// TODAYFOREST DECORATION RECIPES V1
+// TODAYFOREST DECORATION RECIPES V2 (2027-01-01: 조합 레시피 3 → 6종)
 // 화면에 표시할 레시피와 특별장식 메타데이터를 앱 본체에서 분리합니다.
 // 새 레시피는 이 목록과 SQL의 garden_decoration_recipes 데이터만 추가하면 됩니다.
+// (V2의 새 3종은 docs/database/SQL_DECORATION_RECIPES_V2.sql을 운영 DB에 1회 실행하면 활성화됩니다.
+//  실행 전에는 app.js가 운영 DB의 레시피 목록을 읽어 '준비 중' 카드로 안전하게 보여 줍니다.)
 
 export const BASIC_DECORATION_ITEM_KEYS = Object.freeze([
   "pink_wildflower",
@@ -137,7 +139,72 @@ export const DECORATION_RECIPE_CATALOG = Object.freeze([
     enabled: true,
     sortOrder: 30,
   }),
+  Object.freeze({
+    key: "firefly_lantern_v1",
+    name: "반딧불 정원등",
+    description: "반딧불 병에 숲 리본을 매달아 정원 길을 밝히는 작은 등이 돼요.",
+    result: Object.freeze({
+      itemKey: "crafted_firefly_lantern",
+      name: "반딧불 정원등",
+      detail: "반딧불 빛이 리본을 타고 조용히 정원 길을 비춰줘요.",
+      asset: "assets/decorations/trade-firefly-lantern.webp",
+    }),
+    ingredients: Object.freeze([
+      Object.freeze({ itemKey: "firefly_jar", quantity: 1 }),
+      Object.freeze({ itemKey: "forest_ribbon", quantity: 1 }),
+    ]),
+    flexible: Object.freeze({ quantity: 1, allowedItemKeys: BASIC_DECORATION_ITEM_KEYS }),
+    enabled: true,
+    sortOrder: 40,
+  }),
+  Object.freeze({
+    key: "forest_mailbox_v1",
+    name: "숲 우체통",
+    description: "낮은 가지의 봉투와 작은 표지판이 모여 숲의 편지를 기다려요.",
+    result: Object.freeze({
+      itemKey: "crafted_forest_mailbox",
+      name: "숲 우체통",
+      detail: "작은 표지판 곁 우체통에 마음을 담은 편지가 차곡차곡 모여요.",
+      asset: "assets/decorations/trade-forest-mailbox.webp",
+    }),
+    ingredients: Object.freeze([
+      Object.freeze({ itemKey: "branch_letter", quantity: 1 }),
+      Object.freeze({ itemKey: "little_sign", quantity: 1 }),
+    ]),
+    flexible: Object.freeze({ quantity: 1, allowedItemKeys: BASIC_DECORATION_ITEM_KEYS }),
+    enabled: true,
+    sortOrder: 50,
+  }),
+  Object.freeze({
+    key: "hedgehog_house_v1",
+    name: "고슴도치의 작은 집",
+    description: "낙엽 더미 곁에 고슴도치가 포근히 머물 작은 집이 생겨요.",
+    result: Object.freeze({
+      itemKey: "crafted_hedgehog_house",
+      name: "고슴도치의 작은 집",
+      detail: "낙엽이 포근히 덮인 작은 집에서 고슴도치가 쉬어가요.",
+      asset: "assets/decorations/trade-hedgehog-house.webp",
+    }),
+    ingredients: Object.freeze([
+      Object.freeze({ itemKey: "tiny_hedgehog", quantity: 1 }),
+      Object.freeze({ itemKey: "leafy_pile", quantity: 1 }),
+    ]),
+    flexible: Object.freeze({ quantity: 1, allowedItemKeys: BASIC_DECORATION_ITEM_KEYS }),
+    enabled: true,
+    sortOrder: 60,
+  }),
 ]);
+
+// 운영 DB(garden_decoration_recipes)에서 실제로 활성화된 레시피 key 목록입니다.
+// null/undefined = 확인 전이거나 확인 실패 → 클라이언트 카탈로그를 그대로 사용합니다.
+// 배열(또는 Set)이 오면 그 목록에 없는 레시피는 '아직 만들 수 없는'(준비 중) 레시피로 봅니다.
+export function recipeAvailableByServerList(recipe, availableRecipeKeys) {
+  if (!recipe) return false;
+  if (!availableRecipeKeys) return true;
+  if (Array.isArray(availableRecipeKeys)) return availableRecipeKeys.includes(recipe.key);
+  if (typeof availableRecipeKeys.has === "function") return availableRecipeKeys.has(recipe.key);
+  return true;
+}
 
 export function decorationRecipeByKey(recipeKey) {
   return DECORATION_RECIPE_CATALOG.find((recipe) => recipe.key === recipeKey) || null;
@@ -197,6 +264,7 @@ export function computeRewardRecipeHint({
   receivedItemKey = "",
   receivedStorageState = "",
   guest = false,
+  availableRecipeKeys = null,
 } = {}) {
   if (guest) {
     return {
@@ -220,7 +288,7 @@ export function computeRewardRecipeHint({
   });
 
   const recipes = DECORATION_RECIPE_CATALOG
-    .filter((recipe) => recipe.enabled !== false)
+    .filter((recipe) => recipe.enabled !== false && recipeAvailableByServerList(recipe, availableRecipeKeys))
     .slice()
     .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
   const remaining = recipes.filter((recipe) => Number(ownedCounts.get(recipe.result.itemKey) || 0) < 1);
@@ -321,6 +389,7 @@ export function computeGardenGoalChip({
   todayRecorded = false,
   heartFruitDays = 30,
   itemNameFor = (itemKey) => itemKey,
+  availableRecipeKeys = null,
 } = {}) {
   const ownedCounts = new Map();
   const inventoryCounts = new Map();
@@ -344,7 +413,7 @@ export function computeGardenGoalChip({
   }
 
   const recipes = DECORATION_RECIPE_CATALOG
-    .filter((recipe) => recipe.enabled !== false)
+    .filter((recipe) => recipe.enabled !== false && recipeAvailableByServerList(recipe, availableRecipeKeys))
     .slice()
     .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0));
   const ownedResults = new Set(

@@ -2,9 +2,9 @@
  * 오늘의숲 · 계절·도감 재방문 장치 (forest-retention.js) v1
  *
  * - 새 DB 테이블·서버 요청 0. 기존 정원 스냅샷(window.__todayForestGetGardenSnapshot)과
- *   기본 장식 카탈로그(12종 + 특별장식 3종 = 15종)만으로 동작합니다.
+ *   기본 장식 카탈로그(12종 + 특별장식 6종 = 18종)만으로 동작합니다.
  * - ① B-1 메뉴 시트 상단: 「오늘의 숲 도감」 미니 스트립
- *      ❄️ 12월 · 비 내리는 겨울 숲 / 작은 것 13/15 수집 / 다음 수집 힌트 /
+ *      ❄️ 12월 · 비 내리는 겨울 숲 / 작은 것 13/18 수집 / 다음 수집 힌트 /
  *      💛 모두의 숲에 마음 스탬프를 하나 남기면 내 나무가 더 반가워요(→ 모두의 숲 열기)
  * - ② 숲 도감 다이얼로그: 계절 한 줄 + 다음 수집 힌트 한 줄
  * - ③ 로그인 사용자: 오늘 마음 기록을 저장하고 보상 카드·토스트가 끝난 뒤
@@ -35,7 +35,10 @@
   var CRAFTED = [
     { key: "crafted_flower_meadow", name: "꽃빛 작은 들판", ingredients: "분홍 들꽃 + 하얀 데이지" },
     { key: "crafted_moonlit_mushroom_lamp", name: "달빛 버섯등", ingredients: "작은 버섯 두 개 + 주황 버섯" },
-    { key: "crafted_mossy_path", name: "이끼꽃 숲길", ingredients: "이끼 낀 둥근 돌 + 낙엽 더미" }
+    { key: "crafted_mossy_path", name: "이끼꽃 숲길", ingredients: "이끼 낀 둥근 돌 + 낙엽 더미" },
+    { key: "crafted_firefly_lantern", name: "반딧불 정원등", ingredients: "반딧불 병 + 숲 리본" },
+    { key: "crafted_forest_mailbox", name: "숲 우체통", ingredients: "낮은 가지의 봉투 + 작은 표지판" },
+    { key: "crafted_hedgehog_house", name: "고슴도치의 작은 집", ingredients: "작은 고슴도치 + 낙엽 더미" }
   ];
 
   var NOTE_ID = "frRetentionNote";

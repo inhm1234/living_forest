@@ -10,7 +10,8 @@ import {
   preferredDecorationKeyForMood,
   computeGardenGoalChip,
   computeRewardRecipeHint,
-} from "./decoration-recipes.js?v=decoration-recipes-v1-8";
+  recipeAvailableByServerList,
+} from "./decoration-recipes.js?v=decoration-recipes-v2-2027-01-01-1";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -2689,6 +2690,7 @@ async function fetchGardenCoreState() {
   if (!currentUser) {
     gardenSecondaryLoadedForUser = "";
     window.__todayForestProfileTreeSpecies = "";
+    serverDecorationRecipeKeys = null;
     state = cloneDefault();
     publishSpecialFriendJourneyState();
     return;
@@ -2699,11 +2701,14 @@ async function fetchGardenCoreState() {
   await runRetentionDevCleanupIfRequested();
 
   // 첫 화면에 필요한 핵심 데이터만 먼저 읽습니다: 프로필, 마음 기록, 정원의 발견물.
-  const [profileResult, recordsResult, foundItemsResult] = await Promise.all([
+  // 특별장식 레시피 활성 목록(운영 DB 기준)도 함께 읽되, 실패해도 정원 화면은 그대로 그립니다.
+  const [profileResult, recordsResult, foundItemsResult, recipeKeysResult] = await Promise.all([
     loadMyGardenProfile(),
     loadMyGardenRecords(),
     loadFoundGardenItems(),
+    loadServerDecorationRecipeKeys(),
   ]);
+  if (recipeKeysResult) serverDecorationRecipeKeys = recipeKeysResult;
 
   // 내 정원의 기본 정보와 기록은 핵심 데이터라서 실패를 화면에 알려야 합니다.
   if (profileResult.error) throw profileResult.error;
@@ -3005,6 +3010,7 @@ async function loadGardenCoreState() {
 async function loadGardenState() {
   if (isFirstDayQaMode()) return;
   if (!currentUser) {
+    serverDecorationRecipeKeys = null;
     state = cloneDefault();
     publishSpecialFriendJourneyState();
     return;
@@ -4807,6 +4813,50 @@ function recipePlacedCount(items = [], keyOrKeys = "") {
     && normalizedFoundItemStorageState(item.storageState) !== FOUND_ITEM_STORAGE.INVENTORY).length;
 }
 
+// SPECIAL RECIPE SERVER AVAILABILITY V2 --------------------------------------
+// V2 새 조합 레시피(반딧불 정원등·숲 우체통·고슴도치의 작은 집)는 운영 DB
+// garden_decoration_recipes에 행이 들어간 뒤에만 실제로 만들 수 있습니다.
+// 로그인 사용자 권한으로 활성 레시피 key 목록을 읽어(RLS: is_enabled 행 SELECT 허용),
+// 아직 DB에 없는 레시피는 '준비 중' 카드로만 보여 주고 제작·목표 칩·보상 힌트에서 뺍니다.
+// 목록을 읽지 못하면(null) 기존처럼 클라이언트 카탈로그를 전부 사용하고, 제작 RPC의
+// '사용할 수 없는 레시피' 오류는 준비 중 안내로 바꿔 보여 줍니다.
+let serverDecorationRecipeKeys = null;
+
+async function loadServerDecorationRecipeKeys() {
+  if (!currentUser) return null;
+  try {
+    const { data, error } = await supabase
+      .from("garden_decoration_recipes")
+      .select("recipe_key")
+      .eq("is_enabled", true);
+    if (error) {
+      console.warn("TodayForest decoration recipe list skipped:", error);
+      return null;
+    }
+    const keys = (Array.isArray(data) ? data : [])
+      .map((row) => row?.recipe_key)
+      .filter(Boolean);
+    // 빈 목록은 정책·일시 오류일 수 있으니 '확인 실패'로 보고 기존 카탈로그를 유지합니다.
+    return keys.length ? keys : null;
+  } catch (error) {
+    console.warn("TodayForest decoration recipe list failed:", error);
+    return null;
+  }
+}
+
+function decorationRecipeAvailable(recipe) {
+  return recipeAvailableByServerList(recipe, serverDecorationRecipeKeys);
+}
+
+async function refreshServerDecorationRecipeKeys({ rerender = false } = {}) {
+  const keys = await loadServerDecorationRecipeKeys();
+  if (!currentUser) return;
+  if (keys) serverDecorationRecipeKeys = keys;
+  if (!rerender) return;
+  renderGardenGoalChip();
+  if (!els.decorationRecipeDialog?.hidden) renderDecorationRecipeDialog();
+}
+
 function decorationRecipeSelection(recipe, items = state.foundItems || []) {
   const remaining = recipeInventoryItems(items);
   const selected = [];
@@ -4899,12 +4949,15 @@ function renderDecorationRecipeList() {
         .slice()
         .sort((a, b) => Number(a.sortOrder || 0) - Number(b.sortOrder || 0))
         .map((recipe) => {
+          const pending = !decorationRecipeAvailable(recipe);
           const selection = decorationRecipeSelection(recipe);
-          const cardState = selection.canCraft ? " is-ready" : selection.needsMove ? " is-move" : "";
-          const badgeClass = selection.canCraft ? "" : selection.needsMove ? " is-move" : " is-missing";
-          const badgeText = selection.canCraft ? "만들 수 있어요" : selection.needsMove ? "보관함으로 옮기면 가능" : "재료 모으는 중";
+          const cardState = pending ? " is-pending" : selection.canCraft ? " is-ready" : selection.needsMove ? " is-move" : "";
+          const badgeClass = pending ? " is-pending" : selection.canCraft ? "" : selection.needsMove ? " is-move" : " is-missing";
+          const badgeText = pending ? "준비 중이에요" : selection.canCraft ? "만들 수 있어요" : selection.needsMove ? "보관함으로 옮기면 가능" : "재료 모으는 중";
           const moveNeeded = selection.requirements.reduce((sum, entry) => sum + Math.max(0, Math.min(entry.missing, entry.placed)), 0)
             + Math.max(0, Math.min(selection.flexible.missing, selection.flexible.placed));
+          const prepareDisabled = pending || !selection.canCraft || decorationRecipeExchangeBusy;
+          const prepareLabel = pending ? "곧 만날 수 있어요" : selection.canCraft ? "재료 확인하고 만들기" : selection.needsMove ? "보관함으로 옮기면 만들 수 있어요" : "재료가 더 필요해요";
           return `
             <article class="garden-recipe-card${cardState}">
               <span class="garden-recipe-result-art" aria-hidden="true">
@@ -4916,7 +4969,7 @@ function renderDecorationRecipeList() {
                   <span class="garden-recipe-ready-badge${badgeClass}">${badgeText}</span>
                 </span>
                 <p class="garden-recipe-description">${escapeHTML(recipe.description)}</p>
-                <span class="garden-recipe-ingredients">
+                ${pending ? `<p class="garden-recipe-pending-note">지금 숲에 이 특별장식을 준비하고 있어요. 조금만 기다려 주세요.</p>` : `<span class="garden-recipe-ingredients">
                   ${selection.requirements.map((ingredient) => decorationRecipeIngredientHTML(
                     ingredient.itemKey,
                     ingredient.requested,
@@ -4929,8 +4982,8 @@ function renderDecorationRecipeList() {
                     <span>아무 일반 장식 ${Math.min(selection.flexible.available, selection.flexible.requested)}/${selection.flexible.requested}${selection.flexible.missing > 0 && selection.flexible.placed > 0 ? ` · 정원 ${selection.flexible.placed}` : ""}</span>
                   </span>
                 </span>
-                ${selection.needsMove ? `<p class="garden-recipe-move-note">정원에 놓인 장식 ${moveNeeded}개를 정원 꾸미기에서 보관함으로 옮기면 바로 만들 수 있어요.</p>` : ""}
-                <button class="garden-recipe-prepare" type="button" data-recipe-prepare="${escapeAttr(recipe.key)}"${!selection.canCraft || decorationRecipeExchangeBusy ? " disabled" : ""}>${selection.canCraft ? "재료 확인하고 만들기" : selection.needsMove ? "보관함으로 옮기면 만들 수 있어요" : "재료가 더 필요해요"}</button>
+                ${selection.needsMove ? `<p class="garden-recipe-move-note">정원에 놓인 장식 ${moveNeeded}개를 정원 꾸미기에서 보관함으로 옮기면 바로 만들 수 있어요.</p>` : ""}`}
+                <button class="garden-recipe-prepare" type="button" data-recipe-prepare="${escapeAttr(recipe.key)}"${prepareDisabled ? " disabled" : ""}>${prepareLabel}</button>
               </span>
             </article>
           `;
@@ -5000,7 +5053,7 @@ function openDecorationRecipeDialog({ recipeKey = "" } = {}) {
   closeGardenInventoryManager({ restoreFocus: false });
   decorationRecipeReturnFocus = document.activeElement;
   const requestedRecipe = recipeKey ? decorationRecipeByKey(recipeKey) : null;
-  activeDecorationRecipeKey = requestedRecipe && decorationRecipeSelection(requestedRecipe).canCraft
+  activeDecorationRecipeKey = requestedRecipe && decorationRecipeAvailable(requestedRecipe) && decorationRecipeSelection(requestedRecipe).canCraft
     ? requestedRecipe.key
     : "";
   els.decorationRecipeDialog.hidden = false;
@@ -5013,8 +5066,9 @@ async function exchangeDecorationRecipe(recipeKey) {
   if (!currentUser || decorationRecipeExchangeBusy) return;
   const recipe = decorationRecipeByKey(recipeKey);
   const selection = decorationRecipeSelection(recipe);
-  if (!recipe || !selection.canCraft) {
+  if (!recipe || !decorationRecipeAvailable(recipe) || !selection.canCraft) {
     activeDecorationRecipeKey = "";
+    await refreshServerDecorationRecipeKeys({ rerender: true });
     renderDecorationRecipeDialog();
     showToast("보관함 재료가 달라졌어요. 다시 확인해 주세요.");
     return;
@@ -5034,6 +5088,14 @@ async function exchangeDecorationRecipe(recipeKey) {
     console.warn("TodayForest decoration recipe exchange failed:", error);
     renderDecorationRecipeDialog();
     const message = String(error.message || "");
+    if (message.includes("사용할 수 없는 레시피")) {
+      // 운영 DB에 아직 이 레시피 행이 없다는 뜻 → '준비 중' 카드로 바꿔 다시 보여 줍니다.
+      activeDecorationRecipeKey = "";
+      await refreshServerDecorationRecipeKeys({ rerender: true });
+      renderDecorationRecipeDialog();
+      showToast(`${recipe.name}은 아직 준비 중이에요. 곧 만날 수 있어요.`);
+      return;
+    }
     showToast(message.includes("not find the function") || message.includes("schema cache")
       ? "지금은 특별장식을 만들 수 없어요. 잠시 후 다시 시도해 주세요."
       : (message.includes("재료") ? "보관함 재료가 부족해요." : "특별장식을 만들지 못했어요. 잠시 후 다시 해주세요."));
@@ -5107,6 +5169,7 @@ function currentGardenGoalChip() {
     todayRecorded: guestPreviewActive ? guestPreviewRecorded : hasSavedToday(),
     heartFruitDays: HEART_FRUIT_COMPLETE_COUNT,
     itemNameFor: (itemKey) => foundItemCatalog[itemKey]?.name || itemKey,
+    availableRecipeKeys: serverDecorationRecipeKeys,
   });
 }
 
@@ -5794,6 +5857,7 @@ function showFoundItemRewardReveal(item, {
     receivedItemKey: item.itemKey,
     receivedStorageState: normalizedFoundItemStorageState(item.storageState),
     guest: isGuestReward,
+    availableRecipeKeys: serverDecorationRecipeKeys,
   });
   foundItemRewardRevealRecipe = recipeHint;
   const recipeActionable = Boolean(recipeHint?.recipeKey)
@@ -13860,6 +13924,7 @@ async function signOut() {
   }
   clearSharedMemoryStartIntent();
   currentUser = null;
+  serverDecorationRecipeKeys = null;
   publicEntryView = "home";
   if (guestPreviewActive) deactivateGuestPreviewSurface();
   stopLettersAutoRefresh();

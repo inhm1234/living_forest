@@ -133,6 +133,12 @@
 }
 .garden-recipe-ready-badge.is-missing { background: #f1f2ed; color: #9da69d; }
 .garden-recipe-ready-badge.is-move { background: #fbf3d8; color: #8a7a44; }
+/* V2 새 레시피가 아직 운영 DB에 없을 때의 '준비 중' 카드 (app.js decorationRecipeAvailable) */
+.garden-recipe-ready-badge.is-pending { background: #edf1ec; color: #879588; }
+.garden-recipe-card.is-pending { border-color: rgba(214, 222, 210, .95); background: linear-gradient(145deg, rgba(252,253,250,.98), rgba(244,248,241,.94)); }
+.garden-recipe-card.is-pending .garden-recipe-result-art img { opacity: .74; filter: saturate(.82) drop-shadow(0 5px 6px rgba(61,87,64,.10)); }
+.garden-recipe-card.is-pending .garden-recipe-card-title b { color: #687d6c; }
+.garden-recipe-pending-note { margin: 5px 0 0; color: #8a978c; font-size: 9.5px; font-weight: 760; line-height: 1.45; }
 .garden-recipe-card.is-move { border-color: rgba(238, 221, 158, .98); box-shadow: 0 8px 18px rgba(140, 121, 66, .08); }
 .garden-recipe-move-note { margin: 7px 0 0; padding: 7px 9px; border-radius: 10px; background: #fbf5df; color: #7d7245; font-size: 9px; font-weight: 850; line-height: 1.45; }
 .garden-recipe-description { margin: 5px 0 8px; color: #879589; font-size: 9.5px; font-weight: 720; line-height: 1.45; }

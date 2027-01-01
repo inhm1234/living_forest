@@ -109,6 +109,9 @@ const DECORATIONS = {
   crafted_flower_meadow: { name: "꽃빛 작은 들판", asset: "assets/decorations/trade-flower-meadow.webp" },
   crafted_moonlit_mushroom_lamp: { name: "달빛 버섯등", asset: "assets/decorations/trade-moonlit-mushroom-lamp.webp" },
   crafted_mossy_path: { name: "이끼꽃 숲길", asset: "assets/decorations/trade-mossy-path.webp" },
+  crafted_firefly_lantern: { name: "반딧불 정원등", asset: "assets/decorations/trade-firefly-lantern.webp" },
+  crafted_forest_mailbox: { name: "숲 우체통", asset: "assets/decorations/trade-forest-mailbox.webp" },
+  crafted_hedgehog_house: { name: "고슴도치의 작은 집", asset: "assets/decorations/trade-hedgehog-house.webp" },
 };
 
 const TIME_META = {
