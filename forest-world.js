@@ -5055,7 +5055,8 @@ function renderMannequinCorner() {
     display: ctx.display,
     isSelf: ctx.isSelf,
     myCheeredToday: ctx.myCheeredToday,
-    loggedIn: Boolean(state.me.loggedIn),
+    // 미리보기 체험에서는 로그인 안내 문구 없이 응원 버튼 모습만 보여 줍니다(누르면 체험 안내 토스트).
+    loggedIn: ctx.preview ? true : Boolean(state.me.loggedIn),
     preview: ctx.preview,
     pending: ctx.pending,
     catalog: DECORATIONS,
