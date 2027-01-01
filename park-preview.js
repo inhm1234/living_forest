@@ -1,30 +1,38 @@
 /* =========================================================
- * 오늘의숲 · ?parkPreview=1 미니파크 융합 프로토타입 — park-preview.js (park-preview-v1 · 2027-01-01)
+ * 오늘의숲 · ?parkPreview=1 미니파크 융합 프로토타입 — park-preview.js (park-preview-v2 · 2027-01-01)
  *
  *  형민님 승인(2027-01-01 19:20): "오늘의숲 안에 ?parkPreview=1 미니파크 융합 프로토타입
  *  (캐릭터 이동 + 수채화 가구 배치 + 모자/소품 교체) 만들어서 띄워 줘."
+ *  v2 개편(2027-01-01 밤): "🔥 셋 다(여아+남아 전환 + 강아지 펫 동행) 바로 적용" · 머리 크기 피드백 반영 최종 v2 이미지.
  *
  *  · 기존 라이브 화면(/, /app, 모두의 숲, 숲콩 상점, 2D 전시대)은 건드리지 않는 별도 체험 페이지입니다.
  *    app.html 은 ?parkPreview=1 이 붙었을 때만 이 페이지(park-preview.html)로 바로 넘깁니다.
  *  · DB 쓰기 0 · Supabase/GA4/시트 호출 0 · noindex · sitemap 미포함.
  *  · 저장은 이 기기의 localStorage(todayforest_park_preview_v1)에만 합니다(새로고침해도 유지).
- *  · 자산 재활용: 수채화 나무(assets/world3d/v2/tree_*.webp) · 여행자 캐릭터(assets/world3d/v1/character_traveler.webp)
- *    · 숲콩 상점 수채화 가구 10종(assets/decorations/shop-*-wc.webp) · 같은 번들 Three.js(r158, assets/world3d/v1/three.min.js).
+ *  · 자산: 수채화 나무(assets/world3d/v2/tree_*.webp) · 4.8등신 아바타 여아/남아(v7 스무스 로우폴리 컷아웃 · assets/park-preview/park-avatar-*-v7.webp)
+ *    · 로우폴리 강아지 펫(assets/park-preview/park-pet-puppy-v2.webp) · 숲콩 상점 수채화 가구 10종(assets/decorations/shop-*-wc.webp)
+ *    · 같은 번들 Three.js(r158, assets/world3d/v1/three.min.js).
  *
- *  핵심 인터랙션 4가지
- *   1) 걷기: 잔디를 탭하면 링이 퍼지고 여행자가 통통 걸어갑니다(좌우 반전·바운스·그림자·깊이 정렬).
+ *  핵심 인터랙션 5가지
+ *   1) 걷기: 잔디를 탭하면 링이 퍼지고 아바타가 통통 걸어갑니다(좌우 반전·바운스·그림자·깊이 정렬).
  *   2) 가구: 10종 트레이에서 고르고 잔디를 탭하면 그림자와 함께 설치. 놓인 가구를 탭하면 옮기기/치우기.
- *   3) 옷장: 모자(4)·망토 색(4)·소품(4)을 바꾸면 캔버스 합성으로 걷는 캐릭터에 즉시 반영.
- *   4) 마네킹: 아치문 앞 나무 마네킹에 지금 코디를 세우고, 마네킹을 탭하면 "오늘의 코디 · 💛 응원 +1" 말풍선.
+ *   3) 옷장: 아바타(여아/남아)·모자(3+없음)·옷 색조(기본/핑크/버터/네이비)·소품(없음+3)을 바꾸면 캔버스 합성으로 즉시 반영.
+ *   4) 마네킹: 아치문 앞 나무 받침대 위에 지금 코디(아바타 포함)를 세우고, 마네킹을 탭하면 "오늘의 코디 · 💛 응원 +1" 말풍선.
+ *   5) 강아지 펫: 아바타 뒤/옆(0.7~1.1m)을 통통 따라오고, 강아지를 탭하면 퍼피레드 감성 말풍선이 2.2초간 톡.
  * ========================================================= */
 (function () {
   "use strict";
 
-  var VERSION = "park-preview-v1-2027-01-01-1";
+  var VERSION = "park-preview-v2-2027-01-01-1";
   var STORE_KEY = "todayforest_park_preview_v1";
-  var SRC_W = 296, SRC_H = 560;
+  var CW = 264, CH = 768;            // 아바타 합성 캔버스(여아·남아 공통, 컷아웃 원본 높이 768 그대로)
   var CHAR_H = 2.25;
-  var MAN_H = 2.55;
+  var MAN_W = 300, MAN_H_PX = 800;   // 마네킹(받침대 + 아바타) 캔버스
+  var MAN_AV_H = 690;                // 마네킹 위 아바타 픽셀 높이
+  var MAN_FOOT_Y = 718;              // 받침대 윗면 중심 y
+  var MAN_H = 2.34;
+  var PET_H = 0.78;
+  var PET_FOLLOW_BACK = 0.76, PET_FOLLOW_SIDE = 0.36;   // 거리 ≈ 0.84m (0.7~1.1m)
   var PARK_R = 5.8, WALK_R = 4.62, PLACE_R = 4.9;
   var FOV = 32, PITCH = 40 * Math.PI / 180;
   var WALK_SPEED = 2.35;
@@ -117,52 +125,102 @@
   ];
   var CHAR_START = { x: 0.25, z: 0.0 };
 
+  var AVATAR_OPTS = [
+    { id: "girl", name: "여아" },
+    { id: "boy", name: "남아" }
+  ];
   var OUTFIT_OPTS = {
     hat: [
-      { id: "cone", name: "초록 고깔" },
+      { id: "none", name: "없음" },
       { id: "wreath", name: "벚꽃 화관" },
       { id: "beret", name: "베레모" },
       { id: "straw", name: "밀짚모자" }
     ],
     cloak: [
-      { id: "sage", name: "세이지 그린" },
+      { id: "sage", name: "기본" },
       { id: "pink", name: "벚꽃 핑크" },
       { id: "butter", name: "버터 옐로" },
       { id: "navy", name: "밤하늘 네이비" }
     ],
     prop: [
-      { id: "lantern", name: "작은 랜턴" },
+      { id: "none", name: "없음" },
       { id: "candle", name: "솔방울 촛불" },
       { id: "can", name: "청록 물뿌리개" },
       { id: "bouquet", name: "꽃다발" }
     ]
   };
+  /* v1 저장값(초록 고깔·랜턴·세이지) 호환 매핑 — 새 아바타에는 고깔/랜턴이 없어 '없음'으로 안전 병합 */
+  function normOpt(cat, id) {
+    if (cat === "hat" && id === "cone") return "none";
+    if (cat === "prop" && id === "lantern") return "none";
+    return id;
+  }
   function optName(cat, id) {
-    var list = OUTFIT_OPTS[cat] || [];
+    var list = cat === "avatar" ? AVATAR_OPTS : (OUTFIT_OPTS[cat] || []);
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].name;
     return id;
   }
 
-  var CLOAK_RGB = { sage: [143, 169, 138], pink: [233, 160, 180], butter: [238, 201, 110], navy: [63, 77, 125] };
-  var CLOAK_PAL = {
-    sage: { base: "#9db894", dark: "#7c9a78", light: "#c2d6b8", line: "#6b7f66" },
-    pink: { base: "#eaa9bb", dark: "#d2879c", light: "#f9cbd7", line: "#a8707e" },
-    butter: { base: "#efd080", dark: "#dcb45f", light: "#f9e8b4", line: "#a98c4a" },
-    navy: { base: "#55639a", dark: "#3f4d7d", light: "#7c88b8", line: "#39435f" }
+  /* 옷 색조(상의염색) — sage = 기본(원본 색 그대로) */
+  var TINT_RGB = { pink: [236, 168, 188], butter: [240, 205, 120], navy: [84, 98, 152] };
+
+  /* 4.8등신 스무스 로우폴리 아바타 2종(v7 확정본) — 좌표는 컷아웃 이미지(로컬) 기준, 캔버스에는 ox만큼 오른쪽에 그립니다 */
+  var AVATARS = {
+    girl: {
+      name: "여아",
+      src: "assets/park-preview/park-avatar-girl-v7.webp",
+      w: 243, h: 768, ox: 10.5, lum: 214.1,
+      hand: { x: 216, y: 435 },
+      hat: {
+        wreath: { x: 122, y: 44, s: 0.95 },
+        beret: { x: 122, y: 78, s: 1.0 },
+        straw: { x: 122, y: 58, s: 0.9 }
+      },
+      prop: {
+        candle: { h: 118, dx: 4, dy: 26 },
+        can: { h: 104, dx: 26, dy: -6 },
+        bouquet: { k: 1.02, dx: -8, dy: -10 }
+      },
+      /* 염색 영역: 아이보리 카디건+니트 상의(손·스커트·흰 양말은 제외) */
+      top: [[0, 170], [243, 170], [243, 404], [190, 404], [188, 426], [60, 426], [58, 404], [0, 404]],
+      collar: [],
+      tint: { hMin: 26, hMax: 52, sMax: 0.22, vMin: 0.58, paleS: 0.20, paleV: 0.76 }
+    },
+    boy: {
+      name: "남아",
+      src: "assets/park-preview/park-avatar-boy-v7.webp",
+      w: 235, h: 768, ox: 14.5, lum: 171.2,
+      hand: { x: 190, y: 410 },
+      hat: {
+        wreath: { x: 117, y: 50, s: 0.95 },
+        beret: { x: 117, y: 79, s: 1.0 },
+        straw: { x: 117, y: 58, s: 0.9 }
+      },
+      prop: {
+        candle: { h: 120, dx: 0, dy: 26 },
+        can: { h: 104, dx: 24, dy: -4 },
+        bouquet: { k: 1.0, dx: -10, dy: -12 }
+      },
+      /* 염색 영역: 오트밀 하프집업(흰 티셔츠 V넥·손·슬랙스는 제외) */
+      top: [[0, 172], [235, 172], [235, 440], [190, 440], [188, 420], [52, 420], [50, 438], [0, 438]],
+      collar: [[96, 164], [146, 164], [148, 206], [136, 236], [124, 250], [116, 250], [106, 236], [94, 206]],
+      tint: { hMin: 24, hMax: 44, sMax: 0.36, vMin: 0.33, paleS: 0.20, paleV: 0.76 }
+    }
   };
-  var CLOAK_POLY = [
-    [52, 192], [70, 170], [108, 186], [128, 212], [158, 220], [186, 216], [214, 228], [246, 250],
-    [292, 258], [292, 304], [254, 320], [246, 374], [238, 414], [205, 442], [150, 454], [105, 448],
-    [46, 430], [18, 394], [14, 320], [26, 258]
-  ];
+  /* 모자 SVG(296×560 좌표계)의 기준점 → 아바타 로컬 좌표로 매핑 */
+  var HAT_ANCHOR = { wreath: { x: 163, y: 112 }, beret: { x: 158, y: 96 }, straw: { x: 163, y: 93 } };
+  var PET_TEX = "assets/park-preview/park-pet-puppy-v2.webp";
+  var PET_TEX_W = 635, PET_TEX_H = 768;
+  var PET_LINES = ["빵야!", "산책 좋아!", "멍멍!", "오늘도 파이팅!", "콩 주세요~"];
 
   /* ---------------- 저장 상태 ---------------- */
   function defaultState() {
     return {
-      v: 1,
+      v: 2,
+      avatar: "girl",
       placed: DEFAULT_PLACED.map(function (p, i) { return { id: "d" + i, k: p.k, x: p.x, z: p.z }; }),
-      outfit: { hat: "cone", cloak: "sage", prop: "lantern" },
-      mannequin: { set: false, hat: "cone", cloak: "sage", prop: "lantern" },
+      outfit: { hat: "none", cloak: "sage", prop: "none" },
+      mannequin: { set: false, avatar: "girl", hat: "none", cloak: "sage", prop: "none" },
       cheers: 0
     };
   }
@@ -171,9 +229,11 @@
     for (var i = 0; i < list.length; i++) if (list[i].id === id) return true;
     return false;
   }
+  function hasAvatar(id) { return id === "girl" || id === "boy"; }
   function sanitizeState(raw) {
     var st = defaultState();
     if (!raw || typeof raw !== "object") return st;
+    if (hasAvatar(raw.avatar)) st.avatar = raw.avatar;
     if (Array.isArray(raw.placed)) {
       st.placed = [];
       raw.placed.forEach(function (p, i) {
@@ -184,16 +244,19 @@
       });
     }
     if (raw.outfit) {
-      if (hasOpt("hat", raw.outfit.hat)) st.outfit.hat = raw.outfit.hat;
-      if (hasOpt("cloak", raw.outfit.cloak)) st.outfit.cloak = raw.outfit.cloak;
-      if (hasOpt("prop", raw.outfit.prop)) st.outfit.prop = raw.outfit.prop;
+      var h = normOpt("hat", raw.outfit.hat), c = raw.outfit.cloak, pr = normOpt("prop", raw.outfit.prop);
+      if (hasOpt("hat", h)) st.outfit.hat = h;
+      if (hasOpt("cloak", c)) st.outfit.cloak = c;
+      if (hasOpt("prop", pr)) st.outfit.prop = pr;
     }
     if (raw.mannequin && raw.mannequin.set) {
+      var mh = normOpt("hat", raw.mannequin.hat), mp = normOpt("prop", raw.mannequin.prop);
       st.mannequin = {
         set: true,
-        hat: hasOpt("hat", raw.mannequin.hat) ? raw.mannequin.hat : st.outfit.hat,
+        avatar: hasAvatar(raw.mannequin.avatar) ? raw.mannequin.avatar : st.avatar,
+        hat: hasOpt("hat", mh) ? mh : st.outfit.hat,
         cloak: hasOpt("cloak", raw.mannequin.cloak) ? raw.mannequin.cloak : st.outfit.cloak,
-        prop: hasOpt("prop", raw.mannequin.prop) ? raw.mannequin.prop : st.outfit.prop
+        prop: hasOpt("prop", mp) ? mp : st.outfit.prop
       };
     }
     st.cheers = clamp(Number(raw.cheers) || 0, 0, 99999);
@@ -212,7 +275,8 @@
     saveTimer = setTimeout(function () {
       try {
         window.localStorage.setItem(STORE_KEY, JSON.stringify({
-          v: 1, placed: state.placed.map(function (p) { return { k: p.k, x: +p.x.toFixed(2), z: +p.z.toFixed(2) }; }),
+          v: 2, avatar: state.avatar,
+          placed: state.placed.map(function (p) { return { k: p.k, x: +p.x.toFixed(2), z: +p.z.toFixed(2) }; }),
           outfit: state.outfit, mannequin: state.mannequin, cheers: state.cheers
         }));
       } catch (e) { /* 저장소가 막힌 환경은 이번 세션만 유지 */ }
@@ -221,15 +285,11 @@
   var state = loadState();
   var idSeq = 100;
 
-  /* ---------------- 캐릭터/마네킹 스프라이트 합성 ---------------- */
-  var srcImg = null, srcData = null;
-  var cloakMask = null, hatKill = null, keepMask = null;
-  var baseCache = {};
-  var hatImgs = {};          // 캐릭터용 (wreath/beret/straw) — 296×560 좌표 그대로
-  var manHatImgs = {};       // 마네킹용 (cone/wreath/beret/straw) — 마네킹 머리에 맞게 변환
-  var manCloakImgs = {};     // 마네킹 망토 오버레이 (4색)
-  var manBaseImg = null, manArmImg = null;
+  /* ---------------- 아바타 합성 엔진 (v2: 여아/남아 4.8등신 + 옷 색조 염색 + 모자·소품) ---------------- */
+  var avatarImgs = {};       // girl/boy → HTMLImageElement (흰 배경 컷아웃 WebP)
+  var hatImgs = {};          // wreath/beret/straw — 296×560 벡터 좌표계(2배 래스터)
   var bouquetImg = null;
+  var pedestalImg = null;
   var furnImgs = {};         // key → HTMLImageElement (소품 합성에도 재사용)
 
   function pointInPoly(px, py, poly) {
@@ -241,101 +301,98 @@
     return inside;
   }
 
-  function prepareSource(img) {
-    var c = document.createElement("canvas");
-    c.width = SRC_W; c.height = SRC_H;
-    var cx = c.getContext("2d", { willReadFrequently: true });
-    cx.drawImage(img, 0, 0, SRC_W, SRC_H);
-    srcData = cx.getImageData(0, 0, SRC_W, SRC_H);
-    var d = srcData.data, N = SRC_W * SRC_H;
-    cloakMask = new Uint8Array(N);
-    hatKill = new Uint8Array(N);
-    keepMask = new Uint8Array(N);
-    var x, y, i, p;
-    /* 1) 초록 고깔(머리 위) 제거 마스크 — 머리카락·얼굴(살색/갈색)은 보존 */
-    for (y = 0; y < 200; y++) {
-      for (x = 0; x < 245; x++) {
-        i = y * SRC_W + x; p = i * 4;
-        if (d[p + 3] <= 8) continue;
-        var hsv = rgbToHsv(d[p], d[p + 1], d[p + 2]);
-        if (hsv[0] >= 42 && hsv[0] <= 175 && hsv[1] > 0.08 && hsv[2] > 0.18) hatKill[i] = 1;
+  /* 아바타별 염색 마스크(상의 폴리곤 − 흰 셔츠 칼라) — 캔버스 픽셀 좌표 */
+  function buildTintMask(av) {
+    var mask = new Uint8Array(CW * CH);
+    for (var y = 0; y < CH; y++) {
+      for (var x = 0; x < CW; x++) {
+        var lx = x - av.ox;
+        if (lx < 0 || lx >= av.w) continue;
+        if (!pointInPoly(lx, y, av.top)) continue;
+        if (pointInPoly(lx, y, av.collar)) continue;
+        mask[y * CW + x] = 1;
       }
     }
-    /* 2) 망토(노란 천) 색조 변환 영역 */
-    for (y = 0; y < SRC_H; y++) {
-      for (x = 0; x < SRC_W; x++) {
-        i = y * SRC_W + x;
-        if (d[i * 4 + 3] <= 8) continue;
-        if (pointInPoly(x, y, CLOAK_POLY)) cloakMask[i] = 1;
-      }
+    av._tintMask = mask;
+  }
+  /* 상의 색만 골라 염색: 옷(아이보리·오트밀) 색 범위 또는 아주 밝은 옷 결(버튼·하이라이트)만 대상, 피부·머리카락·어두운 하의는 통과 */
+  function isClothPixel(av, r, g, b) {
+    var hsv = rgbToHsv(r, g, b), h = hsv[0], s = hsv[1], v = hsv[2];
+    var rule = av.tint;
+    if (h >= rule.hMin && h <= rule.hMax && s <= rule.sMax && v >= rule.vMin) return true;
+    if (v >= rule.paleV && s <= rule.paleS) return true;
+    return false;
+  }
+  function applyTint(cx, av, cloak) {
+    var tgt = TINT_RGB[cloak];
+    if (!tgt) return;
+    if (!av._tintMask) buildTintMask(av);
+    var mask = av._tintMask;
+    var im = cx.getImageData(0, 0, CW, CH), d = im.data;
+    for (var i = 0; i < CW * CH; i++) {
+      if (!mask[i]) continue;
+      var p = i * 4;
+      if (d[p + 3] <= 8) continue;
+      var r = d[p], g = d[p + 1], b = d[p + 2];
+      if (!isClothPixel(av, r, g, b)) continue;
+      var L = 0.299 * r + 0.587 * g + 0.114 * b;
+      var k = L / av.lum;
+      d[p] = Math.min(255, tgt[0] * k);
+      d[p + 1] = Math.min(255, tgt[1] * k);
+      d[p + 2] = Math.min(255, tgt[2] * k);
     }
-    /* 3) 모자 제거 뒤 본체와 이어진 픽셀만 유지(가장 큰 연결 요소 = 몸통) */
-    var stack = new Int32Array(N);
-    var sp = 0;
-    var start = 330 * SRC_W + 150;
-    if (d[start * 4 + 3] > 16) {
-      keepMask[start] = 1; stack[sp++] = start;
-      while (sp > 0) {
-        var cur = stack[--sp];
-        var cxx = cur % SRC_W, cyy = (cur / SRC_W) | 0;
-        var nb = [cur - 1, cur + 1, cur - SRC_W, cur + SRC_W];
-        for (var k = 0; k < 4; k++) {
-          var n = nb[k];
-          if (n < 0 || n >= N) continue;
-          if (k === 0 && cxx === 0) continue;
-          if (k === 1 && cxx === SRC_W - 1) continue;
-          if (keepMask[n] || hatKill[n]) continue;
-          if (d[n * 4 + 3] <= 16) continue;
-          keepMask[n] = 1; stack[sp++] = n;
-        }
-      }
-    } else {
-      keepMask.fill(1);
+    cx.putImageData(im, 0, 0);
+  }
+  function drawHat(cx, av, id) {
+    var img = hatImgs[id];
+    var place = av.hat && av.hat[id];
+    var an = HAT_ANCHOR[id];
+    if (!img || !place || !an) return;
+    var s = place.s;
+    cx.drawImage(img, 0, 0, img.naturalWidth || 592, img.naturalHeight || 1120,
+      av.ox + place.x - an.x * s, place.y - an.y * s, 296 * s, 560 * s);
+  }
+  function drawProp(cx, av, id) {
+    var h = av.hand, pp = av.prop && av.prop[id];
+    if (!pp) return;
+    var px = av.ox + h.x, py = h.y;
+    if (id === "candle") {
+      var ci = furnImgs.pinecone_candle;
+      if (!ci) return;
+      var ww = pp.h * ci.naturalWidth / ci.naturalHeight;
+      cx.drawImage(ci, px + pp.dx - ww / 2, py + pp.dy - pp.h, ww, pp.h);
+    } else if (id === "can") {
+      var wi = furnImgs.watering_can;
+      if (!wi) return;
+      var cw2 = pp.h * wi.naturalWidth / wi.naturalHeight;
+      cx.drawImage(wi, px + pp.dx - cw2 * 0.84, py + pp.dy - pp.h * 0.48, cw2, pp.h);
+    } else if (id === "bouquet" && bouquetImg) {
+      var k = pp.k;
+      cx.drawImage(bouquetImg, 0, 0, bouquetImg.naturalWidth || 592, bouquetImg.naturalHeight || 1120,
+        px + pp.dx - 258 * k, py + pp.dy - 284 * k, 296 * k, 560 * k);
     }
   }
-
-  function getBaseCanvas(removeHat, removeLantern, cloak) {
-    var key = (removeHat ? "h" : "H") + (removeLantern ? "l" : "L") + cloak;
-    if (baseCache[key]) return baseCache[key];
-    var out = new ImageData(new Uint8ClampedArray(srcData.data), SRC_W, SRC_H);
-    var d = out.data;
-    var tgt = CLOAK_RGB[cloak] || CLOAK_RGB.sage;
-    for (var y = 0; y < SRC_H; y++) {
-      for (var x = 0; x < SRC_W; x++) {
-        var i = y * SRC_W + x, p = i * 4;
-        var a = d[p + 3];
-        if (a <= 0) continue;
-        if (removeHat && !keepMask[i]) { d[p + 3] = 0; continue; }
-        if (removeLantern) {
-          if (x >= 233 && y >= 290) { d[p + 3] = 0; continue; }
-          if (x >= 230 && y >= 281 && y < 290) {
-            var hs = rgbToHsv(d[p], d[p + 1], d[p + 2]);
-            if (!(hs[0] >= 18 && hs[0] <= 40 && hs[1] < 0.45 && hs[2] > 0.78)) { d[p + 3] = 0; continue; }
-          }
-        }
-        if (cloakMask[i] && !(x >= 236 && y >= 288)) {
-          var r = d[p], g = d[p + 1], b = d[p + 2];
-          var hsv = rgbToHsv(r, g, b);
-          var h = hsv[0], s = hsv[1], v = hsv[2];
-          var w = smoothstep(27, 33, h) * (1 - smoothstep(58, 66, h)) * smoothstep(0.12, 0.24, s) * smoothstep(0.38, 0.52, v);
-          if (h < 35 && s < 0.47 && v > 0.76) w = 0;   // 손(살색)은 망토 색을 입히지 않음
-          if (w > 0) {
-            var L = 0.299 * r + 0.587 * g + 0.114 * b, k = L / 198;
-            var nr = Math.min(255, tgt[0] * k), ng = Math.min(255, tgt[1] * k), nb = Math.min(255, tgt[2] * k);
-            d[p] = r * (1 - w) + nr * w;
-            d[p + 1] = g * (1 - w) + ng * w;
-            d[p + 2] = b * (1 - w) + nb * w;
-          }
-        }
-      }
-    }
+  /* 아바타+코디를 작업 캔버스(CW×CH)에 합성 */
+  function composeAvatar(key, outfit) {
+    var av = AVATARS[key] || AVATARS.girl;
+    var o = outfit || state.outfit;
     var c = document.createElement("canvas");
-    c.width = SRC_W; c.height = SRC_H;
-    c.getContext("2d").putImageData(out, 0, 0);
-    baseCache[key] = c;
+    c.width = CW; c.height = CH;
+    var cx = c.getContext("2d", { willReadFrequently: true });
+    var img = avatarImgs[key] || avatarImgs.girl;
+    if (!img) return c;
+    cx.drawImage(img, av.ox, 0, av.w, av.h);
+    if (o.cloak && o.cloak !== "sage") applyTint(cx, av, o.cloak);
+    if (o.hat && o.hat !== "none") drawHat(cx, av, o.hat);
+    if (o.prop && o.prop !== "none") drawProp(cx, av, o.prop);
     return c;
   }
-
+  var composeCache = {};
+  function composeCached(key, outfit) {
+    var k = key + "|" + outfit.hat + "|" + outfit.cloak + "|" + outfit.prop;
+    if (!composeCache[k]) composeCache[k] = composeAvatar(key, outfit);
+    return composeCache[k];
+  }
   /* ---------------- SVG 아트 (모자·꽃다발·마네킹) ---------------- */
   var SVG_DEFS =
     "<defs>" +
@@ -345,7 +402,6 @@
     '<radialGradient id="beretG" cx="38%" cy="30%" r="78%"><stop offset="0" stop-color="#e37e91"/><stop offset=".55" stop-color="#c9586b"/><stop offset="1" stop-color="#a03e55"/></radialGradient>' +
     '<radialGradient id="strawG" cx="45%" cy="38%" r="72%"><stop offset="0" stop-color="#f8e5b4"/><stop offset=".6" stop-color="#ecd08f"/><stop offset="1" stop-color="#d2ab65"/></radialGradient>' +
     '<linearGradient id="crownG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f8e6b8"/><stop offset=".6" stop-color="#edd190"/><stop offset="1" stop-color="#d7b16c"/></linearGradient>' +
-    '<linearGradient id="coneG" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a9c58e"/><stop offset=".55" stop-color="#86a873"/><stop offset="1" stop-color="#678a5b"/></linearGradient>' +
     "</defs>";
 
   function flowerMarkup(cx, cy, r, rot, pal) {
@@ -406,11 +462,6 @@
       '<path d="M214 84 C 228 78, 238 86, 230 96 C 224 102, 216 98, 214 90 Z" fill="#7fb1a2" stroke="#5d8a7d" stroke-width="2"/>' +
       '<path d="M216 92 C 210 100, 204 108, 200 116" fill="none" stroke="#5d8a7d" stroke-width="5" stroke-linecap="round"/>';
   }
-  function coneBody() {
-    return '<path d="M58 148 C 68 124, 84 98, 102 66 C 118 38, 138 22, 158 12 C 150 30, 154 40, 172 44 C 202 50, 226 78, 238 118 C 216 140, 156 154, 100 154 C 80 154, 66 152, 58 148 Z" fill="url(#coneG)" stroke="#4f6d3d" stroke-width="3" stroke-linejoin="round"/>' +
-      '<path d="M100 154 C 120 122, 140 82, 158 36" fill="none" stroke="#5d7d50" stroke-width="2.4" opacity=".6"/>' +
-      '<path d="M176 44 C 168 70, 168 104, 178 136" fill="none" stroke="#5d7d50" stroke-width="2.4" opacity=".5"/>';
-  }
   function bouquetBody() {
     var s = "";
     s += '<g stroke="#6f9a5f" stroke-width="4" stroke-linecap="round" fill="none">' +
@@ -426,69 +477,31 @@
     return s;
   }
   function svgDoc(body) {
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 560" width="296" height="560">' + SVG_DEFS + body + "</svg>";
+    /* 296×560 벡터 좌표계를 2배 해상도(592×1120)로 래스터화해 확대해도 또렷하게 */
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 560" width="592" height="1120">' + SVG_DEFS + body + "</svg>";
   }
   function hatBody(key) {
     if (key === "wreath") return wreathBody();
     if (key === "beret") return beretBody();
     if (key === "straw") return strawBody();
-    return coneBody();
+    return "";
   }
-  function hatSvgWithTransform(key, tx, ty, sc) {
-    return svgDoc('<g transform="translate(' + tx + " " + ty + ") scale(" + sc + ')">' + hatBody(key) + "</g>");
-  }
+  function hatSvg(key) { return svgDoc(hatBody(key)); }
 
-  function mannequinDefs() {
-    return "<defs>" +
-      '<linearGradient id="mWood" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f2d9ae"/><stop offset=".55" stop-color="#ddbb8a"/><stop offset="1" stop-color="#c39b68"/></linearGradient>' +
-      '<radialGradient id="mHead" cx="40%" cy="32%" r="75%"><stop offset="0" stop-color="#f7e2bd"/><stop offset=".6" stop-color="#e3c293"/><stop offset="1" stop-color="#c79f6c"/></radialGradient>' +
-      "</defs>";
-  }
-  function mannequinBaseSvg() {
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 560" width="296" height="560">' + mannequinDefs() +
-      /* 받침대 */
-      '<path d="M70 522 L70 508 A78 17 0 0 0 226 508 L226 522 A78 17 0 0 1 70 522 Z" fill="#c69c6b" stroke="#7a5a3a" stroke-width="3"/>' +
-      '<ellipse cx="148" cy="508" rx="78" ry="17" fill="url(#mWood)" stroke="#7a5a3a" stroke-width="3"/>' +
-      /* 다리 */
-      '<path d="M120 424 L113 506 L131 506 L134 424 Z" fill="url(#mWood)" stroke="#7a5a3a" stroke-width="3" stroke-linejoin="round"/>' +
-      '<path d="M162 424 L165 506 L183 506 L176 424 Z" fill="url(#mWood)" stroke="#7a5a3a" stroke-width="3" stroke-linejoin="round"/>' +
-      /* 몸통 */
-      '<path d="M100 288 C 100 266, 122 252, 148 252 C 174 252, 196 266, 196 288 C 196 320, 178 338, 172 362 C 168 386, 188 400, 194 424 C 170 440, 126 440, 102 424 C 108 400, 128 386, 124 362 C 118 338, 100 320, 100 288 Z" fill="url(#mWood)" stroke="#7a5a3a" stroke-width="3.2" stroke-linejoin="round"/>' +
-      '<path d="M126 362 C 140 370, 156 370, 170 362" fill="none" stroke="#b08a5c" stroke-width="2.6" opacity=".75"/>' +
-      /* 왼팔 */
-      '<g stroke-linecap="round" fill="none"><path d="M100 294 C 88 322, 84 352, 88 378" stroke="#7a5a3a" stroke-width="15"/><path d="M100 294 C 88 322, 84 352, 88 378" stroke="#e2c091" stroke-width="9"/></g>' +
-      '<circle cx="99" cy="292" r="11" fill="url(#mWood)" stroke="#7a5a3a" stroke-width="3"/>' +
-      '<circle cx="88" cy="381" r="9" fill="url(#mWood)" stroke="#7a5a3a" stroke-width="3"/>' +
-      /* 목 */
-      '<rect x="140" y="236" width="16" height="22" rx="6" fill="url(#mWood)" stroke="#7a5a3a" stroke-width="3"/>' +
-      /* 머리 */
-      '<ellipse cx="148" cy="204" rx="36" ry="43" fill="url(#mHead)" stroke="#7a5a3a" stroke-width="3.2"/>' +
-      '<path d="M128 178 C 138 171, 158 171, 168 178" fill="none" stroke="#c9a271" stroke-width="2" opacity=".6"/>' +
-      '<ellipse cx="127" cy="214" rx="7" ry="4.4" fill="#f1a3a8" opacity=".55"/>' +
-      '<ellipse cx="169" cy="214" rx="7" ry="4.4" fill="#f1a3a8" opacity=".55"/>' +
-      '<circle cx="137" cy="205" r="3.5" fill="#5d4430"/><circle cx="159" cy="205" r="3.5" fill="#5d4430"/>' +
-      '<path d="M141 219 C 145 224, 151 224, 155 219" fill="none" stroke="#7a5a3a" stroke-width="2.6" stroke-linecap="round"/>' +
-      "</svg>";
-  }
-  function mannequinArmSvg() {
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 560" width="296" height="560">' + mannequinDefs() +
-      '<g stroke-linecap="round" fill="none"><path d="M196 294 C 206 318, 212 344, 216 368" stroke="#7a5a3a" stroke-width="15"/><path d="M196 294 C 206 318, 212 344, 216 368" stroke="#e2c091" stroke-width="9"/></g>' +
-      '<circle cx="197" cy="292" r="11" fill="url(#mWood)" stroke="#7a5a3a" stroke-width="3"/>' +
-      '<circle cx="217" cy="371" r="9.5" fill="url(#mWood)" stroke="#7a5a3a" stroke-width="3"/>' +
-      "</svg>";
-  }
-  function mannequinCloakSvg(cloak) {
-    var pal = CLOAK_PAL[cloak] || CLOAK_PAL.sage;
-    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 296 560" width="296" height="560">' +
-      '<defs><linearGradient id="mcG" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="' + pal.light + '"/><stop offset=".45" stop-color="' + pal.base + '"/><stop offset="1" stop-color="' + pal.dark + '"/></linearGradient>' +
-      '<radialGradient id="mcFold" cx="50%" cy="30%" r="70%"><stop offset="0" stop-color="#ffffff" stop-opacity=".22"/><stop offset="1" stop-color="#000000" stop-opacity=".10"/></radialGradient></defs>' +
-      '<path d="M148 246 C 178 246, 202 264, 210 294 L 234 428 C 196 448, 100 448, 62 428 L 86 294 C 94 264, 118 246, 148 246 Z" fill="url(#mcG)" stroke="' + pal.line + '" stroke-width="3" stroke-linejoin="round"/>' +
-      '<path d="M148 246 C 178 246, 202 264, 210 294 L 234 428 C 196 448, 100 448, 62 428 L 86 294 C 94 264, 118 246, 148 246 Z" fill="url(#mcFold)"/>' +
-      '<g fill="none" stroke="' + pal.dark + '" stroke-width="2.6" stroke-linecap="round" opacity=".65">' +
-      '<path d="M122 302 C 114 342, 106 392, 102 434"/><path d="M172 302 C 180 342, 188 392, 194 434"/><path d="M147 308 C 145 352, 147 398, 149 440"/></g>' +
-      '<path d="M114 264 C 122 240, 174 240, 182 264 C 172 282, 124 282, 114 264 Z" fill="' + pal.base + '" stroke="' + pal.line + '" stroke-width="2.8"/>' +
-      '<path d="M128 264 C 138 253, 158 253, 168 264" fill="none" stroke="' + pal.dark + '" stroke-width="2.4" stroke-linecap="round"/>' +
-      '<circle cx="148" cy="286" r="5" fill="#f7e6c2" stroke="' + pal.line + '" stroke-width="2"/>' +
+  /* 나무 받침대(마네킹 전시대) — 300×800 */
+  function pedestalSvg() {
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 800" width="600" height="1600">' +
+      "<defs>" +
+      '<linearGradient id="pdTop" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fdf3da"/><stop offset=".55" stop-color="#f1dcb4"/><stop offset="1" stop-color="#e3c695"/></linearGradient>' +
+      '<linearGradient id="pdSide" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#bd9567"/><stop offset=".3" stop-color="#f0d9b0"/><stop offset=".65" stop-color="#d8b786"/><stop offset="1" stop-color="#b08659"/></linearGradient>' +
+      '<radialGradient id="pdSpot" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#fffbe8" stop-opacity=".9"/><stop offset="1" stop-color="#fffbe8" stop-opacity="0"/></radialGradient>' +
+      "</defs>" +
+      '<ellipse cx="150" cy="774" rx="140" ry="22" fill="#6f5636" opacity=".2"/>' +
+      '<path d="M30 720 L30 752 A120 25 0 0 0 270 752 L270 720 Z" fill="url(#pdSide)" stroke="#7d5c39" stroke-width="3.5" stroke-linejoin="round"/>' +
+      '<path d="M31 752 A120 25 0 0 0 269 752" fill="none" stroke="#7d5c39" stroke-width="5" opacity=".55"/>' +
+      '<ellipse cx="150" cy="720" rx="120" ry="25" fill="url(#pdTop)" stroke="#7d5c39" stroke-width="3.5"/>' +
+      '<ellipse cx="150" cy="720" rx="96" ry="18" fill="none" stroke="#c39a67" stroke-width="2.4" opacity=".6"/>' +
+      '<ellipse cx="150" cy="719" rx="92" ry="17" fill="url(#pdSpot)"/>' +
       "</svg>";
   }
 
@@ -496,45 +509,25 @@
   var charCanvas = null, charCtx = null, charTex = null;
   var manCanvas = null, manCtx = null, manTex = null;
 
-  function drawPropInto(ctx, prop, targetX, targetY, sc) {
-    ctx.save();
-    ctx.translate(targetX, targetY);
-    ctx.scale(sc, sc);
-    ctx.translate(-258, -284);
-    if (prop === "lantern") {
-      if (srcImg) ctx.drawImage(srcImg, 230, 282, 66, 130, 230, 282, 66, 130);
-    } else if (prop === "candle") {
-      var ci = furnImgs.pinecone_candle;
-      if (ci) ctx.drawImage(ci, 206, 282, 86, 104);
-    } else if (prop === "can") {
-      var wi = furnImgs.watering_can;
-      if (wi) ctx.drawImage(wi, 186, 300, 104, 79.6);
-    } else if (prop === "bouquet" && bouquetImg) {
-      ctx.drawImage(bouquetImg, 0, 0, SRC_W, SRC_H);
-    }
-    ctx.restore();
-  }
-
   function drawCharacterSprite(outfit) {
     if (!charCtx) return;
-    var removeHat = outfit.hat !== "cone";
-    var removeLantern = outfit.prop !== "lantern";
-    charCtx.clearRect(0, 0, SRC_W, SRC_H);
-    charCtx.drawImage(getBaseCanvas(removeHat, removeLantern, outfit.cloak), 0, 0);
-    if (removeHat && hatImgs[outfit.hat]) charCtx.drawImage(hatImgs[outfit.hat], 0, 0, SRC_W, SRC_H);
-    if (removeLantern) drawPropInto(charCtx, outfit.prop, 258, 284, 1);
+    var comp = composeAvatar(state.avatar, outfit);
+    charCtx.clearRect(0, 0, CW, CH);
+    charCtx.drawImage(comp, 0, 0);
     if (charTex) charTex.needsUpdate = true;
   }
 
   function drawMannequinSprite(man) {
     if (!manCtx) return;
-    manCtx.clearRect(0, 0, SRC_W, SRC_H);
-    if (manBaseImg) manCtx.drawImage(manBaseImg, 0, 0, SRC_W, SRC_H);
+    manCtx.clearRect(0, 0, MAN_W, MAN_H_PX);
+    if (pedestalImg) manCtx.drawImage(pedestalImg, 0, 0, MAN_W, MAN_H_PX);
     if (man && man.set) {
-      if (manCloakImgs[man.cloak]) manCtx.drawImage(manCloakImgs[man.cloak], 0, 0, SRC_W, SRC_H);
-      if (manArmImg) manCtx.drawImage(manArmImg, 0, 0, SRC_W, SRC_H);
-      if (manHatImgs[man.hat]) manCtx.drawImage(manHatImgs[man.hat], 0, 0, SRC_W, SRC_H);
-      drawPropInto(manCtx, man.prop, 217, 371, 0.72);
+      var key = man.avatar || "girl";
+      var comp = composeCached(key, man);
+      var s = MAN_AV_H / CH;
+      var dw = CW * s;
+      var dx = (MAN_W - dw) / 2;
+      manCtx.drawImage(comp, dx, MAN_FOOT_Y - MAN_AV_H + 4, dw, MAN_AV_H);
     }
     if (manTex) manTex.needsUpdate = true;
   }
@@ -766,6 +759,11 @@
   var charState = { x: CHAR_START.x, z: CHAR_START.z, tx: CHAR_START.x, tz: CHAR_START.z, moving: false, phase: 0, flip: 1, hop: 0, stepAcc: 0, nextStepAt: 0 };
   var charMesh = null, charShadow = null, charBaseW = 1, charBaseH = CHAR_H;
   var manMesh = null, manShadow = null, manGlow = null, manBaseW = 1, manBaseH = MAN_H, manPop = 0;
+  /* 강아지 펫 상태 — 시작 시점에는 주인 뒤/옆(거리 0.84m)에 앉아 있음 */
+  var petState = { x: CHAR_START.x - PET_FOLLOW_BACK, z: CHAR_START.z + PET_FOLLOW_SIDE, flip: 1, moving: false, phase: 0, hop: 0, stepAcc: 0 };
+  var petMesh = null, petShadow = null, petTex = null, petBaseW = 1, petBaseH = PET_H;
+  var petLineIdx = 0;
+  var petNextChatAt = 5.5;      // 가끔 혼자서 건네는 한마디(초)
   var selectionRing = null;
   var ringPool = [], footPool = [];
 
@@ -821,13 +819,13 @@
 
     ringGeo = new THREE.RingGeometry(0.34, 0.5, 40);
 
-    /* 마네킹 (아치문 앞 나무 전시대) */
-    manMesh = makeSprite(manTex, MAN_H * SRC_W / SRC_H, MAN_H, 4);
-    manBaseW = MAN_H * SRC_W / SRC_H; manBaseH = MAN_H;
+    /* 마네킹 (아치문 앞 나무 받침대 — 고른 아바타·코디가 그대로 올라감) */
+    manMesh = makeSprite(manTex, MAN_H * MAN_W / MAN_H_PX, MAN_H, 4);
+    manBaseW = MAN_H * MAN_W / MAN_H_PX; manBaseH = MAN_H;
     manMesh.position.set(MANNEQUIN_X, 0, MANNEQUIN_Z);
     manMesh.userData.kind = "mannequin";
     pickables.push(manMesh);
-    manShadow = makeShadow(1.5, 0.72, 0.85);
+    manShadow = makeShadow(1.42, 0.66, 0.85);
     manShadow.position.set(MANNEQUIN_X, 0.017, MANNEQUIN_Z + 0.08);
     manGlow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, opacity: 0 }));
     manGlow.rotation.x = -Math.PI / 2;
@@ -844,12 +842,23 @@
     selectionRing.visible = false;
     scene.add(selectionRing);
 
-    /* 캐릭터 */
-    charBaseH = CHAR_H; charBaseW = CHAR_H * SRC_W / SRC_H;
+    /* 캐릭터 (4.8등신 아바타) */
+    charBaseH = CHAR_H; charBaseW = CHAR_H * CW / CH;
     charMesh = makeSprite(charTex, charBaseW, charBaseH, 4);
     charMesh.position.set(charState.x, 0, charState.z);
-    charShadow = makeShadow(1.15, 0.5, 0.9);
+    charShadow = makeShadow(0.92, 0.42, 0.9);
     charShadow.position.set(charState.x, 0.02, charState.z);
+
+    /* 강아지 펫 (로우폴리·따라다니기) */
+    petBaseW = PET_H * PET_TEX_W / PET_TEX_H; petBaseH = PET_H;
+    if (petTex) petMesh = makeSprite(petTex, petBaseW, petBaseH, 4);
+    if (petMesh) {
+      petMesh.position.set(petState.x, 0, petState.z);
+      petMesh.userData.kind = "pet";
+      pickables.push(petMesh);
+    }
+    petShadow = makeShadow(0.58, 0.28, 0.8);
+    petShadow.position.set(petState.x, 0.021, petState.z);
 
     /* 꽃잎 (떠다니는 벚꽃잎 14장) */
     var prnd = mulberry32(424242);
@@ -936,6 +945,7 @@
   var bubbleTimer = 0, bubbleVisible = false, toastTimer = 0;
 
   var appEl, hintEl, hintTextEl, hintCancelEl, toastEl, bubbleEl, bubbleTitleEl, bubbleLineEl, bubbleHeartsEl;
+  var petBubbleEl, petBubbleTextEl, petBubbleVisible = false, petBubbleTimer = 0;
   var selBarEl, selNameEl, selMoveBtn, selRemoveBtn, selCloseBtn, sheetEl, sheetInnerEl, tabsEl, mqBtnBound = false;
 
   function setupDom() {
@@ -944,6 +954,7 @@
     hintEl = $("parkHint"); hintTextEl = $("parkHintText"); hintCancelEl = $("parkHintCancel");
     toastEl = $("parkToast");
     bubbleEl = $("parkBubble"); bubbleTitleEl = $("parkBubbleTitle"); bubbleLineEl = $("parkBubbleLine"); bubbleHeartsEl = $("parkBubbleHearts");
+    petBubbleEl = $("parkPetBubble"); petBubbleTextEl = $("parkPetText");
     selBarEl = $("parkSelBar"); selNameEl = $("parkSelName"); selMoveBtn = $("parkSelMove"); selRemoveBtn = $("parkSelRemove"); selCloseBtn = $("parkSelClose");
     sheetEl = $("parkSheet"); sheetInnerEl = $("parkSheetInner"); tabsEl = document.querySelector(".park-tabs");
 
@@ -1009,8 +1020,8 @@
   }
 
   function iconHatSvg(id) {
-    if (id === "cone") {
-      return '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4 C 13 10, 9 16, 7 22 C 12 25, 20 25, 25 22 C 23 16, 19 10, 16 4 Z" fill="#8fae7c" stroke="#5d7d50" stroke-width="2" stroke-linejoin="round"/><path d="M6 23 C 11 27, 21 27, 26 23" fill="none" stroke="#5d7d50" stroke-width="2.4" stroke-linecap="round"/></svg>';
+    if (id === "none") {
+      return '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10.5" fill="none" stroke="#b7c6b4" stroke-width="2" stroke-dasharray="3 3.4" stroke-linecap="round"/><path d="M9.5 22.5 L22.5 9.5" stroke="#c99aac" stroke-width="2.4" stroke-linecap="round"/></svg>';
     }
     if (id === "wreath") {
       return '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="8.5" fill="none" stroke="#8fb07a" stroke-width="3"/><g fill="#f6a5c0" stroke="#d47f9c" stroke-width="1"><circle cx="16" cy="7.5" r="3.2"/><circle cx="24" cy="12" r="3"/><circle cx="24.5" cy="20" r="3"/><circle cx="16" cy="24.5" r="3.2"/><circle cx="7.5" cy="20" r="3"/><circle cx="8" cy="12" r="3"/></g><g fill="#ffe28e"><circle cx="16" cy="7.5" r="1.1"/><circle cx="24" cy="12" r="1"/><circle cx="24.5" cy="20" r="1"/><circle cx="16" cy="24.5" r="1.1"/><circle cx="7.5" cy="20" r="1"/><circle cx="8" cy="12" r="1"/></g></svg>';
@@ -1020,16 +1031,23 @@
     }
     return '<svg viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="16" cy="21" rx="14" ry="4.5" fill="#ecd08f" stroke="#8a6a3d" stroke-width="1.8"/><path d="M8 20 C 8 12, 12 7, 16 7 C 20 7, 24 12, 24 20 Z" fill="#f3dca4" stroke="#8a6a3d" stroke-width="1.8"/><path d="M8 19 C 12 22, 20 22, 24 19" fill="none" stroke="#7fb1a2" stroke-width="2.4"/></svg>';
   }
+  function iconAvatarHtml(id) {
+    var av = AVATARS[id];
+    if (!av) return "";
+    /* 컷아웃 머리 부분만 원형으로 크롭 */
+    return '<span class="park-avatar-face" style="background-image:url(' + av.src + ');background-size:auto 430%;background-position:50% 4.5%"></span>';
+  }
   function iconPropHtml(id) {
-    if (id === "lantern") {
-      return '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 C 12 5, 12 7, 16 7 C 20 7, 20 5, 16 3 Z" fill="none" stroke="#8a6a3d" stroke-width="1.8"/><rect x="10" y="8" width="12" height="16" rx="3" fill="#ffe6a3" stroke="#8a6a3d" stroke-width="1.8"/><path d="M10 12 H22 M10 20 H22" stroke="#8a6a3d" stroke-width="1.5"/><path d="M12 24 H20 L18 28 H14 Z" fill="#b98f5e" stroke="#8a6a3d" stroke-width="1.5"/></svg>';
+    if (id === "none") {
+      return '<svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="10.5" fill="none" stroke="#b7c6b4" stroke-width="2" stroke-dasharray="3 3.4" stroke-linecap="round"/><path d="M9.5 22.5 L22.5 9.5" stroke="#c99aac" stroke-width="2.4" stroke-linecap="round"/></svg>';
     }
     if (id === "candle") return '<img src="assets/decorations/shop-pinecone-candle-wc.webp" alt="" loading="lazy">';
     if (id === "can") return '<img src="assets/decorations/shop-watering-can-wc.webp" alt="" loading="lazy">';
     return '<svg viewBox="0 0 32 32" aria-hidden="true"><g fill="#f6a5c0" stroke="#d47f9c" stroke-width="1"><circle cx="11" cy="10" r="3.4"/><circle cx="18" cy="7" r="3.2"/><circle cx="22" cy="12" r="3"/></g><path d="M17 20 L9 13 M17 20 L16 9 M17 20 L23 14" stroke="#6f9a5f" stroke-width="1.8" stroke-linecap="round"/><path d="M13 18 L21 18 L17 28 Z" fill="#ecd9b2" stroke="#a98a5c" stroke-width="1.8" stroke-linejoin="round"/></svg>';
   }
   function iconCloakSwatch(id) {
-    var c = { sage: "#9db894", pink: "#eaa9bb", butter: "#efd080", navy: "#55639a" }[id] || "#9db894";
+    var c = { pink: "#eaa9bb", butter: "#efd080", navy: "#55639a" }[id];
+    if (!c) return '<span class="park-swatch park-swatch-base" aria-hidden="true"></span>';
     return '<span class="park-swatch" style="background:' + c + '"></span>';
   }
 
@@ -1052,17 +1070,19 @@
       html += "</div>";
     } else if (activeTab === "wardrobe") {
       var o = state.outfit;
+      var avatarGroup = { cat: "avatar", title: "아바타", opts: AVATAR_OPTS, ico: iconAvatarHtml, rowwrap: true };
       var groups = [
+        avatarGroup,
         { cat: "hat", title: "모자 · 머리장식", opts: OUTFIT_OPTS.hat, ico: iconHatSvg },
-        { cat: "cloak", title: "옷 · 망토 색조", opts: OUTFIT_OPTS.cloak, ico: iconCloakSwatch },
+        { cat: "cloak", title: "옷 색조", opts: OUTFIT_OPTS.cloak, ico: iconCloakSwatch },
         { cat: "prop", title: "들고 있는 소품", opts: OUTFIT_OPTS.prop, ico: iconPropHtml }
       ];
-      var any = false;
+      html += '<div class="park-sheet-head"><span class="park-sheet-title">여행자 옷장</span><span class="park-sheet-sub">바꾸면 걷는 캐릭터에 바로 반영돼요</span></div>';
       groups.forEach(function (g) {
-        if (!any) { html += '<div class="park-sheet-head"><span class="park-sheet-title">여행자 옷장</span><span class="park-sheet-sub">바꾸면 걷는 캐릭터에 바로 반영돼요</span></div>'; any = true; }
-        html += '<div class="park-ward-group"><div class="park-ward-head">' + g.title + '</div><div class="park-ward-row">';
+        var cur = g.cat === "avatar" ? state.avatar : o[g.cat];
+        html += '<div class="park-ward-group' + (g.rowwrap ? " is-avatar" : "") + '"><div class="park-ward-head">' + g.title + '</div><div class="park-ward-row' + (g.rowwrap ? " is-two" : "") + '">';
         g.opts.forEach(function (op) {
-          var picked = o[g.cat] === op.id;
+          var picked = cur === op.id;
           html += '<button type="button" class="park-wchip' + (picked ? " is-picked" : "") + '" data-ward="' + g.cat + '" data-val="' + op.id + '" aria-pressed="' + (picked ? "true" : "false") + '">' +
             '<span class="park-wico">' + g.ico(op.id) + "</span><span>" + op.name + "</span></button>";
         });
@@ -1070,15 +1090,17 @@
       });
     } else if (activeTab === "mannequin") {
       var of = state.outfit, mn = state.mannequin;
-      html += '<div class="park-sheet-head"><span class="park-sheet-title">나무 마네킹 전시대</span><span class="park-sheet-sub">입은 코디 그대로 전시해요</span></div>' +
+      var ofName = (AVATARS[state.avatar] || AVATARS.girl).name;
+      html += '<div class="park-sheet-head"><span class="park-sheet-title">나무 받침대 전시대</span><span class="park-sheet-sub">입은 코디 그대로 전시해요</span></div>' +
         '<div class="park-mq-card">' +
         '<div class="park-mq-outfit">' +
+        '<span class="park-mq-chip">👧 <b>' + ofName + " 아바타</b></span>" +
         '<span class="park-mq-chip">👒 <b>' + optName("hat", of.hat) + "</b></span>" +
         '<span class="park-mq-chip">🧥 <b>' + optName("cloak", of.cloak) + "</b></span>" +
         '<span class="park-mq-chip">🎒 <b>' + optName("prop", of.prop) + "</b></span>" +
         "</div>" +
         '<button type="button" class="park-mq-btn' + (mn.set ? " is-redone" : "") + '" id="parkMqBtn">' + (mn.set ? "🪆 다시 마네킹에 세우기" : "🪆 내 코디를 마네킹에 세우기") + "</button>" +
-        '<div class="park-mq-note">' + (mn.set ? "마네킹 옆을 탭하면 💛 응원을 보낼 수 있어요" + (state.cheers > 0 ? " · 지금까지 " + state.cheers + "번" : "") : "모자·망토·소품이 마네킹에 그대로 얹혀요") + "</div>" +
+        '<div class="park-mq-note">' + (mn.set ? "받침대 위를 탭하면 💛 응원을 보낼 수 있어요" + (state.cheers > 0 ? " · 지금까지 " + state.cheers + "번" : "") : "아바타·모자·색조·소품이 받침대 위에 그대로 올라가요") + "</div>" +
         "</div>";
     }
     sheetInnerEl.innerHTML = html;
@@ -1179,6 +1201,17 @@
   }
 
   function applyOutfit(cat, val) {
+    if (cat === "avatar") {
+      if (!hasAvatar(val) || state.avatar === val) return;
+      state.avatar = val;
+      drawCharacterSprite(state.outfit);
+      charState.hop = 1;
+      spawnRing(charState.x, charState.z, "#ffd27a", false);
+      saveState();
+      renderSheet();
+      toast(optName("avatar", val) + " 아바타로 바꿨어요");
+      return;
+    }
     if (!hasOpt(cat, val)) return;
     if (state.outfit[cat] === val) return;
     state.outfit[cat] = val;
@@ -1188,11 +1221,13 @@
     saveState();
     renderSheet();
     var pickedName = optName(cat, val);
-    toast(cat === "cloak" ? pickedName + " 망토로 바꿨어요" : cat === "hat" ? pickedName + josa(pickedName, "을", "를") + " 썼어요" : pickedName + josa(pickedName, "을", "를") + " 들려 줬어요");
+    if (cat === "hat") toast(val === "none" ? "모자를 벗었어요" : pickedName + josa(pickedName, "을", "를") + " 썼어요");
+    else if (cat === "prop") toast(val === "none" ? "소품을 내려놨어요" : pickedName + josa(pickedName, "을", "를") + " 들려 줬어요");
+    else toast(val === "sage" ? "옷 색조를 기본으로 되돌렸어요" : pickedName + " 색조로 물들였어요");
   }
 
   function setMannequinFromOutfit() {
-    state.mannequin = { set: true, hat: state.outfit.hat, cloak: state.outfit.cloak, prop: state.outfit.prop };
+    state.mannequin = { set: true, avatar: state.avatar, hat: state.outfit.hat, cloak: state.outfit.cloak, prop: state.outfit.prop };
     drawMannequinSprite(state.mannequin);
     manPop = 1;
     spawnRing(MANNEQUIN_X, MANNEQUIN_Z, "#ff9ec2", true);
@@ -1292,6 +1327,15 @@
       if (obj.userData.kind === "furniture") {
         defaultHintShown = false;
         setSelected(obj.userData.parkId);
+        updateHint();
+        return;
+      }
+      if (obj.userData.kind === "pet") {
+        /* 강아지를 직접 탭하면 퍼피레드 감성 말풍선이 톡 */
+        defaultHintShown = false;
+        setSelected(null);
+        petState.hop = 1;
+        showPetBubble(nextPetLine());
         updateHint();
         return;
       }
@@ -1418,6 +1462,41 @@
     bubbleEl.style.setProperty("--tail", tail.toFixed(1) + "px");
   }
 
+  /* ---------------- 강아지 펫 말풍선 (퍼피레드 감성 · 2.2초) ---------------- */
+  function nextPetLine() {
+    petLineIdx = (petLineIdx + 1 + ((Math.random() * (PET_LINES.length - 1)) | 0)) % PET_LINES.length;
+    return PET_LINES[petLineIdx];
+  }
+  function showPetBubble(text) {
+    if (!petBubbleEl) return;
+    petBubbleTextEl.textContent = text || nextPetLine();
+    petBubbleEl.hidden = false;
+    petBubbleEl.classList.remove("is-out");
+    petBubbleVisible = true;
+    petNextChatAt = timeNow + 8 + Math.random() * 6;
+    positionPetBubble();
+    clearTimeout(petBubbleTimer);
+    petBubbleTimer = setTimeout(function () {
+      petBubbleEl.classList.add("is-out");
+      petBubbleVisible = false;
+      setTimeout(function () { if (!petBubbleVisible) petBubbleEl.hidden = true; }, 220);
+    }, 2200);
+  }
+  function positionPetBubble() {
+    if (!petBubbleVisible || !petBubbleEl) return;
+    var p = projectToScreen(petState.x, petBaseH + 0.2, petState.z);
+    var w = window.innerWidth || 390;
+    var half = (petBubbleEl.offsetWidth || 90) / 2;
+    var pad = 8;
+    var topLimit = 62;   // 상단 브랜드·힌트칩을 가리지 않게
+    var left = clamp(p.x, half + pad, Math.max(half + pad, w - half - pad));
+    var top = Math.max(p.y - 4, topLimit);
+    var tail = clamp(p.x - left, -(half - 16), half - 16);
+    petBubbleEl.style.left = left.toFixed(1) + "px";
+    petBubbleEl.style.top = top.toFixed(1) + "px";
+    petBubbleEl.style.setProperty("--tail", tail.toFixed(1) + "px");
+  }
+
   /* ---------------- 매 프레임 갱신 ---------------- */
   var timeNow = 0, lastNow = 0, rafId = 0;
   function tick(now) {
@@ -1428,6 +1507,7 @@
     timeNow += dt;
     updateCamera(dt);
     updateCharacter(dt);
+    updatePet(dt);
     updateScene(dt);
     updateBillboards();
     renderer.render(scene, camera);
@@ -1489,13 +1569,57 @@
     if (charShadow) {
       charShadow.position.set(cs.x, 0.02, cs.z);
       var shs = 1 - clamp(bob * 1.2, 0, 0.16);
-      charShadow.scale.set(1.15 * shs, 0.5 * shs, 1);
+      charShadow.scale.set(0.92 * shs, 0.42 * shs, 1);
     }
     if (selectionRing && selectionRing.visible) {
       var sel = findItem(selectedId);
       if (sel) selectionRing.position.set(sel.x, 0.05, sel.z);
       var pulse = 1 + Math.sin(timeNow * 5) * 0.04;
       selectionRing.scale.set(pulse, pulse, 1);
+    }
+  }
+
+  /* 강아지 펫 — 캐릭터 뒤/옆(거리 0.7~1.1m)으로 통통 따라옴 */
+  function updatePet(dt) {
+    var ps = petState, cs = charState;
+    var want = clampPark(cs.x - cs.flip * PET_FOLLOW_BACK, cs.z + PET_FOLLOW_SIDE, WALK_R + 0.22);
+    var dx = want.x - ps.x, dz = want.z - ps.z;
+    var dist = Math.sqrt(dx * dx + dz * dz);
+    var speed = cs.moving ? 3.1 : 2.4;
+    if (dist > 0.07) {
+      var step = Math.min(dist, speed * dt);
+      ps.x += dx / dist * step;
+      ps.z += dz / dist * step;
+      ps.moving = true;
+      if (dx < -0.03) ps.flip = -1; else if (dx > 0.03) ps.flip = 1;
+      ps.phase += dt * 12.5;
+    } else {
+      ps.moving = false;
+      ps.flip = cs.flip;
+    }
+    var bob = 0, tilt = 0, sq = 1;
+    if (ps.moving) {
+      bob = Math.abs(Math.sin(ps.phase)) * 0.085;
+      tilt = Math.sin(ps.phase) * 0.05;
+      sq = 1 + Math.sin(ps.phase * 2) * 0.03;
+    } else {
+      bob = 0.004 + Math.sin(timeNow * 2.6 + 0.6) * 0.008;
+      sq = 1 + Math.sin(timeNow * 2.6 + 0.6) * 0.012;
+    }
+    if (ps.hop > 0) {
+      ps.hop = Math.max(0, ps.hop - dt * 3.2);
+      bob += Math.sin((1 - ps.hop) * Math.PI) * 0.2;
+      sq *= 1 + Math.sin(ps.hop * Math.PI) * 0.06;
+    }
+    if (petMesh) {
+      petMesh.position.set(ps.x, bob, ps.z);
+      petMesh.scale.set(petBaseW * ps.flip, petBaseH * sq, 1);
+      petMesh.rotation.z = tilt * ps.flip;
+    }
+    if (petShadow) {
+      petShadow.position.set(ps.x, 0.021, ps.z);
+      var pshs = 1 - clamp(bob * 1.1, 0, 0.2);
+      petShadow.scale.set(0.58 * pshs, 0.28 * pshs, 1);
     }
   }
 
@@ -1577,6 +1701,11 @@
       sk.mesh.scale.set(0.3 * baseScale, 0.3 * baseScale, 1);
     }
     if (bubbleVisible) positionBubble();
+    /* 강아지가 가끔 혼자 톡 — 말풍선이 떠 있지 않을 때만 */
+    if (!document.hidden && !petBubbleVisible && timeNow >= petNextChatAt) {
+      showPetBubble(nextPetLine());
+    }
+    if (petBubbleVisible) positionPetBubble();
   }
 
   function updateBillboards() {
@@ -1596,9 +1725,9 @@
       if (!THREE) throw new Error("three-missing");
       setupDom();
       canvasEl = $("parkCanvas");
-      charCanvas = document.createElement("canvas"); charCanvas.width = SRC_W; charCanvas.height = SRC_H;
+      charCanvas = document.createElement("canvas"); charCanvas.width = CW; charCanvas.height = CH;
       charCtx = charCanvas.getContext("2d");
-      manCanvas = document.createElement("canvas"); manCanvas.width = SRC_W; manCanvas.height = SRC_H;
+      manCanvas = document.createElement("canvas"); manCanvas.width = MAN_W; manCanvas.height = MAN_H_PX;
       manCtx = manCanvas.getContext("2d");
       charTex = new THREE.CanvasTexture(charCanvas);
       charTex.colorSpace = THREE.SRGBColorSpace; charTex.generateMipmaps = true;
@@ -1608,38 +1737,33 @@
       manTex.minFilter = THREE.LinearMipmapLinearFilter; manTex.magFilter = THREE.LinearFilter;
 
       var jobs = [];
-      jobs.push(loadImg("assets/world3d/v1/character_traveler.webp").then(function (im) { return { k: "char", im: im }; }));
+      jobs.push(loadImg(AVATARS.girl.src).then(function (im) { return { k: "avatar:girl", im: im }; }));
+      jobs.push(loadImg(AVATARS.boy.src).then(function (im) { return { k: "avatar:boy", im: im }; }));
       FURNITURE.forEach(function (f) {
         jobs.push(loadImg(f.asset).then(function (im) { return { k: "f:" + f.key, im: im }; }));
       });
-      jobs.push(svgToImage(hatSvgWithTransform("wreath", 0, 0, 1)).then(function (im) { return { k: "hat:wreath", im: im }; }));
-      jobs.push(svgToImage(hatSvgWithTransform("beret", 0, 0, 1)).then(function (im) { return { k: "hat:beret", im: im }; }));
-      jobs.push(svgToImage(hatSvgWithTransform("straw", 0, 0, 1)).then(function (im) { return { k: "hat:straw", im: im }; }));
+      jobs.push(svgToImage(hatSvg("wreath")).then(function (im) { return { k: "hat:wreath", im: im }; }));
+      jobs.push(svgToImage(hatSvg("beret")).then(function (im) { return { k: "hat:beret", im: im }; }));
+      jobs.push(svgToImage(hatSvg("straw")).then(function (im) { return { k: "hat:straw", im: im }; }));
       jobs.push(svgToImage(svgDoc(bouquetBody())).then(function (im) { return { k: "bouquet", im: im }; }));
-      jobs.push(svgToImage(mannequinBaseSvg()).then(function (im) { return { k: "manBase", im: im }; }));
-      jobs.push(svgToImage(mannequinArmSvg()).then(function (im) { return { k: "manArm", im: im }; }));
-      ["sage", "pink", "butter", "navy"].forEach(function (c) {
-        jobs.push(svgToImage(mannequinCloakSvg(c)).then(function (im) { return { k: "manCloak:" + c, im: im }; }));
-      });
-      ["cone", "wreath", "beret", "straw"].forEach(function (h) {
-        /* 마네킹 머리(중심 148,204 · 머리끝 161)에 맞춰 캐릭터용 모자(기준 160,92)를 0.62배로 옮겨 그립니다 */
-        jobs.push(svgToImage(hatSvgWithTransform(h, 48.8, 104, 0.62)).then(function (im) { return { k: "manHat:" + h, im: im }; }));
-      });
+      jobs.push(svgToImage(pedestalSvg()).then(function (im) { return { k: "pedestal", im: im }; }));
 
       Promise.all(jobs).then(function (list) {
         list.forEach(function (o) {
           if (!o.im) return;
-          if (o.k === "char") srcImg = o.im;
+          if (o.k.indexOf("avatar:") === 0) avatarImgs[o.k.slice(7)] = o.im;
           else if (o.k.indexOf("f:") === 0) furnImgs[o.k.slice(2)] = o.im;
           else if (o.k.indexOf("hat:") === 0) hatImgs[o.k.slice(4)] = o.im;
           else if (o.k === "bouquet") bouquetImg = o.im;
-          else if (o.k === "manBase") manBaseImg = o.im;
-          else if (o.k === "manArm") manArmImg = o.im;
-          else if (o.k.indexOf("manCloak:") === 0) manCloakImgs[o.k.slice(9)] = o.im;
-          else if (o.k.indexOf("manHat:") === 0) manHatImgs[o.k.slice(7)] = o.im;
+          else if (o.k === "pedestal") pedestalImg = o.im;
         });
-        if (!srcImg) throw new Error("character-missing");
-        prepareSource(srcImg);
+        if (!avatarImgs.girl && !avatarImgs.boy) throw new Error("avatar-missing");
+        if (!avatarImgs.girl) avatarImgs.girl = avatarImgs.boy;
+        if (!avatarImgs.boy) avatarImgs.boy = avatarImgs.girl;
+        petTex = new THREE.TextureLoader().load(PET_TEX);
+        petTex.colorSpace = THREE.SRGBColorSpace;
+        petTex.minFilter = THREE.LinearMipmapLinearFilter;
+        petTex.magFilter = THREE.LinearFilter;
         loadFurnTextures();
         buildScene();
         drawCharacterSprite(state.outfit);
@@ -1665,13 +1789,24 @@
     isReady: function () { return Boolean(window.__parkPreviewReady); },
     getState: function () {
       return {
+        avatar: state.avatar,
         placed: state.placed.map(function (p) { return { id: p.id, k: p.k, x: p.x, z: p.z }; }),
         outfit: { hat: state.outfit.hat, cloak: state.outfit.cloak, prop: state.outfit.prop },
-        mannequin: { set: state.mannequin.set, hat: state.mannequin.hat, cloak: state.mannequin.cloak, prop: state.mannequin.prop },
+        mannequin: { set: state.mannequin.set, avatar: state.mannequin.avatar, hat: state.mannequin.hat, cloak: state.mannequin.cloak, prop: state.mannequin.prop },
         cheers: state.cheers, tab: activeTab, pendingPlace: pendingPlace, selectedId: selectedId, movingId: movingId
       };
     },
-    getCharPos: function () { return { x: charState.x, z: charState.z, moving: charState.moving }; },
+    getCharPos: function () { return { x: charState.x, z: charState.z, moving: charState.moving, flip: charState.flip }; },
+    getPetPos: function () {
+      var dx = petState.x - charState.x, dz = petState.z - charState.z;
+      return { x: petState.x, z: petState.z, flip: petState.flip, moving: petState.moving, dist: Math.sqrt(dx * dx + dz * dz) };
+    },
+    getPetScreen: function () { var p = projectToScreen(petState.x, petBaseH * 0.55, petState.z); return { x: p.x, y: p.y }; },
+    petBubble: function (text) { petState.hop = 1; showPetBubble(text || nextPetLine()); return petBubbleTextEl ? petBubbleTextEl.textContent : ""; },
+    getPetBubble: function () {
+      if (!petBubbleEl) return null;
+      return { visible: petBubbleVisible, hidden: petBubbleEl.hidden, text: petBubbleTextEl ? petBubbleTextEl.textContent : "", left: petBubbleEl.style.left, top: petBubbleEl.style.top };
+    },
     getMannequinScreen: function () { var p = projectToScreen(MANNEQUIN_X, 1.15, MANNEQUIN_Z); return { x: p.x, y: p.y }; },
     getCharScreen: function () { var p = projectToScreen(charState.x, CHAR_H * 0.5, charState.z); return { x: p.x, y: p.y }; },
     getScreenAt: function (x, y, z) { var p = projectToScreen(x, y, z); return { x: p.x, y: p.y }; },

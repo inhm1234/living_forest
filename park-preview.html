@@ -9,7 +9,7 @@
   <title>오늘의숲 · 미니파크 미리보기</title>
   <meta name="description" content="걷고, 수채화 가구를 놓고, 옷을 갈아입고, 마네킹에 세우는 작은 미니파크 미리보기" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
-  <link rel="stylesheet" href="park-preview.css?v=park-preview-v1-2027-01-01-1" />
+  <link rel="stylesheet" href="park-preview.css?v=park-preview-v2-2027-01-01-1" />
 </head>
 <body>
   <div id="parkApp" class="park-app" data-tab="walk">
@@ -41,6 +41,11 @@
       <strong class="park-bubble-title" id="parkBubbleTitle">오늘의 코디</strong>
       <span class="park-bubble-line" id="parkBubbleLine">💛 응원 +1</span>
       <span class="park-bubble-hearts" id="parkBubbleHearts" aria-hidden="true"></span>
+    </div>
+
+    <!-- 강아지 펫 말풍선 (강아지를 탭하거나 가끔 혼자 톡 · 2.2초) -->
+    <div class="park-pet-bubble" id="parkPetBubble" role="status" hidden>
+      <span class="park-pet-bubble-text" id="parkPetText">멍멍!</span>
     </div>
 
     <!-- 놓인 가구 선택 시 뜨는 작은 조작 바 -->
@@ -79,6 +84,6 @@
   </div>
 
   <script src="assets/world3d/v1/three.min.js"></script>
-  <script src="park-preview.js?v=park-preview-v1-2027-01-01-1" defer></script>
+  <script src="park-preview.js?v=park-preview-v2-2027-01-01-1" defer></script>
 </body>
 </html>

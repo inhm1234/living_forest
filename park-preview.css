@@ -1,4 +1,4 @@
-/* 오늘의숲 · ?parkPreview=1 미니파크 융합 프로토타입 (2027-01-01)
+/* 오늘의숲 · ?parkPreview=1 미니파크 융합 프로토타입 (2027-01-01 · v2 아바타 여아/남아 + 강아지 펫)
  * DB 쓰기 0 · GA4/시트 제외 · noindex · 로컬 저장(todayforest_park_preview_v1)만 사용.
  * 파스텔 하늘 + 투명 WebGL 캔버스 + 하단 4탭(걷기/가구/옷장/마네킹) 시트. */
 
@@ -233,6 +233,47 @@ html, body {
   100% { transform: translate(calc(-50% + var(--hx, 0px)), -46px) scale(0.9); opacity: 0; }
 }
 
+/* ---------- 강아지 펫 말풍선 (퍼피레드 감성) ---------- */
+.park-pet-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  max-width: calc(100vw - 16px);
+  padding: 7px 13px 6px;
+  border-radius: 16px 16px 16px 6px;
+  background: #fffdf4;
+  border: 1.5px solid #ffd98f;
+  box-shadow: 0 8px 20px rgba(170, 120, 50, 0.22);
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  white-space: nowrap;
+}
+.park-pet-bubble::after {
+  content: "";
+  position: absolute;
+  left: calc(50% + var(--tail, 0px));
+  bottom: -8px;
+  width: 14px;
+  height: 14px;
+  background: #fffdf4;
+  border-right: 1.5px solid #ffd98f;
+  border-bottom: 1.5px solid #ffd98f;
+  border-bottom-right-radius: 3px;
+  transform: translateX(-50%) rotate(45deg);
+}
+.park-pet-bubble.is-out { opacity: 0; }
+.park-pet-bubble-text {
+  font-size: 13px;
+  font-weight: 900;
+  color: #8a5a2b;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
 /* ---------- 놓인 가구 조작 바 ---------- */
 .park-selbar {
   position: absolute;
@@ -344,6 +385,18 @@ html, body {
 .park-ward-group + .park-ward-group { margin-top: 11px; }
 .park-ward-head { margin: 0 2px 6px; font-size: 11.5px; font-weight: 900; color: #6a7c6d; letter-spacing: -0.02em; }
 .park-ward-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.park-ward-row.is-two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.park-ward-group.is-avatar { padding-bottom: 2px; }
+.park-ward-group.is-avatar .park-ward-head { color: #a6486a; }
+.park-ward-row.is-two .park-wchip { flex-direction: row; justify-content: center; gap: 7px; padding: 7px 6px; font-size: 12px; }
+.park-ward-row.is-two .park-wico { width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: #eef3e8; }
+.park-ward-row.is-two .park-wchip.is-picked .park-wico { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #f0a8bf; }
+.park-avatar-face {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background-repeat: no-repeat;
+}
 .park-wchip {
   display: flex;
   flex-direction: column;
@@ -377,6 +430,9 @@ html, body {
   height: 24px;
   border-radius: 50%;
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.85), 0 2px 5px rgba(70, 90, 70, 0.22);
+}
+.park-swatch-base {
+  background: linear-gradient(135deg, #f1ead9 0%, #f1ead9 48%, #d9cfbf 48%, #d9cfbf 52%, #cdbfa6 52%, #cdbfa6 100%);
 }
 
 /* 마네킹 시트 */
@@ -508,4 +564,5 @@ html, body {
   .park-sheet { animation: none; }
   .park-hint, .park-toast { transition: none; }
   .park-bubble-hearts .park-heart { animation-duration: 0.01s; }
+  .park-pet-bubble { transition: none; }
 }
