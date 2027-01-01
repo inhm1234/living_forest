@@ -1098,7 +1098,29 @@
     if (!def) return;
     var tex = furnTex[item.k];
     var w = def.worldH * def.w / def.h;
-    var mesh = makeSprite(tex || null, w, def.worldH, 4);
+    var mesh;
+    if (item.k === "swing_bench" && swingBranchTex && swingSeatTex) {
+      /* 고정 나뭇가지 + 매달린 줄/의자 진자 피벗 분리 (진짜 그네처럼!) */
+      mesh = makeSprite(swingBranchTex, w, def.worldH, 4);
+      var pivotY = def.worldH * (1 - 92 / 512);
+      var pivot = new THREE.Group();
+      pivot.position.set(0, pivotY, 0.01);
+      var sGeo = new THREE.PlaneGeometry(w, def.worldH);
+      sGeo.translate(0, def.worldH / 2 - pivotY, 0);
+      var sMat = new THREE.MeshBasicMaterial({ map: swingSeatTex, transparent: true, alphaTest: 0.03, depthWrite: false, side: THREE.DoubleSide });
+      var seatMesh = new THREE.Mesh(sGeo, sMat);
+      seatMesh.renderOrder = 4;
+      seatMesh.userData.kind = "furniture";
+      seatMesh.userData.parkId = item.id;
+      pivot.add(seatMesh);
+      mesh.add(pivot);
+      pickables.push(seatMesh);
+      item._swingPivot = pivot;
+      item._swingPivotY = pivotY;
+      item._swingAngle = 0;
+    } else {
+      mesh = makeSprite(tex || null, w, def.worldH, 4);
+    }
     mesh.position.set(item.x, 0, item.z);
     mesh.userData.kind = "furniture";
     mesh.userData.parkId = item.id;
@@ -1111,9 +1133,17 @@
     items.push(item);
   }
 
-  var furnTex = {};
+  var furnTex = {}, swingBranchTex = null, swingSeatTex = null;
   function loadFurnTextures() {
     var loader = new THREE.TextureLoader();
+    swingBranchTex = loader.load("assets/park-preview/swing-branch.webp");
+    swingBranchTex.colorSpace = THREE.SRGBColorSpace;
+    swingBranchTex.minFilter = THREE.LinearMipmapLinearFilter;
+    swingBranchTex.anisotropy = 4;
+    swingSeatTex = loader.load("assets/park-preview/swing-seat.webp");
+    swingSeatTex.colorSpace = THREE.SRGBColorSpace;
+    swingSeatTex.minFilter = THREE.LinearMipmapLinearFilter;
+    swingSeatTex.anisotropy = 4;
     FURNITURE.forEach(function (f) {
       if (!furnImgs[f.key]) return;
       var t = loader.load(f.asset);
@@ -1943,12 +1973,22 @@
       bob = Math.abs(Math.sin(sp)) * 0.024;
       tilt = Math.sin(sp) * 0.010;
     } else if (restingMode && restingMode.sway && restingItem) {
-      /* 가구 프레임(나무 가지)은 고정! 캐릭터만 의자 위에서 부드럽게 들썩/살랑 */
-      var sw = Math.sin(timeNow * 2.2);
-      var amp = restingMode.swayAmp || 0.03;
-      bob = (restingMode.seatY || -0.02) + (sw * sw) * 0.045;
-      tilt = -sw * amp * 1.1;
-      sq = 1 + sw * 0.012;
+      /* 진짜 2레이어 진자 그네: 나뭇가지는 고정! 줄+의자+캐릭터만 한 몸으로 흔들기 */
+      var sw = Math.sin(timeNow * 2.5);
+      if (restingItem._swingPivot) {
+        var theta = sw * 0.145;
+        restingItem._swingPivot.rotation.z = theta;
+        restingItem._swingAngle = theta;
+        /* 캐릭터 엉덩이/발이 의자 판자 위 같은 위치에 착 붙어 따라 움직이는 진자 공식 */
+        var L = 1.26;
+        renderX = cs.x + Math.sin(theta) * L;
+        bob = (restingMode.seatY || -0.02) + (1 - Math.cos(theta)) * L;
+        tilt = theta * 0.92;
+      } else {
+        var amp = restingMode.swayAmp || 0.03;
+        bob = (restingMode.seatY || -0.06) + (sw * sw) * 0.04;
+        tilt = -sw * amp * 1.1;
+      }
     } else if (restingMode && restingMode.sit) {
       bob = (restingMode.seatY || 0.02) + Math.sin(timeNow * 2.0) * 0.008;
     } else {
@@ -2109,6 +2149,14 @@
     }
     if (petBubbleVisible) positionPetBubble();
     if (charBubbleVisible) positionCharBubble();
+    /* 그네에서 내린 뒤에는 자연스럽게 잔진동하며 멈춤 */
+    for (var qi = 0; qi < items.length; qi++) {
+      var qit = items[qi];
+      if (qit._swingPivot && qit !== restingItem && Math.abs(qit._swingAngle || 0) > 0.001) {
+        qit._swingAngle *= 0.90;
+        qit._swingPivot.rotation.z = qit._swingAngle;
+      }
+    }
   }
 
   function updateBillboards() {
