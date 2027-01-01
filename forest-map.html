@@ -3,12 +3,16 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light only" />
+  <meta name="supported-color-schemes" content="light" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#eaf3ee" />
-  <title>오늘의숲 | 지도 위 느린 숲 펜팔 (1단계 미리보기)</title>
+  <title>오늘의숲 | 지도 위 느린 숲 펜팔 (v2)</title>
   <link rel="icon" href="/favicon.ico" />
   <style>
     :root {
+      color-scheme: light only;
+      forced-color-adjust: none;
       --bg-top: #dceef4;
       --bg-mid: #e6f2ed;
       --bg-bot: #f6efe2;
@@ -108,14 +112,19 @@
       position: relative;
       border-radius: 24px;
       overflow: hidden;
-      border: 1px solid rgba(94, 125, 107, 0.2);
+      border: 1px solid rgba(94, 125, 107, 0.22);
       background:
         radial-gradient(circle at 22% 20%, rgba(255, 255, 255, 0.55), transparent 40%),
         radial-gradient(circle at 80% 78%, rgba(255, 248, 232, 0.45), transparent 42%),
         linear-gradient(180deg, #cbe6f2 0%, #d8eef4 46%, #cde5eb 100%);
       box-shadow: var(--shadow);
-      aspect-ratio: 420 / 500;
       width: 100%;
+    }
+
+    .map-stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 420 / 480;
     }
 
     .map-svg {
@@ -171,11 +180,11 @@
     .region-node text {
       font-size: 10.5px;
       font-weight: 700;
-      fill: #24382f;
+      fill: #1f3329;
       text-anchor: middle;
-      paint-order: stroke;
-      stroke: rgba(255, 252, 245, 0.92);
-      stroke-width: 3px;
+      paint-order: stroke fill;
+      stroke: rgba(255, 252, 245, 0.85);
+      stroke-width: 2.2px;
       stroke-linejoin: round;
       pointer-events: none;
     }
@@ -277,11 +286,8 @@
     }
 
     .map-overlay-chip {
-      position: absolute;
-      left: 10px;
-      right: 10px;
-      bottom: 10px;
-      background: rgba(255, 252, 246, 0.92);
+      margin: 0 10px 10px;
+      background: rgba(255, 252, 246, 0.94);
       border: 1px solid rgba(94, 125, 107, 0.22);
       border-radius: 16px;
       padding: 9px 12px;
@@ -289,8 +295,7 @@
       align-items: center;
       gap: 9px;
       font-size: 12.5px;
-      box-shadow: 0 6px 18px rgba(44, 64, 54, 0.12);
-      backdrop-filter: blur(6px);
+      box-shadow: 0 4px 12px rgba(44, 64, 54, 0.08);
     }
 
     .map-overlay-chip .chip-icon {
@@ -598,7 +603,7 @@
     <div class="top-bar">
       <a class="brand" href="/">
         <span>🌲 오늘의숲</span>
-        <span class="brand-badge">지도 펜팔 v1</span>
+        <span class="brand-badge">지도 펜팔 v2</span>
       </a>
       <a class="back-link" href="/app">내 정원으로 ›</a>
     </div>
@@ -609,16 +614,13 @@
     </div>
 
     <div class="map-card" id="mapCard">
-      <svg class="map-svg" id="koreaSvg" viewBox="0 0 420 500" aria-label="수채화 우리나라 숲 지도">
+      <div class="map-stage" id="mapStage">
+      <svg class="map-svg" id="koreaSvg" viewBox="0 0 420 480" aria-label="수채화 우리나라 숲 지도">
         <defs>
           <linearGradient id="landGrad" x1="0" y1="0" x2="1" y2="1">
             <stop offset="0%" stop-color="#c6dfc0" />
             <stop offset="50%" stop-color="#b4d5ae" />
             <stop offset="100%" stop-color="#d2dfb7" />
-          </linearGradient>
-          <linearGradient id="landShade" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#9ec49b" stop-opacity="0.32" />
-            <stop offset="100%" stop-color="#7fa984" stop-opacity="0.18" />
           </linearGradient>
           <filter id="wcSoft" x="-10%" y="-10%" width="120%" height="120%">
             <feGaussianBlur stdDeviation="2.5" />
@@ -629,35 +631,44 @@
         </defs>
 
         <!-- Soft sea ripples -->
-        <g stroke="rgba(255,255,255,0.45)" stroke-width="1.6" fill="none" stroke-linecap="round">
-          <path d="M26 122 Q44 116 62 122" />
-          <path d="M38 242 Q56 237 74 242" />
-          <path d="M22 365 Q46 359 68 365" />
-          <path d="M342 156 Q362 150 384 156" />
-          <path d="M332 288 Q352 282 374 288" />
+        <g stroke="rgba(255,255,255,0.52)" stroke-width="1.6" fill="none" stroke-linecap="round">
+          <path d="M24 128 Q42 122 60 128" />
+          <path d="M22 246 Q40 241 58 246" />
+          <path d="M24 358 Q46 352 68 358" />
+          <path d="M336 142 Q356 136 378 142" />
+          <path d="M338 276 Q358 270 380 276" />
           <path d="M294 426 Q318 420 342 426" />
         </g>
 
-        <!-- Stylized watercolor Korean peninsula -->
+        <!-- Recognizable watercolor South Korea silhouette -->
         <g filter="url(#paperShadow)">
           <path
-            d="M148 56 C172 44 214 40 242 50 C268 59 278 78 292 104 C305 129 318 158 323 196 C327 224 318 246 322 268 C326 286 320 308 308 326 C295 344 274 358 250 364 C228 369 208 364 192 372 C176 380 156 388 140 384 C122 379 114 366 112 346 C110 326 118 309 116 290 C114 272 102 256 105 236 C108 217 120 206 116 188 C111 168 96 154 96 134 C96 116 112 106 122 92 C131 80 132 64 148 56 Z"
+            d="M168 48 L184 54 L208 48 L228 46 L246 42 L262 58 L272 82 L286 106 L302 128 L314 156 L320 186 L318 214 L326 228 L319 250 L318 276 L310 302 L298 320 L282 328 L266 336 L248 344 L232 342 L218 354 L204 356 L190 364 L172 368 L156 364 L140 374 L122 372 L114 356 L118 338 L108 322 L114 300 L122 284 L124 264 L116 248 L102 238 L92 222 L88 206 L104 196 L118 190 L114 172 L120 156 L116 140 L108 128 L120 116 L132 104 L138 88 L146 72 L156 56 Z"
             fill="url(#landGrad)"
-            stroke="#8bb08b"
+            stroke="#82a882"
             stroke-width="2"
+            stroke-linejoin="round"
           />
           <!-- Jeju -->
-          <ellipse cx="144" cy="442" rx="34" ry="15" transform="rotate(-7 144 442)" fill="url(#landGrad)" stroke="#8bb08b" stroke-width="1.8" />
+          <path
+            d="M108 430 C122 418 158 416 174 424 C186 430 184 444 166 450 C146 456 116 452 106 442 C100 436 102 434 108 430 Z"
+            fill="url(#landGrad)"
+            stroke="#82a882"
+            stroke-width="1.8"
+          />
           <!-- Ulleungdo -->
-          <circle cx="372" cy="196" r="9.5" fill="url(#landGrad)" stroke="#8bb08b" stroke-width="1.6" />
+          <circle cx="368" cy="186" r="8.5" fill="url(#landGrad)" stroke="#82a882" stroke-width="1.6" />
+          <!-- Dokdo -->
+          <circle cx="394" cy="196" r="2.6" fill="#9bc298" stroke="#7da37d" stroke-width="0.9" />
+          <circle cx="400" cy="198" r="2.1" fill="#9bc298" stroke="#7da37d" stroke-width="0.9" />
         </g>
 
         <!-- Soft mountain watercolor blobs (Taebaek / Sobaek feel) -->
         <g filter="url(#wcSoft)" fill="#78a67d" opacity="0.28">
-          <ellipse cx="264" cy="134" rx="22" ry="42" transform="rotate(-12 264 134)" />
-          <ellipse cx="242" cy="216" rx="24" ry="38" transform="rotate(24 242 216)" />
-          <ellipse cx="196" cy="296" rx="26" ry="20" transform="rotate(-18 196 296)" />
-          <ellipse cx="144" cy="442" rx="14" ry="6" />
+          <ellipse cx="268" cy="126" rx="18" ry="42" transform="rotate(-14 268 126)" />
+          <ellipse cx="236" cy="212" rx="22" ry="34" transform="rotate(26 236 212)" />
+          <ellipse cx="192" cy="288" rx="24" ry="18" transform="rotate(-18 192 288)" />
+          <ellipse cx="144" cy="434" rx="15" ry="6" />
         </g>
 
         <!-- Tiny decorative swaying trees -->
@@ -672,17 +683,18 @@
 
         <!-- Drifting watercolor clouds -->
         <g class="cloud" fill="rgba(255,255,255,0.88)">
-          <ellipse cx="86" cy="78" rx="26" ry="10" />
-          <ellipse cx="102" cy="72" rx="18" ry="10" />
+          <ellipse cx="78" cy="76" rx="24" ry="9" />
+          <ellipse cx="94" cy="70" rx="16" ry="9" />
         </g>
         <g class="cloud c2" fill="rgba(255,255,255,0.85)">
-          <ellipse cx="332" cy="356" rx="28" ry="10" />
-          <ellipse cx="316" cy="350" rx="16" ry="9" />
+          <ellipse cx="332" cy="348" rx="24" ry="9" />
+          <ellipse cx="318" cy="342" rx="15" ry="8" />
         </g>
       </svg>
 
       <!-- Live animated animal carrier -->
       <div class="carrier-layer" id="carrierLayer"></div>
+      </div>
 
       <div class="map-overlay-chip" id="statusChip">
         <span class="chip-icon">🌲</span>
@@ -747,22 +759,22 @@
       const STORAGE_KEY = "todayforest_forest_map_v1";
 
       const REGIONS = [
-        { id: "seoul", label: "서울", full: "서울", x: 164, y: 122 },
-        { id: "siheung", label: "시흥", full: "경기 시흥", x: 146, y: 142 },
-        { id: "incheon", label: "인천", full: "인천", x: 126, y: 128 },
-        { id: "chuncheon", label: "춘천", full: "강원 춘천", x: 214, y: 100 },
-        { id: "gangneung", label: "강릉", full: "강원 강릉", x: 274, y: 118 },
-        { id: "cheongju", label: "청주", full: "충북 청주", x: 194, y: 196 },
-        { id: "daejeon", label: "대전", full: "대전", x: 184, y: 228 },
-        { id: "andong", label: "안동", full: "경북 안동", x: 264, y: 204 },
-        { id: "jeonju", label: "전주", full: "전북 전주", x: 166, y: 274 },
-        { id: "daegu", label: "대구", full: "대구", x: 262, y: 266 },
-        { id: "ulsan", label: "울산", full: "울산", x: 300, y: 286 },
-        { id: "gwangju", label: "광주", full: "광주", x: 148, y: 332 },
-        { id: "busan", label: "부산", full: "부산", x: 286, y: 326 },
-        { id: "yeosu", label: "여수", full: "전남 여수", x: 194, y: 356 },
-        { id: "jeju", label: "제주", full: "제주", x: 144, y: 440 },
-        { id: "ulleung", label: "울릉", full: "울릉도", x: 372, y: 196 }
+        { id: "seoul", label: "서울", full: "서울", x: 162, y: 112, ldx: 16, ldy: -9 },
+        { id: "siheung", label: "시흥", full: "경기 시흥", x: 148, y: 136, ldx: 10, ldy: 16 },
+        { id: "incheon", label: "인천", full: "인천", x: 126, y: 120, ldx: -20, ldy: -8 },
+        { id: "chuncheon", label: "춘천", full: "강원 춘천", x: 214, y: 88, ldx: 0, ldy: -10 },
+        { id: "gangneung", label: "강릉", full: "강원 강릉", x: 276, y: 104, ldx: 0, ldy: -10 },
+        { id: "cheongju", label: "청주", full: "충북 청주", x: 192, y: 186, ldx: 0, ldy: -10 },
+        { id: "daejeon", label: "대전", full: "대전", x: 176, y: 218, ldx: -20, ldy: 4 },
+        { id: "andong", label: "안동", full: "경북 안동", x: 266, y: 196, ldx: 0, ldy: -10 },
+        { id: "jeonju", label: "전주", full: "전북 전주", x: 158, y: 268, ldx: -22, ldy: 4 },
+        { id: "daegu", label: "대구", full: "대구", x: 262, y: 256, ldx: 0, ldy: -10 },
+        { id: "ulsan", label: "울산", full: "울산", x: 300, y: 274, ldx: 18, ldy: -4 },
+        { id: "gwangju", label: "광주", full: "광주", x: 136, y: 322, ldx: -20, ldy: 4 },
+        { id: "busan", label: "부산", full: "부산", x: 282, y: 312, ldx: 16, ldy: 12 },
+        { id: "yeosu", label: "여수", full: "전남 여수", x: 182, y: 350, ldx: 0, ldy: 16 },
+        { id: "jeju", label: "제주", full: "제주", x: 144, y: 432, ldx: 0, ldy: -14 },
+        { id: "ulleung", label: "울릉", full: "울릉도", x: 368, y: 186, ldx: 0, ldy: -14 }
       ];
 
       const ANIMALS = [
@@ -941,7 +953,7 @@
           }
           inner += `<circle class="hit" cx="${r.x}" cy="${r.y}" r="18" />`;
           inner += `<circle class="dot" cx="${r.x}" cy="${r.y}" r="${isHome || isDest ? 6.5 : 4.2}" />`;
-          inner += `<text x="${r.x}" y="${r.y - 10}">${r.label}</text>`;
+          inner += `<text x="${r.x + (r.ldx || 0)}" y="${r.y + (r.ldy || -10)}">${r.label}</text>`;
           g.innerHTML = inner;
           g.addEventListener("click", () => {
             if (r.id === state.homeId) return;
@@ -977,14 +989,14 @@
       }
 
       function skyRegionName(x, y) {
-        if (y > 395) return "남해 바다 위";
-        if (x > 330) return "동해 바다 위";
-        if (y < 165 && x < 195) return "경기·수도권 하늘";
-        if (y < 165) return "강원 숲길";
-        if (y < 245 && x < 225) return "충청도 언덕";
-        if (y < 245) return "경북 산맥";
-        if (x < 215) return "전라도 들녘";
-        return "경남 하늘";
+        if (y > 382) return "남해 바다 위를";
+        if (x > 330) return "동해 바다 위를";
+        if (y < 160 && x < 195) return "경기·수도권 하늘을";
+        if (y < 160) return "강원 숲길을";
+        if (y < 238 && x < 225) return "충청도 언덕을";
+        if (y < 238) return "경북 산맥을";
+        if (x < 210) return "전라도 들녘을";
+        return "경남 하늘을";
       }
 
       function updateRoutePreview() {
@@ -1079,7 +1091,7 @@
           carrierLayer.appendChild(sprite);
         }
         sprite.style.left = `${(pt.x / 420) * 100}%`;
-        sprite.style.top = `${(pt.y / 500) * 100}%`;
+        sprite.style.top = `${(pt.y / 480) * 100}%`;
         const facingLeft = to.x < from.x;
         sprite.style.transform = facingLeft ? "scaleX(-1)" : "scaleX(1)";
 
@@ -1104,7 +1116,7 @@
         }
 
         const area = skyRegionName(pt.x, pt.y);
-        statusChip.innerHTML = `<span class="chip-icon">${animal.emoji}</span><span class="chip-text"><strong>${animal.name}가 지금 ${area}을(를) 지나고 있어요</strong><span class="chip-sub">${from.full} → ${to.full} · ${animal.verb}</span></span>`;
+        statusChip.innerHTML = `<span class="chip-icon">${animal.emoji}</span><span class="chip-text"><strong>${animal.name}가 지금 ${area} 지나고 있어요</strong><span class="chip-sub">${from.full} → ${to.full} · ${animal.verb}</span></span>`;
       }
 
       fromSelect.addEventListener("change", () => {
