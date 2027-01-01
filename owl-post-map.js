@@ -260,7 +260,9 @@
     arrivalBackdrop.className = "owl-arrival-backdrop hidden";
     arrivalBackdrop.innerHTML = `
       <div class="owl-arrival-stage" id="owlArrivalStage" role="dialog" aria-modal="true" aria-label="편지 도착 장면">
+        <div class="owl-arrival-bg-forest"></div>
         <div class="owl-arrival-stars"></div>
+        <div class="owl-arrival-branches"></div>
         <div class="owl-feather f1" id="owlFeather1">🪶</div>
         <div class="owl-feather f2" id="owlFeather2">🪶</div>
         <div class="owl-arrival-carrier is-fly" id="owlArrivalCarrier">
@@ -328,10 +330,9 @@
     });
   });
 
-  // ?owlPreview=1 → 로그인 없이 지도 + 해리포터 도착 리플레이 즉시 체험
-  const params = new URLSearchParams(window.location.search);
-  if (params.get("owlPreview") === "1") {
-    window.addEventListener("DOMContentLoaded", () => {
+  // ?owlPreview=1 → 로그인 없이 지도 + 해리포터 원근 도착 리플레이 즉시 체험
+  if (new URLSearchParams(window.location.search).get("owlPreview") === "1") {
+    const startPreview = () => {
       setTimeout(() => {
         playArrivalReplay({
           kind: "owl",
@@ -340,6 +341,11 @@
           onOpen: () => openMapModal({ kind: "owl", toName: "부산 친구", progress: 0.62 }),
         });
       }, 350);
-    });
+    };
+    if (document.readyState === "loading") {
+      window.addEventListener("DOMContentLoaded", startPreview, { once: true });
+    } else {
+      startPreview();
+    }
   }
 })();

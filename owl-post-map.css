@@ -201,27 +201,78 @@
   font-weight: 700;
 }
 
-/* ── Harry-Potter Owl Arrival Replay Modal ── */
+/* ── Harry-Potter Owl Arrival Replay Modal (v2 Depth Approach) ── */
 .owl-arrival-stage {
   position: relative;
   width: 100%;
   max-width: 340px;
-  min-height: 360px;
+  min-height: 390px;
   border-radius: 26px;
-  padding: 26px 20px 20px;
+  padding: 28px 20px 20px;
   background:
-    radial-gradient(circle at 50% 18%, rgba(255, 232, 163, 0.24), transparent 44%),
-    linear-gradient(180deg, #17273b 0%, #243b4f 58%, #2e483c 100%);
+    radial-gradient(circle at 50% 34%, rgba(255, 232, 163, 0.34), transparent 36%),
+    linear-gradient(180deg, #0d1a29 0%, #1c3244 52%, #1a3027 100%);
   color: #f8f3e4;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.56);
   overflow: hidden;
   text-align: center;
+  perspective: 700px;
+}
+
+.owl-arrival-bg-forest {
+  position: absolute;
+  inset: -12px;
+  background:
+    radial-gradient(ellipse at 50% 42%, rgba(255, 244, 198, 0.16), transparent 48%),
+    radial-gradient(circle at 14% 72%, rgba(11, 24, 20, 0.92), transparent 52%),
+    radial-gradient(circle at 86% 72%, rgba(11, 24, 20, 0.92), transparent 52%),
+    linear-gradient(180deg, #0e1c2b 0%, #1c3442 50%, #10211a 100%);
+  filter: blur(2px);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.owl-arrival-stage.is-animating .owl-arrival-bg-forest {
+  animation: hpForestZoom 2.4s cubic-bezier(0.22, 0.8, 0.32, 1) forwards;
+}
+@keyframes hpForestZoom {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.18); }
+}
+
+.owl-arrival-branches {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+}
+.owl-arrival-branches::before,
+.owl-arrival-branches::after {
+  content: "";
+  position: absolute;
+  top: -10%;
+  bottom: -10%;
+  width: 34%;
+  background: linear-gradient(90deg, rgba(6, 13, 12, 0.95) 0%, rgba(11, 22, 19, 0.65) 55%, transparent 100%);
+}
+.owl-arrival-branches::before { left: -6%; }
+.owl-arrival-branches::after { right: -6%; transform: scaleX(-1); }
+
+.owl-arrival-stage.is-animating .owl-arrival-branches {
+  animation: hpBranchesPass 2.1s ease-out forwards;
+}
+@keyframes hpBranchesPass {
+  0% { opacity: 0.92; transform: scale(1); }
+  55% { opacity: 0.5; transform: scale(1.32); }
+  100% { opacity: 0; transform: scale(1.65); }
 }
 
 .owl-arrival-stars {
   position: absolute;
   inset: 0;
   pointer-events: none;
+  z-index: 1;
   background-image:
     radial-gradient(2px 2px at 18% 16%, rgba(255, 250, 224, 0.9), transparent),
     radial-gradient(1.6px 1.6px at 78% 12%, rgba(255, 250, 224, 0.85), transparent),
@@ -232,84 +283,124 @@
 
 .owl-arrival-carrier {
   position: relative;
-  width: 112px;
-  height: 112px;
-  margin: 0 auto 6px;
+  width: 126px;
+  height: 126px;
+  margin: 4px auto 4px;
   z-index: 2;
+  transform-origin: center center;
 }
 .owl-arrival-carrier img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.42));
+  filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.48));
 }
 .owl-arrival-stage.is-animating .owl-arrival-carrier.is-fly {
-  animation: hpOwlSwoop 1.7s cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
+  animation: hpDepthSwoop 2.2s cubic-bezier(0.16, 0.92, 0.3, 1) forwards;
 }
 .owl-arrival-stage.is-animating .owl-arrival-carrier.is-walk {
-  animation: hpWalkEnter 1.7s cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
+  animation: hpDepthWalk 2.2s cubic-bezier(0.16, 0.92, 0.3, 1) forwards;
 }
 
-@keyframes hpOwlSwoop {
-  0% { transform: translate(-120px, -110px) scale(0.45) rotate(-14deg); opacity: 0; }
-  45% { opacity: 1; }
-  75% { transform: translate(8px, 6px) scale(1.06) rotate(4deg); opacity: 1; }
-  100% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+/* Distant silhouette dot in the deep forest -> bright sharp swoop right up to the lens */
+@keyframes hpDepthSwoop {
+  0% {
+    transform: translate(0, -14px) scale(0.08);
+    filter: brightness(0.32) blur(4px);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0.95;
+    transform: translate(-18px, -10px) scale(0.2);
+    filter: brightness(0.5) blur(2.6px);
+  }
+  45% {
+    transform: translate(22px, -22px) scale(0.46) rotate(5deg);
+    filter: brightness(0.76) blur(1.2px);
+  }
+  72% {
+    transform: translate(-8px, -6px) scale(1.18) rotate(-3deg);
+    filter: brightness(1.06) blur(0px);
+  }
+  100% {
+    transform: translate(0, 0) scale(1) rotate(0deg);
+    filter: brightness(1) blur(0px);
+    opacity: 1;
+  }
 }
 
-@keyframes hpWalkEnter {
-  0% { transform: translate(-140px, 28px) rotate(-6deg); opacity: 0; }
-  25% { opacity: 1; transform: translate(-90px, 12px) rotate(5deg); }
-  50% { transform: translate(-48px, 20px) rotate(-5deg); }
-  75% { transform: translate(-14px, 6px) rotate(4deg); }
-  100% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+@keyframes hpDepthWalk {
+  0% {
+    transform: translate(0, 12px) scale(0.1);
+    filter: brightness(0.38) blur(3.6px);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+    transform: translate(-16px, 6px) scale(0.28) rotate(-5deg);
+    filter: brightness(0.6) blur(2px);
+  }
+  50% {
+    transform: translate(18px, 14px) scale(0.55) rotate(5deg);
+    filter: brightness(0.84) blur(0.8px);
+  }
+  76% {
+    transform: translate(-6px, 2px) scale(1.12) rotate(-3deg);
+    filter: brightness(1.04) blur(0px);
+  }
+  100% {
+    transform: translate(0, 0) scale(1) rotate(0deg);
+    filter: brightness(1) blur(0px);
+    opacity: 1;
+  }
 }
 
 .owl-feather {
   position: absolute;
-  top: 48px;
+  top: 56px;
   left: 50%;
-  font-size: 16px;
+  font-size: 18px;
   opacity: 0;
   pointer-events: none;
-  z-index: 3;
+  z-index: 4;
 }
 .owl-arrival-stage.is-animating .owl-feather.f1 {
-  animation: featherFall1 2.2s 0.4s ease-out forwards;
+  animation: featherFall1 2.2s 1.05s ease-out forwards;
 }
 .owl-arrival-stage.is-animating .owl-feather.f2 {
-  animation: featherFall2 2.4s 0.65s ease-out forwards;
+  animation: featherFall2 2.4s 1.25s ease-out forwards;
 }
 @keyframes featherFall1 {
-  0% { transform: translate(-20px, -10px) rotate(0deg); opacity: 0; }
+  0% { transform: translate(-14px, -10px) rotate(0deg) scale(0.8); opacity: 0; }
   20% { opacity: 1; }
-  100% { transform: translate(-88px, 150px) rotate(68deg); opacity: 0; }
+  100% { transform: translate(-96px, 170px) rotate(72deg) scale(1.15); opacity: 0; }
 }
 @keyframes featherFall2 {
-  0% { transform: translate(18px, -12px) rotate(0deg); opacity: 0; }
+  0% { transform: translate(14px, -12px) rotate(0deg) scale(0.8); opacity: 0; }
   20% { opacity: 1; }
-  100% { transform: translate(86px, 165px) rotate(-56deg); opacity: 0; }
+  100% { transform: translate(92px, 180px) rotate(-60deg) scale(1.1); opacity: 0; }
 }
 
 .owl-wax-envelope {
   position: relative;
-  margin: 8px auto 0;
-  width: 240px;
+  z-index: 4;
+  margin: 10px auto 0;
+  width: 244px;
   padding: 20px 16px 16px;
   border-radius: 14px;
   background: linear-gradient(180deg, #fbf3df 0%, #f1e2c2 100%);
   color: #362919;
   border: 1px solid rgba(164, 128, 72, 0.5);
-  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.4);
   cursor: pointer;
   transform: translateY(18px) scale(0.92);
   opacity: 0;
 }
 .owl-arrival-stage.is-animating .owl-wax-envelope {
-  animation: envDrop 0.9s 0.9s cubic-bezier(0.2, 0.95, 0.3, 1.12) forwards;
+  animation: envDrop 0.85s 1.45s cubic-bezier(0.2, 0.95, 0.3, 1.14) forwards;
 }
 @keyframes envDrop {
-  0% { transform: translateY(-28px) scale(0.84) rotate(-4deg); opacity: 0; }
+  0% { transform: translateY(-28px) scale(0.76) rotate(-5deg); opacity: 0; }
   100% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
 }
 
@@ -339,16 +430,21 @@
   margin-top: 6px;
   font-size: 14.5px;
   font-weight: 800;
-  line-height: 1.35;
+  line-height: 1.4;
+  word-break: keep-all;
 }
 
 .owl-arrival-hint {
+  position: relative;
+  z-index: 4;
   margin-top: 12px;
   font-size: 11.5px;
   color: #dfd8c4;
 }
 
 .owl-arrival-close {
+  position: relative;
+  z-index: 4;
   margin-top: 14px;
   border: 1px solid rgba(255, 245, 214, 0.32);
   background: rgba(255, 245, 214, 0.14);
