@@ -1,4 +1,4 @@
-import { DECORATION_RECIPE_CATALOG } from "./decoration-recipes.js?v=decoration-recipes-v2-2027-01-01-1";
+import { DECORATION_RECIPE_CATALOG } from "./decoration-recipes.js?v=decoration-recipes-v3-2027-01-01-1";
 
 const BASIC_DECORATIONS = Object.freeze([
   { itemKey: "pink_wildflower", name: "분홍 들꽃", detail: "작은 들꽃이 나무 가까이에 피었어요.", asset: "assets/decorations/pink-wildflower-wc.webp" },
@@ -13,6 +13,11 @@ const BASIC_DECORATIONS = Object.freeze([
   { itemKey: "forest_ribbon", name: "숲 리본", detail: "바람에 살랑이는 리본이 정원을 꾸며줘요.", asset: "assets/decorations/forest-ribbon-wc.webp" },
   { itemKey: "firefly_jar", name: "반딧불 병", detail: "작은 빛들이 유리병 안에서 조용히 반짝여요.", asset: "assets/decorations/firefly-jar-wc.webp" },
   { itemKey: "little_sign", name: "작은 표지판", detail: "숲길을 가리키는 작은 표지판이 세워졌어요.", asset: "assets/decorations/little-sign-wc.webp" },
+  // V3(2027-01-01): 매일 기본 장식 4종 추가 (12 → 16종)
+  { itemKey: "acorn_mug", name: "도토리 찻잔", detail: "따뜻한 차가 담긴 도토리 찻잔이 숲 티타임을 기다려요.", asset: "assets/decorations/acorn-mug-wc.webp" },
+  { itemKey: "stone_stepping", name: "조약돌 디딤돌", detail: "조약돌 디딤돌이 정원 길을 조용히 이어 줘요.", asset: "assets/decorations/stone-stepping-wc.webp" },
+  { itemKey: "paper_windmill", name: "종이 바람개비", detail: "바람이 불 때마다 종이 바람개비가 빙글 돌아요.", asset: "assets/decorations/paper-windmill-wc.webp" },
+  { itemKey: "mini_bench", name: "작은 나무 벤치", detail: "잠시 쉬어 가는 작은 나무 벤치가 놓였어요.", asset: "assets/decorations/mini-bench-wc.webp" },
 ]);
 
 const CRAFTED_DECORATIONS = Object.freeze(

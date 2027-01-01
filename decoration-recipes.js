@@ -1,8 +1,11 @@
 // TODAYFOREST DECORATION RECIPES V2 (2027-01-01: 조합 레시피 3 → 6종)
+// + 매일 기본 장식 12 → 16종 · 3·7·14·30일 확정 선물(A안) 메타데이터
 // 화면에 표시할 레시피와 특별장식 메타데이터를 앱 본체에서 분리합니다.
 // 새 레시피는 이 목록과 SQL의 garden_decoration_recipes 데이터만 추가하면 됩니다.
-// (V2의 새 3종은 docs/database/SQL_DECORATION_RECIPES_V2.sql을 운영 DB에 1회 실행하면 활성화됩니다.
-//  실행 전에는 app.js가 운영 DB의 레시피 목록을 읽어 '준비 중' 카드로 안전하게 보여 줍니다.)
+// (V2 레시피 3종과 V3 기본 장식 4종·확정 선물은
+//  docs/database/SQL_DAILY_DECORATIONS_AND_MILESTONES_V1.sql을 운영 DB에 1회 실행하면 활성화됩니다.
+//  실행 전에는 app.js가 운영 DB의 레시피 목록을 읽어 '준비 중' 카드로 안전하게 보여 주고,
+//  확정 선물 지급 RPC는 테이블 확인에 성공했을 때만 호출합니다.)
 
 export const BASIC_DECORATION_ITEM_KEYS = Object.freeze([
   "pink_wildflower",
@@ -17,6 +20,11 @@ export const BASIC_DECORATION_ITEM_KEYS = Object.freeze([
   "forest_ribbon",
   "firefly_jar",
   "little_sign",
+  // V3(2027-01-01): 매일 기본 장식 4종 추가 — 모두 기존 12개 배치 슬롯 중 하나를 기본 자리로 씁니다(DB CHECK 제약 유지).
+  "acorn_mug",
+  "stone_stepping",
+  "paper_windmill",
+  "mini_bench",
 ]);
 
 // 서버 garden_decoration_items.default_placement_slot와 같은 값입니다.
@@ -34,11 +42,17 @@ export const BASIC_DECORATION_PLACEMENT_SLOTS = Object.freeze({
   forest_ribbon: "low_branch_right",
   firefly_jar: "back_garden_left",
   little_sign: "back_garden_right",
+  acorn_mug: "back_garden_left",
+  stone_stepping: "path_left",
+  paper_windmill: "back_garden_right",
+  mini_bench: "meadow_right",
 });
 
 // 오늘 고른 기분에 먼저 어울리는 기본 장식 순서입니다.
 // 서버 claim_garden_dev_found_item의 v_primary_mood CASE와 같은 순서를 유지합니다.
 // 배포할 때는 반드시 public.claim_garden_dev_found_item SQL과 함께 맞춰 주세요.
+// (V3의 새 기본 장식 4종은 기분 순서에 넣지 않습니다. 운영 DB 함수를 덮어쓰지 않고도
+//  2일차 이후 후보에 자연스럽게 섞이도록 두었고, 그래서 기분 일치 문구는 기존 12종에만 붙습니다.)
 export const MOOD_DECORATION_PREFERENCES = Object.freeze({
   happy: Object.freeze(["pink_wildflower", "white_daisies", "amber_mushroom", "forest_ribbon", "tiny_squirrel"]),
   excited: Object.freeze(["pink_wildflower", "forest_ribbon", "amber_mushroom", "white_daisies", "firefly_jar"]),
@@ -82,6 +96,108 @@ export function moodDecorationPreferences(moodValue) {
 export function preferredDecorationKeyForMood(moodValue) {
   const preferred = moodDecorationPreferences(moodValue);
   return preferred.find((key) => BASIC_DECORATION_ITEM_KEYS.includes(key)) || "pink_wildflower";
+}
+
+// A안(2027-01-01): 기록이 쌓인 날짜(누적, KST 기준 서로 다른 기록 일수)가 3·7·14·30일에 닿으면
+// 약속한 장식을 한 번씩 확정으로 선물합니다. 하루를 놓쳐도 초기화되지 않습니다.
+// 서버 지급 RPC(claim_my_garden_milestone_reward_v1)와 같은 item_key를 사용합니다.
+export const DAILY_MILESTONES = Object.freeze([
+  Object.freeze({
+    days: 3,
+    itemKey: "firefly_jar",
+    badge: "3일 기념",
+    name: "반딧불 병",
+    description: "사흘 동안 마음을 남겨 준 첫 기념 선물이에요.",
+    cardDetail: "사흘 동안 마음을 남겨 준 덕분에 반딧불 병이 도착했어요.",
+  }),
+  Object.freeze({
+    days: 7,
+    itemKey: "acorn_mug",
+    badge: "7일 기념",
+    name: "도토리 찻잔",
+    description: "일주일의 마음이 모여 따뜻한 도토리 찻잔이 도착해요.",
+    cardDetail: "일주일 동안 마음을 모아 준 덕분에 도토리 찻잔이 도착했어요.",
+  }),
+  Object.freeze({
+    days: 14,
+    itemKey: "mini_bench",
+    badge: "14일 기념",
+    name: "작은 나무 벤치",
+    description: "보름 가까이 이은 마음 곁에 작은 나무 벤치가 놓여요.",
+    cardDetail: "보름 가까이 마음을 이어 온 덕분에 작은 나무 벤치가 도착했어요.",
+  }),
+  Object.freeze({
+    days: 30,
+    itemKey: "crafted_moonlit_mushroom_lamp",
+    badge: "30일 기념",
+    name: "달빛 버섯등",
+    description: "한 달 동안 모은 마음이 달빛 버섯등으로 은은하게 빛나요.",
+    cardDetail: "한 달 동안 마음을 모은 덕분에 달빛 버섯등이 도착했어요.",
+  }),
+]);
+
+export function dailyMilestoneForDays(days) {
+  const target = Number(days) || 0;
+  return DAILY_MILESTONES.find((milestone) => milestone.days === target) || null;
+}
+
+// 누적 기록 일수(totalDays)와 서버에서 이미 받은 일수 목록(claimedDays)으로
+// 3·7·14·30일 확정 선물의 진행 상태를 계산합니다.
+// state: claimed(받음) · reached(기록 달성, 지급 전) · waiting(기록 더 필요)
+export function computeDailyMilestoneProgress({ totalDays = 0, claimedDays = [] } = {}) {
+  const total = Math.max(0, Math.floor(Number(totalDays) || 0));
+  const claimedList = Array.isArray(claimedDays)
+    ? claimedDays
+    : typeof claimedDays?.forEach === "function" ? Array.from(claimedDays) : [];
+  const claimedSet = new Set(claimedList.map((value) => Number(value)).filter(Boolean));
+  const milestones = DAILY_MILESTONES.map((milestone) => {
+    const claimed = claimedSet.has(milestone.days);
+    const reached = total >= milestone.days;
+    return Object.freeze({
+      ...milestone,
+      state: claimed ? "claimed" : reached ? "reached" : "waiting",
+      remainingDays: claimed || reached ? 0 : milestone.days - total,
+    });
+  });
+  const next = milestones.find((milestone) => milestone.state !== "claimed") || null;
+  const claimable = milestones.filter((milestone) => milestone.state === "reached");
+  return {
+    totalDays: total,
+    milestones,
+    next,
+    claimable,
+    claimedCount: milestones.filter((milestone) => milestone.state === "claimed").length,
+    allClaimed: milestones.every((milestone) => milestone.state === "claimed"),
+  };
+}
+
+// 정원·보관함 진행 칩에 들어갈 한 줄 문구입니다.
+// serverReady=false(SQL 적용 전)에는 기록 달성 사실만 보여 주고 '받기'를 안내하지 않습니다.
+export function dailyMilestoneChipCopy(progress, { serverReady = false } = {}) {
+  if (!progress) return { state: "hidden", text: "" };
+  if (progress.allClaimed) return { state: "complete", text: "확정 선물을 모두 받았어요" };
+  const next = progress.next;
+  if (!next) return { state: "hidden", text: "" };
+  if (next.state === "reached") {
+    return serverReady
+      ? { state: "ready", text: `${next.days}일 확정 선물 도착 · ${next.name} 받기` }
+      : { state: "reached", text: `기록 ${next.days}일 달성 · ${next.name}` };
+  }
+  return { state: "waiting", text: `다음 확정 선물까지 ${next.remainingDays}일 · ${next.name}` };
+}
+
+// 일일 보상 카드 아래에 붙이는 다음 확정 선물 한 줄입니다.
+export function dailyMilestoneNoteCopy(progress, { serverReady = false } = {}) {
+  if (!progress) return "";
+  if (progress.allClaimed) return "🎁 3·7·14·30일 확정 선물을 모두 받았어요";
+  const next = progress.next;
+  if (!next) return "";
+  if (next.state === "reached") {
+    return serverReady
+      ? `🎁 ${next.days}일 확정 선물이 도착했어요 · ${next.name}`
+      : `🎁 기록 ${next.days}일 달성 · 다음 확정 선물 ${next.name}`;
+  }
+  return `🎁 다음 확정 선물까지 ${next.remainingDays}일 · ${next.name}`;
 }
 
 export const DECORATION_RECIPE_CATALOG = Object.freeze([

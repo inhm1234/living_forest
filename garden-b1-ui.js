@@ -129,6 +129,19 @@
     if (goal && goal.parentNode !== row) row.appendChild(goal);
   }
 
+  /* ---------- A안 확정 선물 진행 칩 줄 (안내 칩 줄 바로 아래) ---------- */
+  function setupMilestoneRow() {
+    var hud = byId("b1Hud");
+    var milestoneRow = byId("gardenMilestoneRow");
+    var infoRow = byId("b1InfoRow");
+    if (!hud || !milestoneRow || milestoneRow.parentNode === hud) return;
+    if (infoRow && infoRow.parentNode === hud) {
+      infoRow.insertAdjacentElement("afterend", milestoneRow);
+    } else {
+      hud.appendChild(milestoneRow);
+    }
+  }
+
   /* ---------- 특별친구 정보 팝오버 자리(헤더 슬롯이 숨어도 뜨도록 HUD로 옮김) ---------- */
   function syncSpecialSlot() {
     var holder = byId("b1SpecialSlot");
@@ -387,6 +400,7 @@
         pending = false;
         orderTools();
         setupInfoRow();
+        setupMilestoneRow();
         setupMenuSheet();
         syncSpecialSlot();
         syncOotDot();
@@ -401,6 +415,7 @@
             if (node.nodeType !== 1) continue;
             if (
               node.id === "forestDailyChip" ||
+              node.id === "gardenMilestoneRow" ||
               node.id === "forestSoundToggle" ||
               node.id === "forestHudTools" ||
               node.classList.contains("forest-daily-row") ||
@@ -432,6 +447,7 @@
     setupPills();
     orderTools();
     setupInfoRow();
+    setupMilestoneRow();
     setupActions();
     setupMenuSheet();
     bindMenuSheet();

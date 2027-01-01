@@ -4,7 +4,7 @@
  * 오늘의 안부 편지를 물고 와서 작은 선택형 답장을 받아가는 싱글 친화형 편지 루프입니다.
  *
  * - 하루 1통, 답장하지 않은 편지는 다음 편이 오기 전까지 그대로 기다립니다.
- * - 답장하면 보유하지 않은 기본 장식 1개(또는 조합 재료 조각)를 선물로 물어다 줍니다.
+ * - 답장하면 보유하지 않은 기본 장식 1개(또는 숲의 기념 조각 — 추억처럼 모아 두는 조각, 조합 재료 아님)를 선물로 물어다 줍니다.
  *   선물은 브라우저 localStorage에만 남고, 로그인 사용자의 DB에는 어떤 쓰기도 하지 않습니다.
  * - 답장 순간 window에 todayforest:garden-letter-sent 이벤트를 보내
  *   작업실 포인트 연동(+5P, blog-points-link.js)이 기존 편지와 같은 방식으로 적립됩니다.
@@ -175,7 +175,7 @@
     },
   ];
 
-  // 기본 장식 12종 (decoration-recipes.js BASIC_DECORATION_ITEM_KEYS와 같은 순서·배치 슬롯입니다).
+  // 기본 장식 16종 (decoration-recipes.js BASIC_DECORATION_ITEM_KEYS와 같은 순서·배치 슬롯입니다).
   var BASIC_GIFTS = [
     { itemKey: "pink_wildflower", name: "분홍 들꽃", asset: "assets/decorations/pink-wildflower-wc.webp", slot: "front_bed_left", detail: "작은 들꽃이 나무 가까이에 피었어요." },
     { itemKey: "white_daisies", name: "하얀 데이지", asset: "assets/decorations/white-daisies-wc.webp", slot: "front_bed_right", detail: "하얀 데이지가 풀밭에 조용히 머물러요." },
@@ -189,6 +189,11 @@
     { itemKey: "forest_ribbon", name: "숲 리본", asset: "assets/decorations/forest-ribbon-wc.webp", slot: "low_branch_right", detail: "바람에 살랑이는 리본이 정원을 꾸며줘요." },
     { itemKey: "firefly_jar", name: "반딧불 병", asset: "assets/decorations/firefly-jar-wc.webp", slot: "back_garden_left", detail: "작은 빛들이 유리병 안에서 조용히 반짝여요." },
     { itemKey: "little_sign", name: "작은 표지판", asset: "assets/decorations/little-sign-wc.webp", slot: "back_garden_right", detail: "숲길을 가리키는 작은 표지판이 세워졌어요." },
+    // V3(2027-01-01): 매일 기본 장식 4종 추가 (12 → 16종)
+    { itemKey: "acorn_mug", name: "도토리 찻잔", asset: "assets/decorations/acorn-mug-wc.webp", slot: "back_garden_left", detail: "따뜻한 차가 담긴 도토리 찻잔이 숲 티타임을 기다려요." },
+    { itemKey: "stone_stepping", name: "조약돌 디딤돌", asset: "assets/decorations/stone-stepping-wc.webp", slot: "path_left", detail: "조약돌 디딤돌이 정원 길을 조용히 이어 줘요." },
+    { itemKey: "paper_windmill", name: "종이 바람개비", asset: "assets/decorations/paper-windmill-wc.webp", slot: "back_garden_right", detail: "바람이 불 때마다 종이 바람개비가 빙글 돌아요." },
+    { itemKey: "mini_bench", name: "작은 나무 벤치", asset: "assets/decorations/mini-bench-wc.webp", slot: "meadow_right", detail: "잠시 쉬어 가는 작은 나무 벤치가 놓였어요." },
   ];
 
   var state = {
@@ -560,8 +565,8 @@
     var isFragment = reward.type === "fragment";
     var rewardMarkup = isFragment
       ? '<div class="animal-letter-reward-art is-fragment" aria-hidden="true">🍃</div>' +
-        '<strong class="animal-letter-reward-name">조합 재료 조각 +1</strong>' +
-        '<p class="animal-letter-reward-detail">기본 장식을 모두 모아, 작은 조합 재료 조각을 선물로 챙겨왔어요. (모은 조각 ' + Number(reward.fragmentTotal || 1) + '개)</p>'
+        '<strong class="animal-letter-reward-name">숲의 기념 조각 +1</strong>' +
+        '<p class="animal-letter-reward-detail">기본 장식을 모두 모아, 작은 숲의 기념 조각을 선물로 챙겨왔어요. 기념 조각은 추억처럼 모아 두는 조각이에요. (모은 기념 조각 ' + Number(reward.fragmentTotal || 1) + '개)</p>'
       : '<div class="animal-letter-reward-art" aria-hidden="true"><img src="' + escapeHtml(reward.asset || "") + '" alt="" /></div>' +
         '<strong class="animal-letter-reward-name">' + escapeHtml(reward.name || "작은 선물") + '</strong>' +
         '<p class="animal-letter-reward-detail">' + escapeHtml(reward.detail || "정원에 살며시 자리를 잡았어요.") + '</p>';
@@ -698,7 +703,7 @@
     showToast(
       reward.type === "decoration"
         ? "🌿 " + (FRIENDS[letter.animalKind] || FRIENDS.bird).name + "가 「" + reward.name + "」" + objectParticle(reward.name) + " 물어다 줬어요!"
-        : "🌿 " + (FRIENDS[letter.animalKind] || FRIENDS.bird).name + "가 조합 재료 조각을 물어다 줬어요!"
+        : "🌿 " + (FRIENDS[letter.animalKind] || FRIENDS.bird).name + "가 숲의 기념 조각을 물어다 줬어요!"
     );
     sync();
   }

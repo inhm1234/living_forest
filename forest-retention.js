@@ -2,7 +2,7 @@
  * 오늘의숲 · 계절·도감 재방문 장치 (forest-retention.js) v1
  *
  * - 새 DB 테이블·서버 요청 0. 기존 정원 스냅샷(window.__todayForestGetGardenSnapshot)과
- *   기본 장식 카탈로그(12종 + 특별장식 6종 = 18종)만으로 동작합니다.
+ *   기본 장식 카탈로그(16종 + 특별장식 6종 = 22종)만으로 동작합니다.
  * - ① B-1 메뉴 시트 상단: 「오늘의 숲 도감」 미니 스트립
  *      ❄️ 12월 · 비 내리는 겨울 숲 / 작은 것 13/18 수집 / 다음 수집 힌트 /
  *      💛 모두의 숲에 마음 스탬프를 하나 남기면 내 나무가 더 반가워요(→ 모두의 숲 열기)
@@ -29,7 +29,12 @@
     { key: "branch_letter", name: "낮은 가지의 봉투" },
     { key: "forest_ribbon", name: "숲 리본" },
     { key: "firefly_jar", name: "반딧불 병" },
-    { key: "little_sign", name: "작은 표지판" }
+    { key: "little_sign", name: "작은 표지판" },
+    // V3(2027-01-01): 매일 기본 장식 4종 추가 (12 → 16종)
+    { key: "acorn_mug", name: "도토리 찻잔" },
+    { key: "stone_stepping", name: "조약돌 디딤돌" },
+    { key: "paper_windmill", name: "종이 바람개비" },
+    { key: "mini_bench", name: "작은 나무 벤치" }
   ];
 
   var CRAFTED = [

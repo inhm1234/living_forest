@@ -1,6 +1,11 @@
 -- TODAYFOREST DECORATION RECIPES V2 (2027-01-01)
 -- 🧪 특별장식 조합 레시피 3 → 6종 · 운영 DB 데이터 INSERT 전용 (스키마 변경 0 · 함수 교체 0)
 --
+--  ※ 2027-01-01 3/4 배포부터는 이 파일 대신
+--     docs/database/SQL_DAILY_DECORATIONS_AND_MILESTONES_V1.sql 하나만 실행하면 됩니다.
+--     (V1 파일이 이 V2 내용을 포함하고, 자유 재료 목록도 새 기본 장식 16종으로 갱신합니다.
+--      V1 실행 뒤에 이 V2 파일을 다시 실행하면 자유 재료가 기본 12종으로 되돌아갑니다.)
+--
 --  ▶ Supabase SQL Editor에 이 파일을 붙여 넣고 한 번 실행하면 됩니다. (여러 번 실행해도 안전 — idempotent)
 --  ▶ 바꾸는 것:
 --       1) public.garden_decoration_items   3행 (item_kind = 'recipe_result')  — 조합 결과물

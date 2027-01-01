@@ -208,6 +208,14 @@
     // 정적 소품 — 움직이지 않고 햇빛만 일렁임
     mossy_round_rock: { kind: "static", dur: [9, 13] },
     little_sign: { kind: "static", dur: [8, 12] },
+    // V3(2027-01-01) 새 기본 장식 4종
+    // 도토리 찻잔 — 따뜻한 김 점이 피어오르는 온기
+    acorn_mug: { kind: "warm", dur: [6.2, 8.4], motes: 2 },
+    // 조약돌 디딤돌 · 작은 나무 벤치 — 정적 소품
+    stone_stepping: { kind: "static", dur: [11, 15] },
+    mini_bench: { kind: "static", dur: [9, 13] },
+    // 종이 바람개비 — 꽃처럼 밑동을 축으로 산들바람에 살랑
+    paper_windmill: { kind: "flower", amp: [2.6, 3.6], dur: [3.2, 4.6] },
     crafted_mossy_path: { kind: "static", dur: [10, 14] },
     crafted_forest_mailbox: { kind: "static", dur: [9, 13] },
   };
@@ -222,6 +230,7 @@
     amber_mushroom: [[30, 26, 2.8], [66, 22, 2.6]],
     mushroom_pair: [[35, 22, 2.8], [68, 38, 2.5]],
     leafy_pile: [[38, 46, 5.2], [62, 40, 4.6]],
+    acorn_mug: [[50, 26, 3.0], [58, 36, 2.4]],
     __default: [[24, 30, 3.2], [70, 26, 3.0], [48, 18, 2.8], [60, 60, 2.8]],
   };
 

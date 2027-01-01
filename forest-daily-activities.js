@@ -3,8 +3,8 @@
  *
  * ① 오늘의 정원 미션 3가지 (📋 오늘의 숲 칩 → 체크리스트 시트)
  *    1. 나무 쓰다듬기  2. 동물 친구 편지 답장하기  3. 오늘의 마음 한 줄 남기기
- *    - 3개를 모두 마치면 축하 연출 + 조합 재료 조각 1개 (로컬 저장)
- * ② 하루 1회 「오늘의 숲 씨앗」 뽑기 — 따뜻한 숲 한마디 + 기분 팁 + 재료 조각 1개
+ *    - 3개를 모두 마치면 축하 연출 + 숲의 기념 조각 1개 (로컬 저장 · 추억처럼 모아 두는 조각, 조합 재료 아님)
+ * ② 하루 1회 「오늘의 숲 씨앗」 뽑기 — 따뜻한 숲 한마디 + 기분 팁 + 숲의 기념 조각 1개
  * ③ 원오브텐(1/10) 바로가기 — 🎲 원오브텐 한 판
  *
  * - 서버(DB)에는 아무것도 쓰지 않습니다. 모든 기록은 브라우저 localStorage에만 남고,
@@ -156,7 +156,8 @@
     } catch (e) { /* 저장이 막혀도 이번 화면의 진행은 이어집니다. */ }
   }
 
-  // 숲친구 편지(forest-letter-friend.js)가 쓰는 조합 재료 조각 지갑과 같은 곳에 +1 합니다.
+  // 숲친구 편지(forest-letter-friend.js)가 쓰는 '숲의 기념 조각' 지갑과 같은 곳에 +1 합니다.
+  // (특별장식 조합 재료는 보관함의 일반 장식이고, 이 조각은 추억처럼 모아 두는 기록용 조각입니다.)
   function addFragment(amount) {
     if (!state.scopeKey) return 0;
     var key = fragmentKeyFor(state.scopeKey);
@@ -244,7 +245,7 @@
       '<div class="forest-act-missions" id="forestDailyMissions"></div>' +
       '<div class="forest-act-reward hidden" id="forestDailyReward">' +
         '<p class="forest-act-reward-title"><span aria-hidden="true">🎉</span>오늘의 숲을 모두 돌봤어요!</p>' +
-        '<p id="forestDailyRewardText">조합 재료 조각 +1을 받았어요. 로그인했다면 오늘의 기록·편지 활동으로 작업실 포인트도 함께 쌓여요.</p>' +
+        '<p id="forestDailyRewardText">숲의 기념 조각 +1을 받았어요. 기념 조각은 모아 두는 추억 조각이고, 조합 재료는 보관함의 일반 장식을 써요. 로그인했다면 오늘의 기록·편지 활동으로 작업실 포인트도 함께 쌓여요.</p>' +
         '<div class="forest-act-reward-actions">' +
           '<button type="button" class="forest-act-mini-button" id="forestDailyRewardPoints">🌿 작업실 포인트 보기</button>' +
           '<button type="button" class="forest-act-mini-button" id="forestDailyRewardAlbum">📖 회고 카드 보기</button>' +
@@ -257,7 +258,7 @@
       '<div class="forest-act-seed-card">' +
         '<button type="button" class="forest-act-seed-button" id="forestSeedButton">' +
           '<span class="forest-act-seed-art" aria-hidden="true">🌰</span>' +
-          '<span class="forest-act-seed-copy"><b>오늘의 씨앗 뽑기</b><small>따뜻한 숲 한마디 + 기분 팁 + 재료 조각 1개</small></span>' +
+          '<span class="forest-act-seed-copy"><b>오늘의 씨앗 뽑기</b><small>따뜻한 숲 한마디 + 기분 팁 + 숲의 기념 조각 1개</small></span>' +
         '</button>' +
         '<div class="forest-act-seed-result hidden" id="forestSeedResult" role="status" aria-live="polite"></div>' +
       '</div>' +
@@ -359,7 +360,7 @@
 
   function celebrate(totalFragments) {
     spawnConfetti();
-    toast("🎉 오늘의 숲 미션 모두 완료! 조합 재료 조각 +1 (지금 " + totalFragments + "개)", 4600);
+    toast("🎉 오늘의 숲 미션 모두 완료! 숲의 기념 조각 +1 (지금 " + totalFragments + "개)", 4600);
     if (state.sheetOpen) {
       var reward = document.getElementById("forestDailyReward");
       if (reward) {
@@ -419,7 +420,7 @@
     if (window.TodayForestAmbience && typeof window.TodayForestAmbience.playSparkle === "function") {
       window.TodayForestAmbience.playSparkle();
     }
-    toast("🌰 오늘의 씨앗을 열었어요 · 조합 재료 조각 +1", 3200);
+    toast("🌰 오늘의 씨앗을 열었어요 · 숲의 기념 조각 +1", 3200);
     try {
       window.dispatchEvent(new CustomEvent("todayforest:daily-seed-opened", {
         detail: { dateKey: today, index: index, fragments: total },
@@ -471,8 +472,8 @@
       var rewardText = document.getElementById("forestDailyRewardText");
       if (rewardText) {
         rewardText.textContent = rewarded
-          ? "오늘의 보상으로 조합 재료 조각 +1을 받았어요. (지금 " + getFragments() + "개) 로그인했다면 오늘의 기록·편지 활동으로 작업실 포인트도 함께 쌓여요."
-          : "조합 재료 조각 +1을 받았어요. 로그인했다면 오늘의 기록·편지 활동으로 작업실 포인트도 함께 쌓여요.";
+          ? "오늘의 보상으로 숲의 기념 조각 +1을 받았어요. (지금 " + getFragments() + "개) 기념 조각은 추억처럼 모아 두는 조각이고, 조합 재료는 보관함의 일반 장식이에요. 로그인했다면 오늘의 기록·편지 활동으로 작업실 포인트도 함께 쌓여요."
+          : "숲의 기념 조각 +1을 받았어요. 조합 재료는 보관함의 일반 장식을 써요. 로그인했다면 오늘의 기록·편지 활동으로 작업실 포인트도 함께 쌓여요.";
       }
     }
 
@@ -490,7 +491,7 @@
         '<span class="forest-act-seed-icon" aria-hidden="true">' + message.icon + '</span>' +
         '<p class="forest-act-seed-line">' + escapeHtml(message.line) + '</p>' +
         '<p class="forest-act-seed-tip">' + escapeHtml(message.tip) + '</p>' +
-        '<span class="forest-act-seed-reward">🌿 조합 재료 조각 +1 · 지금 ' + getFragments() + '개</span>';
+        '<span class="forest-act-seed-reward">🌿 숲의 기념 조각 +1 · 지금 ' + getFragments() + '개</span>';
       seedResult.classList.remove("hidden");
       if (seedNote) seedNote.textContent = "오늘의 씨앗을 열었어요. 내일 새로운 씨앗이 기다리고 있어요.";
     } else if (seedResult) {

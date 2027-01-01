@@ -160,6 +160,7 @@ test("특별장식 조합 레시피 카탈로그가 기존 3종 + 새 3종(6종)
   const basicKeys = [
     "pink_wildflower", "white_daisies", "mushroom_pair", "mossy_round_rock", "amber_mushroom", "leafy_pile",
     "tiny_hedgehog", "tiny_squirrel", "branch_letter", "forest_ribbon", "firefly_jar", "little_sign",
+    "acorn_mug", "stone_stepping", "paper_windmill", "mini_bench",
   ];
   const newKeys = ["firefly_lantern_v1", "forest_mailbox_v1", "hedgehog_house_v1"];
   for (const recipe of recipes) {
@@ -181,6 +182,115 @@ test("특별장식 조합 레시피 카탈로그가 기존 3종 + 새 3종(6종)
   }
   expect(new Set(recipes.map((recipe) => recipe.required.join("+"))).size).toBe(6);
   expect(recipes.map((recipe) => recipe.sortOrder)).toEqual([10, 20, 30, 40, 50, 60]);
+
+  verify();
+});
+
+test("매일 기본 장식 4종과 A안 3·7·14·30일 확정 선물이 열린다", async ({ page }) => {
+  const verify = observePage(page);
+
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+
+  const data = await page.evaluate(async () => {
+    const mod = await import("/decoration-recipes.js");
+    return {
+      basics: mod.BASIC_DECORATION_ITEM_KEYS,
+      slots: mod.BASIC_DECORATION_PLACEMENT_SLOTS,
+      milestones: mod.DAILY_MILESTONES.map((m) => ({ days: m.days, itemKey: m.itemKey, badge: m.badge })),
+      progress: {
+        day2: mod.computeDailyMilestoneProgress({ totalDays: 2, claimedDays: [] }),
+        day3: mod.computeDailyMilestoneProgress({ totalDays: 3, claimedDays: [] }),
+        day5Claimed3: mod.computeDailyMilestoneProgress({ totalDays: 5, claimedDays: [3] }),
+        day30Some: mod.computeDailyMilestoneProgress({ totalDays: 30, claimedDays: [3, 7, 14] }),
+        day30All: mod.computeDailyMilestoneProgress({ totalDays: 30, claimedDays: [3, 7, 14, 30] }),
+      },
+      chips: {
+        waiting: mod.dailyMilestoneChipCopy(mod.computeDailyMilestoneProgress({ totalDays: 5, claimedDays: [3] }), { serverReady: true }),
+        reachedNoServer: mod.dailyMilestoneChipCopy(mod.computeDailyMilestoneProgress({ totalDays: 7, claimedDays: [3] }), { serverReady: false }),
+        reachedServer: mod.dailyMilestoneChipCopy(mod.computeDailyMilestoneProgress({ totalDays: 7, claimedDays: [3] }), { serverReady: true }),
+        complete: mod.dailyMilestoneChipCopy(mod.computeDailyMilestoneProgress({ totalDays: 40, claimedDays: [3, 7, 14, 30] }), { serverReady: true }),
+      },
+    };
+  });
+
+  // V3(2027-01-01): 매일 기본 장식 12 → 16종, 기존 12종과 key가 겹치지 않습니다.
+  expect(data.basics).toHaveLength(16);
+  expect(new Set(data.basics).size).toBe(16);
+  expect(data.basics.slice(12)).toEqual(["acorn_mug", "stone_stepping", "paper_windmill", "mini_bench"]);
+  const legacySlots = new Set([
+    "tree_base_left", "tree_base_right", "front_bed_left", "front_bed_right", "meadow_left", "meadow_right",
+    "path_left", "path_right", "low_branch_left", "low_branch_right", "back_garden_left", "back_garden_right",
+  ]);
+  for (const key of ["acorn_mug", "stone_stepping", "paper_windmill", "mini_bench"]) {
+    // DB placement_slot CHECK 제약(12종) 안의 기존 슬롯을 재사용해야 합니다.
+    expect(legacySlots.has(data.slots[key]), `${key} 슬롯`).toBeTruthy();
+  }
+  expect(Object.keys(data.slots)).toHaveLength(16);
+
+  // A안: 3·7·14·30일 확정 선물
+  expect(data.milestones).toEqual([
+    { days: 3, itemKey: "firefly_jar", badge: "3일 기념" },
+    { days: 7, itemKey: "acorn_mug", badge: "7일 기념" },
+    { days: 14, itemKey: "mini_bench", badge: "14일 기념" },
+    { days: 30, itemKey: "crafted_moonlit_mushroom_lamp", badge: "30일 기념" },
+  ]);
+  expect(data.progress.day2.next.days).toBe(3);
+  expect(data.progress.day2.next.remainingDays).toBe(1);
+  expect(data.progress.day2.claimable).toEqual([]);
+  expect(data.progress.day3.claimable.map((m) => m.days)).toEqual([3]);
+  expect(data.progress.day5Claimed3.next.days).toBe(7);
+  expect(data.progress.day5Claimed3.next.remainingDays).toBe(2);
+  expect(data.progress.day5Claimed3.next.state).toBe("waiting");
+  expect(data.progress.day30Some.claimable.map((m) => m.days)).toEqual([30]);
+  expect(data.progress.day30All.allClaimed).toBe(true);
+
+  // 칩 문구: SQL 적용 전에는 기록 달성만, 적용 후에만 '받기'를 안내합니다.
+  expect(data.chips.waiting).toEqual({ state: "waiting", text: "다음 확정 선물까지 2일 · 도토리 찻잔" });
+  expect(data.chips.reachedNoServer.state).toBe("reached");
+  expect(data.chips.reachedNoServer.text).toBe("기록 7일 달성 · 도토리 찻잔");
+  expect(data.chips.reachedServer.state).toBe("ready");
+  expect(data.chips.reachedServer.text).toBe("7일 확정 선물 도착 · 도토리 찻잔 받기");
+  expect(data.chips.complete).toEqual({ state: "complete", text: "확정 선물을 모두 받았어요" });
+
+  // 새 기본 장식 아트 4장: 수채화 투명 WebP, 각 30~80KB.
+  const arts = {
+    acorn_mug: "assets/decorations/acorn-mug-wc.webp",
+    stone_stepping: "assets/decorations/stone-stepping-wc.webp",
+    paper_windmill: "assets/decorations/paper-windmill-wc.webp",
+    mini_bench: "assets/decorations/mini-bench-wc.webp",
+  };
+  for (const [key, asset] of Object.entries(arts)) {
+    const assetResponse = await page.request.get("/" + asset);
+    expect(assetResponse.ok(), `${asset} 파일이 dist에 있어야 합니다.`).toBeTruthy();
+    const assetBody = await assetResponse.body();
+    expect(assetBody.subarray(0, 4).toString(), `${asset} 는 WebP여야 합니다.`).toBe("RIFF");
+    expect(assetBody.subarray(8, 12).toString(), `${asset} 는 WebP여야 합니다.`).toBe("WEBP");
+    expect(assetBody.length, `${asset} 용량`).toBeGreaterThan(30 * 1024);
+    expect(assetBody.length, `${asset} 용량`).toBeLessThanOrEqual(80 * 1024);
+  }
+
+  // 카탈로그·화면·SQL 연결 확인 (실제 지급은 운영 DB SQL 적용 뒤에만 켜집니다)
+  const appHtml = await (await page.request.get("/app.html")).text();
+  expect(appHtml).toContain("gardenMilestoneRow");
+  expect(appHtml).toContain("gardenMilestoneDialog");
+  expect(appHtml).toContain("foundItemRewardBadge");
+  expect(appHtml).toContain("garden-milestones.css");
+  const appJs = await (await page.request.get("/app.js?v=daily-v3-2027-01-01-1")).text();
+  expect(appJs).toContain("claim_my_garden_milestone_reward_v1");
+  expect(appJs).toContain("garden_decoration_milestones");
+  expect(appJs).toContain("acorn_mug");
+  expect(appJs).toContain("조합 재료로 쓸 수 있어요");
+  const codexJs = await (await page.request.get("/forest-codex.js?v=forest-codex-v1-8")).text();
+  expect(codexJs).toContain("acorn_mug");
+  const retentionJs = await (await page.request.get("/forest-retention.js?v=forest-retention-v3")).text();
+  expect(retentionJs).toContain("mini_bench");
+  // 죽은 화폐 문구 정리: '조합 재료 조각' → '숲의 기념 조각'
+  const dailyJs = await (await page.request.get("/forest-daily-activities.js?v=forest-daily-activities-v1-1")).text();
+  expect(dailyJs).toContain("숲의 기념 조각");
+  expect(dailyJs).not.toContain("조합 재료 조각");
+  const letterJs = await (await page.request.get("/forest-letter-friend.js?v=forest-letter-friend-v1-2")).text();
+  expect(letterJs).toContain("숲의 기념 조각");
+  expect(letterJs).not.toContain("조합 재료 조각");
 
   verify();
 });

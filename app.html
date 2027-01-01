@@ -10,8 +10,8 @@
   <link rel="preconnect" href="https://xdcsppaptcmgpvnzgoab.supabase.co" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
-  <link rel="modulepreload" href="app.js?v=recipes-v2-2027-01-01-1" />
-  <link rel="modulepreload" href="decoration-recipes.js?v=decoration-recipes-v2-2027-01-01-1" />
+  <link rel="modulepreload" href="app.js?v=daily-v3-2027-01-01-1" />
+  <link rel="modulepreload" href="decoration-recipes.js?v=decoration-recipes-v3-2027-01-01-1" />
   <meta name="theme-color" content="#eef1ff" />
   <meta name="color-scheme" content="light only" />
   <meta name="supported-color-schemes" content="light" />
@@ -75,13 +75,14 @@
   <link rel="stylesheet" href="forest-daily-activities.css?v=forest-daily-activities-v1-0" />
   <link rel="stylesheet" href="forest-album-card.css?v=forest-album-card-v1-0" />
   <link rel="stylesheet" href="forest-world.css?v=forest-world-v6-9" />
-  <link rel="stylesheet" href="garden-b1-ui.css?v=garden-b1-ui-v5" />
+  <link rel="stylesheet" href="garden-b1-ui.css?v=garden-b1-ui-v6" />
   <link rel="stylesheet" href="garden-alive.css?v=garden-alive-v5" />
   <link rel="stylesheet" href="garden-base-watercolor.css?v=garden-base-watercolor-v1" />
   <link rel="stylesheet" href="living-tree-rig.css?v=living-tree-2026-12-29-1" />
   <link rel="stylesheet" href="pwa-update.css?v=pwa-update-v1" />
   <link rel="stylesheet" href="onboarding-flow.css?v=onboarding-flow-v1" />
   <link rel="stylesheet" href="forest-retention.css?v=forest-retention-v1" />
+  <link rel="stylesheet" href="garden-milestones.css?v=garden-milestones-v1" />
   <script>
     // DEV 주소에서는 실제 GA4로 전송하지 않아 운영 통계를 섞지 않습니다.
     // 운영 루트(/)에 같은 파일을 반영하면 G-YC872G7MH1로 자동 전송됩니다.
@@ -403,6 +404,14 @@
       </button>
     </div>
 
+    <!-- DAILY MILESTONE A안: 3·7·14·30일 확정 선물까지 남은 날 진행 칩 -->
+    <div class="garden-milestone-row" id="gardenMilestoneRow" hidden>
+      <button class="garden-milestone-chip" id="gardenMilestoneChip" type="button" aria-haspopup="dialog" aria-controls="gardenMilestoneDialog">
+        <span class="garden-milestone-chip-icon" aria-hidden="true">🎁</span>
+        <span class="garden-milestone-chip-text" id="gardenMilestoneChipText"></span>
+      </button>
+    </div>
+
     <section class="garden-stage" id="gardenStage" aria-label="내 나무가 있는 정원">
       <div class="pastel-glow glow-one"></div>
       <div class="pastel-glow glow-two"></div>
@@ -510,10 +519,12 @@
             <img id="foundItemRewardImage" src="" alt="" />
           </span>
           <strong id="foundItemRewardName">작은 것</strong>
+          <span class="found-item-reward-badge" id="foundItemRewardBadge" hidden></span>
           <p id="foundItemRewardDetail"></p>
           <small id="foundItemRewardDestination"></small>
           <span class="found-item-reward-recipe-note" id="foundItemRewardRecipeNote" hidden></span>
           <button class="found-item-reward-recipe-action" id="foundItemRewardRecipeAction" type="button" hidden></button>
+          <span class="found-item-reward-milestone-note" id="foundItemRewardMilestoneNote" hidden></span>
           <div class="found-item-reward-actions" id="foundItemRewardActions" hidden>
             <button class="found-item-reward-action" id="foundItemRewardAction" type="button">정원 꾸미기로 확인하기</button>
             <button class="found-item-reward-dismiss" id="foundItemRewardDismiss" type="button">나중에 볼래요</button>
@@ -601,6 +612,7 @@
               <button class="garden-recipe-open" id="openDecorationRecipes" type="button">특별장식 만들기</button>
             </span>
           </div>
+          <p class="garden-inventory-milestone" id="gardenInventoryMilestone" hidden></p>
           <div class="garden-decorate-inventory-list" id="gardenDecorateInventoryList"></div>
         </section>
       </div>
@@ -616,6 +628,19 @@
           <button class="garden-recipe-close" id="decorationRecipeClose" type="button" aria-label="특별장식 만들기 닫기">×</button>
         </header>
         <div class="garden-recipe-dialog-body" id="decorationRecipeContent" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <div class="garden-milestone-backdrop" id="gardenMilestoneDialog" hidden>
+      <section class="garden-milestone-dialog" role="dialog" aria-modal="true" aria-labelledby="gardenMilestoneDialogTitle">
+        <header class="garden-milestone-dialog-head">
+          <span>
+            <small>FOREST MILESTONE</small>
+            <h2 id="gardenMilestoneDialogTitle">3·7·14·30일 확정 선물</h2>
+          </span>
+          <button class="garden-milestone-close" id="gardenMilestoneClose" type="button" aria-label="확정 선물 닫기">×</button>
+        </header>
+        <div class="garden-milestone-dialog-body" id="gardenMilestoneContent" aria-live="polite"></div>
       </section>
     </div>
 
@@ -1790,16 +1815,16 @@
   <script src="assets/garden/tree_growth_v2/tree-growth-stage-map.js?v=tree-growth-14-v1" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v2" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v2" defer></script>
-  <script type="module" src="app.js?v=recipes-v2-2027-01-01-1"></script>
+  <script type="module" src="app.js?v=daily-v3-2027-01-01-1"></script>
   <script src="living-tree-rig.js?v=living-tree-2026-12-28-3" defer></script>
   <script src="pwa-update.js?v=pwa-update-v1" defer></script>
   <script src="blog-points-link.js?v=blog-points-v2" defer></script>
-  <script src="forest-letter-friend.js?v=forest-letter-friend-v1-1" defer></script>
+  <script src="forest-letter-friend.js?v=forest-letter-friend-v1-2" defer></script>
   <script src="forest-ambience-sfx.js?v=forest-ambience-sfx-v1-1" defer></script>
-  <script src="forest-daily-activities.js?v=forest-daily-activities-v1-0" defer></script>
-  <script src="garden-b1-ui.js?v=garden-b1-ui-v3" defer></script>
+  <script src="forest-daily-activities.js?v=forest-daily-activities-v1-1" defer></script>
+  <script src="garden-b1-ui.js?v=garden-b1-ui-v4" defer></script>
   <script src="onboarding-flow.js?v=onboarding-flow-v1" defer></script>
-  <script src="forest-retention.js?v=forest-retention-v2" defer></script>
+  <script src="forest-retention.js?v=forest-retention-v3" defer></script>
   <script src="forest-album-card.js?v=forest-album-card-v1-0" defer></script>
   <script type="module" src="tree-animal-call.js?v=tree-call-decorate-fix-v2"></script>
   <script src="public-adfit.js?v=adsense-review-prep-v3" defer></script>
@@ -1808,7 +1833,7 @@
     // 초기 렌더 블로킹과 불필요한 선행 요청을 줄입니다.
     (function () {
       var lateModules = [
-        "forest-codex.js?v=forest-codex-v1-7",
+        "forest-codex.js?v=forest-codex-v1-8",
         "friend-connection-safety.js?v=friend-connection-safety-v1-2",
         "forest-unicorn-preview.js?v=forest-unicorn-preview-v1",
         "forest-friend-cinematic.js?v=operation-special-friend-v1-1",
@@ -1816,8 +1841,8 @@
         "oot-notifications.js?v=oot-push-v0-6-opt",
         "garden-life-motion.js?v=garden-life-motion-v0-6-0",
         "shared-tree-v2-motion.js?v=shared-tree-v2-motion-prod-v1-2",
-        "forest-world.js?v=forest-world-v6-10",
-        "garden-alive.js?v=garden-alive-v5",
+        "forest-world.js?v=forest-world-v6-11",
+        "garden-alive.js?v=garden-alive-v6",
         "world3d-boot.js?v=world3d-v15"
       ];
       function loadNext(index) {

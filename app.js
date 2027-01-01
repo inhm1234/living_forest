@@ -11,7 +11,11 @@ import {
   computeGardenGoalChip,
   computeRewardRecipeHint,
   recipeAvailableByServerList,
-} from "./decoration-recipes.js?v=decoration-recipes-v2-2027-01-01-1";
+  dailyMilestoneForDays,
+  computeDailyMilestoneProgress,
+  dailyMilestoneChipCopy,
+  dailyMilestoneNoteCopy,
+} from "./decoration-recipes.js?v=decoration-recipes-v3-2027-01-01-1";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -294,6 +298,27 @@ const foundItemCatalog = {
     name: "작은 표지판",
     detail: "숲길을 가리키는 작은 표지판이 세워졌어요.",
     asset: "assets/decorations/little-sign-wc.webp",
+  },
+  // V3(2027-01-01): 매일 기본 장식 4종 추가.
+  acorn_mug: {
+    name: "도토리 찻잔",
+    detail: "따뜻한 차가 담긴 도토리 찻잔이 숲 티타임을 기다려요.",
+    asset: "assets/decorations/acorn-mug-wc.webp",
+  },
+  stone_stepping: {
+    name: "조약돌 디딤돌",
+    detail: "조약돌 디딤돌이 정원 길을 조용히 이어 줘요.",
+    asset: "assets/decorations/stone-stepping-wc.webp",
+  },
+  paper_windmill: {
+    name: "종이 바람개비",
+    detail: "바람이 불 때마다 종이 바람개비가 빙글 돌아요.",
+    asset: "assets/decorations/paper-windmill-wc.webp",
+  },
+  mini_bench: {
+    name: "작은 나무 벤치",
+    detail: "잠시 쉬어 가는 작은 나무 벤치가 놓였어요.",
+    asset: "assets/decorations/mini-bench-wc.webp",
   },
   // 레시피 결과물도 일반 장식과 같은 배치·보관 흐름을 사용합니다.
   // 결과 메타데이터는 decoration-recipes.js에서 관리해 레시피 추가 시 앱 본체 수정을 줄입니다.
@@ -1061,12 +1086,21 @@ const els = {
   foundItemRewardActions: $("#foundItemRewardActions"),
   foundItemRewardAction: $("#foundItemRewardAction"),
   foundItemRewardDismiss: $("#foundItemRewardDismiss"),
+  foundItemRewardBadge: $("#foundItemRewardBadge"),
+  foundItemRewardMilestoneNote: $("#foundItemRewardMilestoneNote"),
   foundItemHintKicker: $("#foundItemHintKicker"),
   foundItemHintText: $("#foundItemHintText"),
   gardenGoalRow: $("#gardenGoalRow"),
   gardenGoalChip: $("#gardenGoalChip"),
   gardenGoalChipIcon: $("#gardenGoalChipIcon"),
   gardenGoalChipText: $("#gardenGoalChipText"),
+  gardenMilestoneRow: $("#gardenMilestoneRow"),
+  gardenMilestoneChip: $("#gardenMilestoneChip"),
+  gardenMilestoneChipText: $("#gardenMilestoneChipText"),
+  gardenMilestoneDialog: $("#gardenMilestoneDialog"),
+  gardenMilestoneClose: $("#gardenMilestoneClose"),
+  gardenMilestoneContent: $("#gardenMilestoneContent"),
+  gardenInventoryMilestone: $("#gardenInventoryMilestone"),
   gardenDecorateControls: $("#gardenDecorateControls"),
   openGardenDecorate: $("#openGardenDecorate"),
   gardenDecorateEditActions: $("#gardenDecorateEditActions"),
@@ -2691,6 +2725,8 @@ async function fetchGardenCoreState() {
     gardenSecondaryLoadedForUser = "";
     window.__todayForestProfileTreeSpecies = "";
     serverDecorationRecipeKeys = null;
+    dailyMilestoneServerReady = false;
+    dailyMilestoneClaims = [];
     state = cloneDefault();
     publishSpecialFriendJourneyState();
     return;
@@ -2702,13 +2738,19 @@ async function fetchGardenCoreState() {
 
   // 첫 화면에 필요한 핵심 데이터만 먼저 읽습니다: 프로필, 마음 기록, 정원의 발견물.
   // 특별장식 레시피 활성 목록(운영 DB 기준)도 함께 읽되, 실패해도 정원 화면은 그대로 그립니다.
-  const [profileResult, recordsResult, foundItemsResult, recipeKeysResult] = await Promise.all([
+  // 확정 선물(3·7·14·30일) 받은 기록도 함께 읽고, 테이블이 아직 없으면(SQL 적용 전) 지급 RPC를 쓰지 않습니다.
+  const [profileResult, recordsResult, foundItemsResult, recipeKeysResult, milestoneClaimsResult] = await Promise.all([
     loadMyGardenProfile(),
     loadMyGardenRecords(),
     loadFoundGardenItems(),
     loadServerDecorationRecipeKeys(),
+    loadGardenMilestoneClaims(),
   ]);
   if (recipeKeysResult) serverDecorationRecipeKeys = recipeKeysResult;
+  if (milestoneClaimsResult) {
+    dailyMilestoneServerReady = Boolean(milestoneClaimsResult.ready);
+    dailyMilestoneClaims = milestoneClaimsResult.claims || [];
+  }
 
   // 내 정원의 기본 정보와 기록은 핵심 데이터라서 실패를 화면에 알려야 합니다.
   if (profileResult.error) throw profileResult.error;
@@ -3011,6 +3053,8 @@ async function loadGardenState() {
   if (isFirstDayQaMode()) return;
   if (!currentUser) {
     serverDecorationRecipeKeys = null;
+    dailyMilestoneServerReady = false;
+    dailyMilestoneClaims = [];
     state = cloneDefault();
     publishSpecialFriendJourneyState();
     return;
@@ -3070,6 +3114,7 @@ async function hydrateGardenForCurrentUser() {
 
     renderAuthUI();
     renderAll();
+    void syncDailyMilestoneRewards({ announce: true });
 
     const sharedTreeUrlPending = Boolean(sharedTreeIdFromUrl() || togetherForestFriendIdFromUrl());
     if (sharedTreeUrlPending) {
@@ -4848,6 +4893,298 @@ function decorationRecipeAvailable(recipe) {
   return recipeAvailableByServerList(recipe, serverDecorationRecipeKeys);
 }
 
+// DAILY MILESTONE REWARDS A안 (3·7·14·30일 확정 선물) ----------------------
+// 누적 기록 일수(KST 서로 다른 기록 날짜 수)가 3·7·14·30일에 닿으면 약속한 장식을 한 번씩 선물합니다.
+// 운영 DB의 garden_decoration_milestones 테이블을 읽지 못하면(SQL 적용 전) 지급 RPC를 부르지 않고
+// 진행도만 보여 줍니다. 아이템이 지급된 것처럼 보여 주는 가짜 상태는 만들지 않습니다.
+let dailyMilestoneClaims = [];
+let dailyMilestoneServerReady = false;
+let dailyMilestoneClaimInFlight = false;
+let dailyMilestoneSyncPending = false;
+let dailyMilestoneReturnFocus = null;
+
+async function loadGardenMilestoneClaims() {
+  if (!currentUser) return { ready: false, claims: [] };
+  try {
+    const { data, error } = await supabase
+      .from("garden_decoration_milestones")
+      .select("milestone_days, item_key, found_item_id, claimed_at")
+      .eq("user_id", currentUser.id);
+    if (error) {
+      // SQL 적용 전에는 테이블이 없어 실패합니다 → 지급 RPC를 쓰지 않고 진행도만 보여 줍니다.
+      console.warn("TodayForest milestone claims load skipped:", error);
+      return { ready: false, claims: [] };
+    }
+    return {
+      ready: true,
+      claims: (Array.isArray(data) ? data : []).map((row) => ({
+        days: Number(row?.milestone_days) || 0,
+        itemKey: row?.item_key || "",
+        foundItemId: row?.found_item_id ? String(row.found_item_id) : "",
+        claimedAt: row?.claimed_at || "",
+      })).filter((claim) => claim.days > 0),
+    };
+  } catch (error) {
+    console.warn("TodayForest milestone claims load failed:", error);
+    return { ready: false, claims: [] };
+  }
+}
+
+function gardenRecordedDayCount() {
+  // 서버 마일스톤과 같은 기준: KST 날짜로 서로 다른 기록 일수 (누적, 하루 놓쳐도 줄지 않음).
+  return recordsByDateKey(state.records || []).size;
+}
+
+function currentDailyMilestoneProgress() {
+  return computeDailyMilestoneProgress({
+    totalDays: gardenRecordedDayCount(),
+    claimedDays: dailyMilestoneClaims.map((claim) => Number(claim.days)),
+  });
+}
+
+function dailyMilestoneVisual(milestone) {
+  const catalogItem = foundItemCatalog[milestone?.itemKey];
+  return {
+    name: catalogItem?.name || milestone?.name || "",
+    asset: catalogItem?.asset || "",
+    detail: catalogItem?.detail || milestone?.description || "",
+  };
+}
+
+function dailyMilestoneUiAllowed() {
+  return Boolean(currentUser) && !guestPreviewActive && !isFirstDayQaMode() && !isTutorialSandboxPreview();
+}
+
+function renderGardenMilestoneDialog() {
+  if (!els.gardenMilestoneDialog || els.gardenMilestoneDialog.hidden || !els.gardenMilestoneContent) return;
+  const progress = currentDailyMilestoneProgress();
+  const rows = progress.milestones.map((milestone) => {
+    const visual = dailyMilestoneVisual(milestone);
+    const statusText = milestone.state === "claimed"
+      ? "받았어요 ✓"
+      : milestone.state === "reached"
+        ? (dailyMilestoneServerReady ? "받을 수 있어요" : "기록 달성")
+        : `${milestone.remainingDays}일 남음`;
+    const badge = milestone.state === "claimed" ? "is-claimed" : milestone.state === "reached" ? "is-reached" : "is-waiting";
+    const claimButton = milestone.state === "reached" && dailyMilestoneServerReady
+      ? `<button class="garden-milestone-claim" type="button" data-milestone-claim="${milestone.days}"${dailyMilestoneClaimInFlight ? " disabled" : ""}>${escapeHTML(visual.name)} 받기</button>`
+      : "";
+    return `
+      <article class="garden-milestone-card ${badge}" data-milestone-days="${milestone.days}" data-milestone-state="${milestone.state}">
+        <span class="garden-milestone-art" aria-hidden="true"><img src="${escapeAttr(visual.asset)}" alt="" /></span>
+        <span class="garden-milestone-copy">
+          <span class="garden-milestone-card-top">
+            <b class="garden-milestone-days">${milestone.days}일</b>
+            <em class="garden-milestone-status">${statusText}</em>
+          </span>
+          <strong class="garden-milestone-name">${escapeHTML(visual.name)}</strong>
+          <p class="garden-milestone-desc">${escapeHTML(milestone.description)}</p>
+          ${claimButton}
+        </span>
+      </article>
+    `;
+  }).join("");
+  const footNote = dailyMilestoneServerReady
+    ? "이미 가진 장식이 또 오면 보관함에 하나 더 쌓이고, 특별장식 조합 재료로 쓸 수 있어요."
+    : "지금은 기록만 세고 있어요. 확정 선물 지급이 열리면 그동안 쌓인 기록만큼 한 번에 도착해요.";
+  els.gardenMilestoneContent.innerHTML = `
+    <p class="garden-milestone-intro">하루 놓쳐도 괜찮아요. 지금까지 마음을 남긴 날이 <b>${progress.totalDays}일</b> 모였어요. 3·7·14·30일에 닿으면 약속한 선물이 도착해요.</p>
+    <div class="garden-milestone-list">${rows}</div>
+    <p class="garden-milestone-foot">${escapeHTML(footNote)}</p>
+  `;
+}
+
+function renderDailyMilestoneUI() {
+  const allowed = dailyMilestoneUiAllowed();
+  const progress = allowed ? currentDailyMilestoneProgress() : null;
+  const copy = progress ? dailyMilestoneChipCopy(progress, { serverReady: dailyMilestoneServerReady }) : { state: "hidden", text: "" };
+  if (els.gardenMilestoneRow) els.gardenMilestoneRow.hidden = !allowed || copy.state === "hidden";
+  if (els.gardenMilestoneChip) {
+    els.gardenMilestoneChip.dataset.milestoneState = copy.state;
+    els.gardenMilestoneChip.setAttribute(
+      "aria-label",
+      `확정 선물 ${copy.text} · 3·7·14·30일 확정 선물 보기`
+    );
+  }
+  if (els.gardenMilestoneChipText) els.gardenMilestoneChipText.textContent = copy.text;
+
+  if (els.gardenInventoryMilestone) {
+    if (!allowed || !progress) {
+      els.gardenInventoryMilestone.hidden = true;
+      els.gardenInventoryMilestone.textContent = "";
+    } else {
+      const note = dailyMilestoneNoteCopy(progress, { serverReady: dailyMilestoneServerReady });
+      els.gardenInventoryMilestone.hidden = !note;
+      els.gardenInventoryMilestone.textContent = note;
+    }
+  }
+  if (!els.gardenMilestoneDialog?.hidden) renderGardenMilestoneDialog();
+}
+
+function closeGardenMilestoneDialog({ restoreFocus = true } = {}) {
+  if (!els.gardenMilestoneDialog || els.gardenMilestoneDialog.hidden) return;
+  els.gardenMilestoneDialog.hidden = true;
+  document.body.classList.remove("is-garden-milestone-open");
+  if (restoreFocus && dailyMilestoneReturnFocus?.isConnected) {
+    dailyMilestoneReturnFocus.focus({ preventScroll: true });
+  }
+  dailyMilestoneReturnFocus = null;
+}
+
+function openGardenMilestoneDialog() {
+  if (!els.gardenMilestoneDialog) return;
+  if (!dailyMilestoneUiAllowed()) {
+    showToast("카카오로 시작하면 기록이 쌓일수록 3·7·14·30일 확정 선물이 도착해요.");
+    return;
+  }
+  dailyMilestoneReturnFocus = document.activeElement;
+  els.gardenMilestoneDialog.hidden = false;
+  document.body.classList.add("is-garden-milestone-open");
+  renderGardenMilestoneDialog();
+  window.requestAnimationFrame(() => els.gardenMilestoneClose?.focus({ preventScroll: true }));
+}
+
+async function claimDailyMilestoneReward(days) {
+  if (!currentUser || dailyMilestoneClaimInFlight || !dailyMilestoneServerReady) return null;
+  const milestoneDays = Number(days);
+  if (!dailyMilestoneForDays(milestoneDays)) return null;
+  dailyMilestoneClaimInFlight = true;
+  try {
+    const { data, error } = await supabase.rpc("claim_my_garden_milestone_reward_v1", { p_days: milestoneDays });
+    if (error) {
+      console.warn("TodayForest milestone reward claim skipped:", error);
+      const message = String(error?.message || "");
+      if (error?.code === "PGRST202" || /claim_my_garden_milestone_reward_v1|Could not find the function/i.test(message)) {
+        // 함수가 아직 없는 DB에서는 지급 기능만 꺼 두고 진행도는 계속 보여 줍니다.
+        dailyMilestoneServerReady = false;
+      }
+      return null;
+    }
+    const payload = Array.isArray(data) ? data[0] : data;
+    if (!payload || payload.ok === false || !payload.item_key || !foundItemCatalog[payload.item_key]) return null;
+    const claimedDays = Number(payload.milestone_days || milestoneDays);
+    const claim = {
+      days: claimedDays,
+      itemKey: payload.item_key,
+      foundItemId: payload.item_id ? String(payload.item_id) : "",
+      claimedAt: payload.found_at || "",
+    };
+    const existingClaimIndex = dailyMilestoneClaims.findIndex((entry) => Number(entry.days) === claimedDays);
+    if (existingClaimIndex >= 0) dailyMilestoneClaims.splice(existingClaimIndex, 1, claim);
+    else dailyMilestoneClaims.push(claim);
+    if (!payload.duplicate && payload.item_id) {
+      const nextItem = {
+        id: payload.item_id,
+        recordId: payload.record_id || "",
+        itemKey: payload.item_key,
+        placementSlot: payload.placement_slot || "front_bed_left",
+        positionX: null,
+        positionY: null,
+        storageState: normalizedFoundItemStorageState(payload.storage_state),
+        foundAt: payload.found_at || new Date().toISOString(),
+        fromMilestone: claimedDays,
+      };
+      const existingItemIndex = (state.foundItems || []).findIndex((item) => String(item.id) === String(nextItem.id));
+      if (existingItemIndex >= 0) state.foundItems.splice(existingItemIndex, 1, nextItem);
+      else (state.foundItems || (state.foundItems = [])).push(nextItem);
+    }
+    return {
+      days: claimedDays,
+      itemKey: payload.item_key,
+      itemId: payload.item_id ? String(payload.item_id) : "",
+      storageState: normalizedFoundItemStorageState(payload.storage_state),
+      duplicate: Boolean(payload.duplicate),
+    };
+  } catch (error) {
+    console.warn("TodayForest milestone reward claim failed:", error);
+    return null;
+  } finally {
+    dailyMilestoneClaimInFlight = false;
+  }
+}
+
+async function syncDailyMilestoneRewards({ announce = true } = {}) {
+  if (!dailyMilestoneUiAllowed()) {
+    renderDailyMilestoneUI();
+    return [];
+  }
+  if (!dailyMilestoneServerReady || dailyMilestoneClaimInFlight) {
+    renderDailyMilestoneUI();
+    return [];
+  }
+  const userId = currentUser.id;
+  const claimedNow = [];
+  const progress = currentDailyMilestoneProgress();
+  for (const milestone of progress.claimable) {
+    if (!currentUser || currentUser.id !== userId) break;
+    const result = await claimDailyMilestoneReward(milestone.days);
+    if (!result) break; // RPC 실패·미준비 → 가짜 지급 없이 멈춥니다.
+    if (!result.duplicate) claimedNow.push({ milestone, result });
+  }
+  if (claimedNow.length) {
+    renderFoundItems();
+    if (announce) {
+      const last = claimedNow[claimedNow.length - 1];
+      const item = (state.foundItems || []).find((entry) => String(entry.id) === String(last.result.itemId));
+      if (item) {
+        showFoundItemRewardReveal(item, {
+          milestoneDays: last.milestone.days,
+          alreadyOwnedSameType: last.result.storageState === FOUND_ITEM_STORAGE.INVENTORY,
+          milestoneBatchCount: claimedNow.length,
+        });
+      }
+    }
+  }
+  renderDailyMilestoneUI();
+  return claimedNow;
+}
+
+async function handleGardenMilestoneChipClick() {
+  if (!dailyMilestoneUiAllowed()) {
+    openGardenMilestoneDialog();
+    return;
+  }
+  const progress = currentDailyMilestoneProgress();
+  if (dailyMilestoneServerReady && progress.claimable.length && !dailyMilestoneClaimInFlight) {
+    const claimedNow = await syncDailyMilestoneRewards({ announce: true });
+    if (claimedNow.length) return;
+  }
+  openGardenMilestoneDialog();
+}
+
+function handleGardenMilestoneDialogClick(event) {
+  if (!els.gardenMilestoneDialog) return;
+  if (event.target === els.gardenMilestoneDialog || event.target.closest("#gardenMilestoneClose")) {
+    closeGardenMilestoneDialog();
+    return;
+  }
+  const claimButton = event.target.closest?.("[data-milestone-claim]");
+  if (claimButton) {
+    void syncDailyMilestoneRewards({ announce: true }).then(() => renderGardenMilestoneDialog());
+  }
+}
+
+// 일일 보상 카드가 닫힌 뒤에야 새로 달성한 확정 선물을 확인시켜 줍니다(카드가 서로 겹치지 않게).
+function requestDailyMilestoneSyncAfterReveal() {
+  if (!dailyMilestoneUiAllowed()) return;
+  const progress = currentDailyMilestoneProgress();
+  if (!dailyMilestoneServerReady || !progress.claimable.length) {
+    renderDailyMilestoneUI();
+    return;
+  }
+  dailyMilestoneSyncPending = true;
+}
+
+function flushPendingDailyMilestoneSync() {
+  if (!dailyMilestoneSyncPending) return;
+  if (gardenDecorateMode) {
+    window.setTimeout(flushPendingDailyMilestoneSync, 1200);
+    return;
+  }
+  dailyMilestoneSyncPending = false;
+  window.setTimeout(() => { void syncDailyMilestoneRewards({ announce: true }); }, 280);
+}
+
 async function refreshServerDecorationRecipeKeys({ rerender = false } = {}) {
   const keys = await loadServerDecorationRecipeKeys();
   if (!currentUser) return;
@@ -5196,6 +5533,7 @@ function renderGardenGoalChip() {
               : "특별장식 재료 확인하기";
   els.gardenGoalChip.setAttribute("aria-label", `${goal.text}${/[.!?]$/.test(goal.text) ? " " : ". "}${actionLabel}`);
   els.gardenGoalChip.hidden = false;
+  renderDailyMilestoneUI();
 }
 
 function openGardenRecipeFromGoal(recipeKey, { confirm = false, prepare = false } = {}) {
@@ -5734,7 +6072,8 @@ function hideFoundItemRewardReveal() {
     if (!els.foundItemRewardReveal?.classList.contains("is-visible")) {
       els.foundItemRewardReveal.hidden = true;
     }
-  }, 260);
+    flushPendingDailyMilestoneSync();
+  }, 280);
 }
 
 function withKoreanObjectParticle(word) {
@@ -5789,9 +6128,13 @@ function showFoundItemRewardReveal(item, {
   guest = false,
   dayNumber = 0,
   moodValue = "",
+  milestoneDays = 0,
+  milestoneBatchCount = 0,
 } = {}) {
   const catalogItem = foundItemCatalog[item?.itemKey];
   if (!catalogItem || !els.foundItemRewardReveal) return;
+  const milestone = milestoneDays ? dailyMilestoneForDays(milestoneDays) : null;
+  const isMilestoneReward = Boolean(milestone);
 
   // 보상 카드가 열리면 그 위를 가리던 이전 토스트(맛보기 안내 등)를 즉시 닫습니다.
   hideToast();
@@ -5820,13 +6163,21 @@ function showFoundItemRewardReveal(item, {
   // 새 장식을 받은 날은 첫 3일이든 그 이후든 언제나 카드에서 「정원 꾸미기로 확인하기」로
   // 바로 이어지게 합니다. 첫 3일은 기념 문구를, 그 이후는 일반 발견 문구를 씁니다.
   els.foundItemRewardReveal.classList.add("has-action");
+  if (els.foundItemRewardBadge) {
+    els.foundItemRewardBadge.hidden = !isMilestoneReward;
+    els.foundItemRewardBadge.textContent = isMilestoneReward ? `🏅 ${milestone.badge}` : "";
+  }
   if (els.foundItemRewardKicker) {
-    els.foundItemRewardKicker.textContent = isLoopReward
+    els.foundItemRewardKicker.textContent = isMilestoneReward
+      ? (milestoneBatchCount > 1 ? `기다린 확정 선물 ${milestoneBatchCount}개가 도착했어요 ✨` : "기다린 확정 선물이 도착했어요 ✨")
+      : isLoopReward
       ? (day === 1 ? "첫 마음 기록 기념! 🌼" : day === 2 ? "2일차 마음 기록 보상 🌿" : "3일차 마음 기록 보상 ✨")
       : "숲에서 작은 것을 찾았어요";
   }
   if (els.foundItemRewardDetail) {
-    if (isLoopReward) {
+    if (isMilestoneReward) {
+      els.foundItemRewardDetail.textContent = milestone.cardDetail;
+    } else if (isLoopReward) {
       els.foundItemRewardDetail.textContent = day === 1
         ? (moodMatched
           ? `${mood.icon} 오늘의 '${mood.label}' 마음에 어울리는 「${catalogItem.name}」이 ${guest ? "맛보기 정원에" : "정원에"} 피어났어요.`
@@ -5842,10 +6193,12 @@ function showFoundItemRewardReveal(item, {
   if (els.foundItemRewardAction) els.foundItemRewardAction.textContent = "정원 꾸미기로 확인하기";
   if (els.foundItemRewardDestination) {
     els.foundItemRewardDestination.textContent = alreadyOwnedSameType
-      ? "이미 만난 작은 것이라 보관함에 하나 더 넣었어요."
+      ? "이미 만난 작은 것이라 보관함에 하나 더 넣었어요. 조합 재료로 쓸 수 있어요."
       : normalizedFoundItemStorageState(item.storageState) === FOUND_ITEM_STORAGE.INVENTORY
         ? "보관함에 소중히 넣어두었어요."
-        : "새로운 작은 것이 정원에 자리를 잡았어요.";
+        : isMilestoneReward
+          ? "확정 선물이 정원에 새 자리를 잡았어요."
+          : "새로운 작은 것이 정원에 자리를 잡았어요.";
   }
 
   // 매일 받는 장식이 "다음에 뭘 만들 수 있는지"로 이어지도록 보상 카드에 레시피 한 줄을 붙입니다.
@@ -5886,6 +6239,15 @@ function showFoundItemRewardReveal(item, {
   } else if (recipeHint?.text && els.foundItemRewardRecipeNote) {
     els.foundItemRewardRecipeNote.hidden = false;
     els.foundItemRewardRecipeNote.textContent = `${recipeHint.icon} ${recipeHint.text}`;
+  }
+
+  // A안: 3·7·14·30일 확정 선물까지 남은 날을 보상 카드 아래에 한 줄로 붙입니다.
+  if (els.foundItemRewardMilestoneNote) {
+    const milestoneNote = isGuestReward
+      ? ""
+      : dailyMilestoneNoteCopy(currentDailyMilestoneProgress(), { serverReady: dailyMilestoneServerReady });
+    els.foundItemRewardMilestoneNote.hidden = !milestoneNote;
+    els.foundItemRewardMilestoneNote.textContent = milestoneNote;
   }
 
   void els.foundItemRewardReveal.offsetWidth;
@@ -5990,6 +6352,8 @@ async function claimFoundItem() {
   }
   renderFirstWalkTutorial();
   showFoundItemRewardReveal(nextItem, { alreadyOwnedSameType });
+  // 오늘 기록으로 3·7·14·30일 확정 선물에 새로 닿았으면, 이 카드가 닫힌 뒤에 확인시켜 줍니다.
+  requestDailyMilestoneSyncAfterReveal();
 }
 
 function updateTodayRecordAction() {
@@ -13902,6 +14266,11 @@ async function syncSession() {
     configureRetentionWindPolling();
     state = cloneDefault();
     gardenSecondaryLoadedForUser = "";
+    serverDecorationRecipeKeys = null;
+    dailyMilestoneServerReady = false;
+    dailyMilestoneClaims = [];
+    dailyMilestoneSyncPending = false;
+    closeGardenMilestoneDialog({ restoreFocus: false });
     resetWelcomeOnboardingSurface();
   }
   renderAuthUI();
@@ -13925,6 +14294,10 @@ async function signOut() {
   clearSharedMemoryStartIntent();
   currentUser = null;
   serverDecorationRecipeKeys = null;
+  dailyMilestoneServerReady = false;
+  dailyMilestoneClaims = [];
+  dailyMilestoneSyncPending = false;
+  closeGardenMilestoneDialog({ restoreFocus: false });
   publicEntryView = "home";
   if (guestPreviewActive) deactivateGuestPreviewSurface();
   stopLettersAutoRefresh();
@@ -14272,8 +14645,15 @@ function bindEvents() {
   els.gardenInventoryManager?.addEventListener("click", handleGardenInventoryManagerClick);
   els.openDecorationRecipes?.addEventListener("click", () => openDecorationRecipeDialog());
   els.decorationRecipeDialog?.addEventListener("click", handleDecorationRecipeDialogClick);
+  els.gardenMilestoneChip?.addEventListener("click", () => { void handleGardenMilestoneChipClick(); });
+  els.gardenMilestoneDialog?.addEventListener("click", handleGardenMilestoneDialogClick);
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
+    if (!els.gardenMilestoneDialog?.hidden) {
+      event.preventDefault();
+      closeGardenMilestoneDialog();
+      return;
+    }
     if (!els.decorationRecipeDialog?.hidden && !decorationRecipeExchangeBusy) {
       event.preventDefault();
       closeDecorationRecipeDialog();
