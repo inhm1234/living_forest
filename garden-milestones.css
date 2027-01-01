@@ -55,6 +55,10 @@
   background: linear-gradient(135deg, rgba(250, 253, 246, .94), rgba(238, 248, 234, .9));
   color: #61796a;
 }
+/* B-1 정원 화면: 3·7·14·30일 선물을 모두 받은 뒤에는 상단 알약을 숨겨 하늘을 비웁니다. */
+body.garden-b1 .b1-hud > .garden-milestone-row:has(.garden-milestone-chip[data-milestone-state="complete"]) {
+  display: none;
+}
 .welcome-sandbox-garden .garden-milestone-row,
 .garden-sandbox-preview .garden-milestone-row { display: none; }
 

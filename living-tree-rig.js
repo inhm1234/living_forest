@@ -944,6 +944,10 @@
     drawHeartGlow(c, t);
     drawParticles(c, t);
     state.lastDrawnT = t;
+    const st = stageEl();
+    if (st && !st.classList.contains("living-tree-ready")) {
+      st.classList.add("living-tree-ready");
+    }
     return true;
   }
   function renderAt(t) { return renderFrame(t); }
@@ -985,6 +989,9 @@
     const st = stageEl();
     if (!st) return;
     st.classList.toggle("living-tree-on", isRigSpecies(species));
+    if (!isRigSpecies(species) || state.species !== species) {
+      st.classList.remove("living-tree-ready");
+    }
     for (const id of RIG_IDS) st.classList.remove("living-tree-species-" + id);
     if (isRigSpecies(species)) {
       st.classList.add("living-tree-species-" + species);

@@ -22,9 +22,9 @@
   will-change: filter;
 }
 
-/* 수종 모드: 기존 나무 그림은 자리만 유지하고 숨김, CSS 통나무 흔들림은 끄고(겹침 방지)
-   B rig 조각 회전 + 잎/꽃잎 입자가 바람을 맡습니다. */
-.garden-stage.living-tree-on #treeImage {
+/* 수종 모드: 캔버스 첫 프레임이 그려진 뒤(.living-tree-ready) 기존 나무 그림을 숨깁니다.
+   로딩 중에는 다람쥐·리본만 허공에 떠 보이지 않도록 임시 나무 그림을 그대로 보여 줍니다. */
+.garden-stage.living-tree-on.living-tree-ready #treeImage {
   visibility: hidden;
 }
 .garden-stage.living-tree-on .tree-wrap .tree-sway-body {

@@ -17,16 +17,16 @@
    HUD(위)·상점 칩(위)과 겹치지 않는 자리입니다. 드래그 불가 고정. */
 .garden-display-stand {
   position: absolute;
-  right: 2.6%;
-  top: 17%;
+  right: 2.4%;
+  top: 23.5%;
   z-index: 7;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 1px;
-  width: 26.5%;
-  min-width: 84px;
-  max-width: 112px;
+  width: 24%;
+  min-width: 78px;
+  max-width: 96px;
   padding: 3px 3px 2px;
   border: 1px solid rgba(255, 255, 255, .78);
   border-radius: 14px;
