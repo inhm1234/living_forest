@@ -275,7 +275,7 @@ test("매일 기본 장식 4종과 A안 3·7·14·30일 확정 선물이 열린�
   expect(appHtml).toContain("gardenMilestoneDialog");
   expect(appHtml).toContain("foundItemRewardBadge");
   expect(appHtml).toContain("garden-milestones.css");
-  const appJs = await (await page.request.get("/app.js?v=bean-shop-2027-01-01-1")).text();
+  const appJs = await (await page.request.get("/app.js?v=mannequin-display-2027-01-01-1")).text();
   expect(appJs).toContain("claim_my_garden_milestone_reward_v1");
   expect(appJs).toContain("garden_decoration_milestones");
   expect(appJs).toContain("acorn_mug");
@@ -344,11 +344,11 @@ test("사계절 판정과 ?season= 미리보기, 2D·3D 계절 효과 설정이 
   const appHtml = await (await page.request.get("/app.html")).text();
   expect(appHtml).toContain("forest-seasons.js?v=seasons-v1-2027-01-01-1");
   expect(appHtml).toContain("world3d-boot.js?v=world3d-v16");
-  expect(appHtml).toContain("forest-world.js?v=forest-world-v6-13");
+  expect(appHtml).toContain("forest-world.js?v=forest-world-v6-14");
   expect(appHtml).toContain("garden-alive.js?v=garden-alive-v8");
   const seasonsJs = await (await page.request.get("/forest-seasons.js?v=seasons-v1-2027-01-01-1")).text();
   for (const key of ["spring", "summer", "autumn", "winter"]) expect(seasonsJs).toContain(`key: "${key}"`);
-  const worldJs = await (await page.request.get("/forest-world.js?v=forest-world-v6-13")).text();
+  const worldJs = await (await page.request.get("/forest-world.js?v=forest-world-v6-14")).text();
   for (const token of ["dataset.season", "fx.petals", "fx.leaves", "fx.glints", "SEASON_KEYS"]) expect(worldJs).toContain(token);
   const world3dJs = await (await page.request.get("/forest-world-3d.js?v=world3d-v16")).text();
   expect(world3dJs).toContain("SEASON_FX_DEFS");
@@ -469,7 +469,7 @@ test("🫘 숲콩 상점 카탈로그 10종·미리보기(?shopPreview=1)·준�
   for (const token of ["gardenBeanRow", "gardenBeanShopDialog", "gardenWishChip", "decoration-shop.css?v=decoration-shop-v1-2027-01-01-1", "decoration-shop.js?v=decoration-shop-v1-2027-01-01-1", "foundItemRewardBeanNote", "gardenInventoryExchange"]) {
     expect(appHtml, appHtml.includes(token) ? token : `app.html missing ${token}`).toContain(token);
   }
-  const appJs = await (await page.request.get("/app.js?v=bean-shop-2027-01-01-1")).text();
+  const appJs = await (await page.request.get("/app.js?v=mannequin-display-2027-01-01-1")).text();
   for (const token of [
     "get_my_garden_shop_state_v1", "claim_my_garden_bean_daily_v1",
     "exchange_my_garden_duplicate_for_beans_v1", "buy_garden_shop_item_v1", "set_my_garden_shop_wish_v1",
@@ -480,9 +480,9 @@ test("🫘 숲콩 상점 카탈로그 10종·미리보기(?shopPreview=1)·준�
   expect(shopJs).not.toContain("localStorage.setItem");
   const shopCss = await (await page.request.get("/decoration-shop.css?v=decoration-shop-v1-2027-01-01-1")).text();
   for (const token of ["#fbf1dc", "#8f6a34", "#f3f1ea", "#9a9383", ".garden-shop-dialog", ".garden-shop-grid", ".garden-bean-row"]) expect(shopCss).toContain(token);
-  const qaAccess = await (await page.request.get("/qa-access.js?v=qa-access-v2")).text();
+  const qaAccess = await (await page.request.get("/qa-access.js?v=qa-access-v3")).text();
   expect(qaAccess).toContain("shopPreview");
-  const worldJs = await (await page.request.get("/forest-world.js?v=forest-world-v6-13")).text();
+  const worldJs = await (await page.request.get("/forest-world.js?v=forest-world-v6-14")).text();
   for (const token of ["shop_pinecone_candle", "shop_glass_greenhouse", "claim_my_garden_bean_from_cheers_v1"]) expect(worldJs).toContain(token);
   const aliveJs = await (await page.request.get("/garden-alive.js?v=garden-alive-v8")).text();
   for (const token of ["shop_moss_arch_gate", "shop_glass_greenhouse"]) expect(aliveJs).toContain(token);
@@ -546,5 +546,274 @@ test("🫘 숲콩 상점 카탈로그 10종·미리보기(?shopPreview=1)·준�
   await expect(page.locator("#gardenWishChipText")).toHaveText("🎯 밀짚 파라솔까지 숲콩 27개 남았어요");
   await expect(page.locator("#gardenBeanShopChip")).toBeVisible();
 
+  verify();
+});
+
+test("🪆 정원 마네킹 전시대 2단계(미리보기 ?mannequinPreview=1)·준비 중 가드·방문 카드 전시 코너가 열린다", async ({ page }) => {
+  const verify = observePage(page);
+  const fs = require("node:fs");
+  const path = require("node:path");
+
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+
+  // 1) 순수 모듈(decoration-mannequin.js): 40자 메모 · 3칸 상한 · 중복 불가 · 카드 문구
+  const mod = await page.evaluate(async () => {
+    const m = await import("/decoration-mannequin.js?v=decoration-mannequin-v1-2027-01-01-1");
+    const catalog = {
+      acorn_mug: { name: "도토리 찻잔", asset: "assets/decorations/acorn-mug-wc.webp" },
+      mini_bench: { name: "작은 나무 벤치", asset: "assets/decorations/mini-bench-wc.webp" },
+      crafted_firefly_lantern: { name: "반딧불 정원등", asset: "assets/decorations/trade-firefly-lantern.webp" },
+    };
+    return {
+      slotMax: m.MANNEQUIN_SLOT_MAX,
+      memoMax: m.MANNEQUIN_MEMO_MAX,
+      daily: m.MANNEQUIN_DAILY_CHEER_LIMIT,
+      memoTrim: m.mannequinTrimMemo("가".repeat(50)),
+      counter: m.mannequinMemoCounter("가나다"),
+      toggleAdd: m.mannequinToggleItem(["acorn_mug"], "mini_bench"),
+      toggleRemove: m.mannequinToggleItem(["acorn_mug", "mini_bench"], "acorn_mug"),
+      toggleFull: m.mannequinToggleItem(["a", "b", "c"], "d"),
+      dedupe: m.normalizeMannequinDisplay({ item_keys: ["acorn_mug", "acorn_mug", "mini_bench", "x", "y"], memo: "가".repeat(55), cheer_count: 7, is_public: false }),
+      normalizeNull: m.normalizeMannequinDisplay(null),
+      preview: m.mannequinPreviewDisplay(),
+      pendingHtml: m.mannequinCornerInnerHTML({ pending: true }),
+      emptySelfHtml: m.mannequinCornerInnerHTML({ ownerName: "나", display: null, isSelf: true }),
+      cardHtml: m.mannequinCornerInnerHTML({
+        ownerName: "예힁",
+        display: { item_keys: ["acorn_mug", "mini_bench", "crafted_firefly_lantern"], memo: "겨울 저녁, 촛불을 모아 두었어요.", cheer_count: 12 },
+        catalog,
+      }),
+      selfHtml: m.mannequinCornerInnerHTML({ ownerName: "나", display: { item_keys: ["acorn_mug"] }, isSelf: true, catalog }),
+      cheerDoneHtml: m.mannequinCornerInnerHTML({ ownerName: "예힁", display: { item_keys: ["acorn_mug"], my_cheered_today: true, cheer_count: 3 }, catalog }),
+      toastAdded: m.mannequinCheerToastCopy({ added: true, cheerCount: 13, awarded: 1, todayAwarded: 3, dailyLimit: 5 }),
+      toastSame: m.mannequinCheerToastCopy({ added: false }),
+      labels: {
+        self: m.mannequinCheerButtonLabel({ isSelf: true }),
+        guest: m.mannequinCheerButtonLabel({ loggedIn: false }),
+        done: m.mannequinCheerButtonLabel({ myCheeredToday: true }),
+        ready: m.mannequinCheerButtonLabel({}),
+      },
+    };
+  });
+  expect(mod.slotMax).toBe(3);
+  expect(mod.memoMax).toBe(40);
+  expect(mod.daily).toBe(5);
+  expect(mod.memoTrim).toHaveLength(40);
+  expect(mod.counter).toBe("3/40");
+  expect(mod.toggleAdd).toEqual({ keys: ["acorn_mug", "mini_bench"], changed: true, reason: "added" });
+  expect(mod.toggleRemove).toEqual({ keys: ["mini_bench"], changed: true, reason: "removed" });
+  expect(mod.toggleFull).toEqual({ keys: ["a", "b", "c"], changed: false, reason: "full" });
+  expect(mod.dedupe.itemKeys).toEqual(["acorn_mug", "mini_bench", "x"]);
+  expect(mod.dedupe.memo).toHaveLength(40);
+  expect(mod.dedupe.cheerCount).toBe(7);
+  expect(mod.dedupe.isPublic).toBe(false);
+  expect(mod.normalizeNull).toBeNull();
+  expect(mod.preview.itemKeys).toEqual(["shop_pinecone_candle", "crafted_firefly_lantern", "acorn_mug"]);
+  expect(mod.preview.memo.length).toBeLessThanOrEqual(40);
+  expect(mod.preview.cheerCount).toBe(12);
+  expect(mod.pendingHtml).toContain("전시 코너 준비 중이에요");
+  expect(mod.pendingHtml).not.toContain("data-mannequin-cheer");
+  expect(mod.emptySelfHtml).toContain("아직 전시가 비어 있어요");
+  expect(mod.cardHtml).toContain("🪆");
+  expect(mod.cardHtml).toContain("예힁의 전시 코너");
+  expect(mod.cardHtml).toContain("data-mannequin-cheer");
+  expect(mod.cardHtml).toContain("💛 응원 남기기");
+  expect(mod.cardHtml).toContain("data-mannequin-cheer-count>12<");
+  expect(mod.cardHtml).toContain("겨울 저녁, 촛불을 모아 두었어요.");
+  expect(mod.cardHtml).toContain("반딧불 정원등");
+  expect(mod.cardHtml).not.toContain("one_line");
+  expect(mod.selfHtml).toContain("내 전시");
+  expect(mod.selfHtml).toMatch(/data-mannequin-cheer="1" disabled/);
+  expect(mod.cheerDoneHtml).toContain("💛 오늘 응원했어요");
+  expect(mod.toastAdded).toBe("따뜻한 응원을 남겼어요 · 💛 13 · 🫘 숲콩 +1 (오늘 3/5)");
+  expect(mod.toastSame).toBe("오늘은 이미 이 전시에 응원을 남겼어요 💛");
+  expect(mod.labels).toEqual({ self: "내 전시", guest: "💛 응원 남기기 (로그인 필요)", done: "💛 오늘 응원했어요", ready: "💛 응원 남기기" });
+
+  // 2) 화면·스크립트·SQL 연결 확인
+  const appHtml = await (await page.request.get("/app.html")).text();
+  for (const token of [
+    "gardenDisplayStand", "gardenMannequinDialog", "gardenMannequinContent", "gardenMannequinClose",
+    "mannequin-display.css?v=mannequin-display-v1-2027-01-01-1",
+    "decoration-mannequin.js?v=decoration-mannequin-v1-2027-01-01-1",
+    "app.js?v=mannequin-display-2027-01-01-1",
+    "forest-world.js?v=forest-world-v6-14",
+    "qa-access.js?v=qa-access-v3",
+  ]) expect(appHtml, `app.html missing ${token}`).toContain(token);
+  expect(appHtml).toContain('query.has("mannequinPreview")');
+
+  const appJs = await (await page.request.get("/app.js?v=mannequin-display-2027-01-01-1")).text();
+  for (const token of [
+    "get_my_garden_mannequin_v1", "set_my_garden_mannequin_v1", "mannequinPreview", "전시 코너 준비 중이에요",
+    "전시를 저장했어요 🪆", "MANNEQUIN_SLOT_MAX", "maxlength=\"${MANNEQUIN_MEMO_MAX}\"",
+  ]) expect(appJs, `app.js missing ${token}`).toContain(token);
+  expect(appJs).not.toContain("one_line: draft");
+
+  const worldJs = await (await page.request.get("/forest-world.js?v=forest-world-v6-14")).text();
+  for (const token of [
+    "get_public_garden_mannequin_v1", "cheer_garden_mannequin_v1", "worldMannequinCorner", "worldMannequinWrap",
+    "전시 코너 준비 중이에요", "CANNOT_CHEER_SELF", "mannequinPreview",
+  ]) expect(worldJs, `forest-world.js missing ${token}`).toContain(token);
+  // 전시 응원은 1단계 마음 남기기(cheer_world_tree · claim_my_garden_bean_from_cheers_v1)와 별개 RPC 로만 숲콩을 지급합니다.
+  expect(worldJs).toContain("claim_my_garden_bean_from_cheers_v1");
+  expect(worldJs).toContain("__todayForestApplyBeanWalletState");
+
+  const qaAccess = await (await page.request.get("/qa-access.js?v=qa-access-v3")).text();
+  expect(qaAccess).toContain("mannequinPreview");
+  expect(qaAccess.match(/mannequinPreview/g).length).toBeGreaterThanOrEqual(3);
+  expect(qaAccess).toContain("shopPreview");
+  expect(qaAccess).toContain("guestPreview");
+  expect(qaAccess).toContain("qa-access-v3");
+
+  const mannequinCss = await (await page.request.get("/mannequin-display.css?v=mannequin-display-v1-2027-01-01-1")).text();
+  for (const token of [".garden-display-stand", ".garden-mannequin-dialog", ".mannequin-pick", ".mannequin-corner-card", ".mannequin-corner-cheer", "body.garden-b1.garden-b1-appr .garden-display-stand"]) {
+    expect(mannequinCss, `mannequin-display.css missing ${token}`).toContain(token);
+  }
+
+  const sql = fs.readFileSync(path.join(__dirname, "..", "docs", "database", "SQL_MANNEQUIN_DISPLAY_V1.sql"), "utf8");
+  for (const token of [
+    "create table if not exists public.garden_mannequin_displays",
+    "create table if not exists public.garden_mannequin_cheers",
+    "char_length(memo) <= 40",
+    "char_length(title) <= 24",
+    "coalesce(array_length(item_keys, 1), 0) <= 3",
+    "primary key (owner_user_id, slot_index, cheerer_id, cheer_date)",
+    "garden_mannequin_cheers_not_self_check",
+    "mannequin_cheer", "mannequin_cheer_received",
+    "'daily_record'", "'milestone_bonus'", "'world_cheer'", "'duplicate_exchange'", "'shop_purchase'",
+    "get_my_garden_mannequin_v1", "set_my_garden_mannequin_v1", "get_public_garden_mannequin_v1", "cheer_garden_mannequin_v1",
+    "security definer", "enable row level security",
+    "to_regclass('public.garden_bean_ledger') is null",
+    "CANNOT_CHEER_SELF", "MANNEQUIN_NOT_FOUND", "DUPLICATE_ITEM", "TOO_MANY_ITEMS", "ITEM_NOT_OWNED", "MEMO_TOO_LONG",
+    "[되돌리기",
+  ]) expect(sql, `SQL missing ${token}`).toContain(token);
+  expect(sql.match(/security definer/g).length).toBe(4);
+
+  // 3) ?mannequinPreview=1 — DB 쓰기 0 · GA4/시트 제외 · 예시 전시 3칸 + 편집 시트 + 방문 카드 체험
+  await page.goto("/app.html?mannequinPreview=1", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#gardenDisplayStand")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator("#gardenMannequinDialog")).toBeVisible({ timeout: 8000 });
+
+  const previewInfo = await page.evaluate(() => {
+    const world = document.getElementById("gardenWorld").getBoundingClientRect();
+    const stand = document.getElementById("gardenDisplayStand").getBoundingClientRect();
+    return {
+      qa: window.TODAYFOREST_QA_ACCESS?.get("mannequinPreview"),
+      analytics: window.TODAYFOREST_ANALYTICS?.enabled,
+      sheets: window.TODAYFOREST_SHEETS?.enabled,
+      standState: document.getElementById("gardenDisplayStand").dataset.standState,
+      rel: {
+        left: (stand.x - world.x) / world.width * 100,
+        right: (stand.right - world.x) / world.width * 100,
+        top: (stand.y - world.y) / world.height * 100,
+        bottom: (stand.bottom - world.y) / world.height * 100,
+      },
+      slotImgs: Array.from(document.querySelectorAll(".garden-display-slot.has-item img")).map((img) => img.getAttribute("src")),
+      overflow: document.documentElement.scrollWidth - window.innerWidth,
+    };
+  });
+  expect(previewInfo.qa).toBe("1");
+  expect(previewInfo.analytics).toBe(false);
+  expect(previewInfo.sheets).toBe(false);
+  expect(previewInfo.standState).toBe("preview");
+  // 정원 오른쪽 위 여백(설계: 가로 80~95% · 위 20~34% 부근)에 고정 — 나무·HUD·안부 편지와 겹치지 않는 자리
+  expect(previewInfo.rel.left).toBeGreaterThan(68);
+  expect(previewInfo.rel.right).toBeLessThanOrEqual(99);
+  expect(previewInfo.rel.top).toBeGreaterThanOrEqual(15);
+  expect(previewInfo.rel.top).toBeLessThanOrEqual(20);
+  expect(previewInfo.rel.bottom).toBeLessThanOrEqual(38);
+  expect(previewInfo.slotImgs).toEqual([
+    "assets/decorations/shop-pinecone-candle-wc.webp",
+    "assets/decorations/trade-firefly-lantern.webp",
+    "assets/decorations/acorn-mug-wc.webp",
+  ]);
+  expect(previewInfo.overflow).toBeLessThanOrEqual(0);
+
+  // 편집 시트: 예시 전시 3칸 · 메모 40자 · 공개 토글 · 보유 장식 그리드 · 방문 카드 체험
+  await expect(page.locator(".mannequin-sheet-notice.is-preview")).toContainText("미리보기 화면이에요");
+  await expect(page.locator(".mannequin-pick")).toHaveCount(11);
+  await expect(page.locator(".mannequin-pick.is-selected")).toHaveCount(3);
+  await expect(page.locator("#mannequinMemoInput")).toHaveValue("겨울 저녁, 촛불과 반딧불을 모아 두었어요.");
+  await expect(page.locator("#mannequinMemoInput")).toHaveAttribute("maxlength", "40");
+  await expect(page.locator("#mannequinMemoCount")).toHaveText("24/40");
+  await expect(page.locator("#mannequinPublicToggle")).toBeChecked();
+  const stageLoaded = await page.evaluate(() => Array.from(document.querySelectorAll(".mannequin-stage-slot img")).every((img) => img.complete && img.naturalWidth > 0));
+  expect(stageLoaded).toBe(true);
+  await expect(page.locator(".mannequin-share-preview .mannequin-corner-card")).toHaveCount(1);
+  await expect(page.locator(".mannequin-share-preview .mannequin-corner-owner")).toContainText("숲지기");
+  await expect(page.locator(".mannequin-share-preview .mannequin-corner-memo")).toContainText("겨울 저녁");
+  const shareCheer = page.locator(".mannequin-share-preview [data-mannequin-cheer]");
+  await expect(shareCheer).toHaveText("💛 응원 남기기");
+  await expect(shareCheer).toBeEnabled();
+  await shareCheer.click();
+  await expect(page.locator("#toast")).toHaveText("미리보기라 실제 응원은 저장되지 않아요.");
+  await expect(page.locator(".mannequin-share-preview [data-mannequin-cheer-count]")).toHaveText("12");
+
+  // 3칸이 가득 찬 상태에서 새 장식 → 안내만, 다시 눌러 빼면 새 장식을 올릴 수 있음
+  await page.locator('[data-mannequin-pick="mini_bench"]').click();
+  await expect(page.locator("#toast")).toContainText("전시는 3칸까지 올릴 수 있어요");
+  await expect(page.locator(".mannequin-pick.is-selected")).toHaveCount(3);
+  await page.locator('[data-mannequin-pick="acorn_mug"]').click();
+  await expect(page.locator(".mannequin-pick.is-selected")).toHaveCount(2);
+  await page.locator('[data-mannequin-pick="mini_bench"]').click();
+  await expect(page.locator(".mannequin-pick.is-selected")).toHaveCount(3);
+  await expect(page.locator('[data-mannequin-pick="mini_bench"]')).toHaveAttribute("aria-pressed", "true");
+
+  // 메모 입력(40자 상한 · 실시간 카운터 · 미리보기 갱신) + 공개 토글 끄기
+  await page.locator("#mannequinMemoInput").fill("오늘 아끼는 세 가지");
+  await expect(page.locator("#mannequinMemoCount")).toHaveText("11/40");
+  await expect(page.locator(".mannequin-stage-memo")).toHaveText("“오늘 아끼는 세 가지”");
+  await expect(page.locator(".mannequin-share-preview .mannequin-corner-memo")).toHaveText("“오늘 아끼는 세 가지”");
+  await page.locator("#mannequinPublicToggle").uncheck();
+  await expect(page.locator(".mannequin-public-copy b")).toHaveText("🔒 나만 보기");
+
+  // 미리보기 저장: 메모리에서만 바뀌고 "미리보기라 실제로는 저장되지 않아요." 안내 · DB 쓰기 0
+  await page.locator("#mannequinSave").click();
+  await expect(page.locator("#toast")).toHaveText("미리보기라 실제로는 저장되지 않아요.");
+  await expect(page.locator("#gardenDisplayStand .garden-display-memo")).toHaveText("오늘 아끼는 세 가지");
+  await expect(page.locator("#gardenDisplayStand .garden-display-slot.has-item")).toHaveCount(3);
+
+  // 닫고 전시대를 다시 탭하면 편집 시트가 열림
+  await page.locator("#gardenMannequinClose").click();
+  await expect(page.locator("#gardenMannequinDialog")).toBeHidden();
+  await page.locator("#gardenDisplayStand").click();
+  await expect(page.locator("#gardenMannequinDialog")).toBeVisible();
+  await expect(page.locator("#mannequinMemoInput")).toHaveValue("오늘 아끼는 세 가지");
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#gardenMannequinDialog")).toBeHidden();
+
+  // 4) 모두의 숲 방문 카드(#worldVisitCard) 「🪆 전시 코너」 렌더러(실제로 카드에 들어가는 코드)
+  await page.waitForFunction(() => Boolean(window.__todayForestMannequinCorner), null, { timeout: 15000 });
+  const card = await page.evaluate(() => ({
+    ready: window.__todayForestMannequinCorner.html({
+      ownerName: "예힁",
+      display: { item_keys: ["shop_pinecone_candle", "crafted_firefly_lantern", "acorn_mug"], memo: "겨울 저녁, 촛불과 반딧불을 모아 두었어요.", cheer_count: 12 },
+    }),
+    pending: window.__todayForestMannequinCorner.html({ pending: true, ownerName: "예힁" }),
+    wrapExists: Boolean(document.querySelector("#worldVisitCard #worldMannequinCorner")),
+    wrapAfterDecos: (() => {
+      const decos = document.querySelector("#worldVisitCard .world-card-decos-wrap");
+      const wrap = document.querySelector("#worldVisitCard #worldMannequinWrap");
+      return Boolean(decos && wrap && (decos.compareDocumentPosition(wrap) & Node.DOCUMENT_POSITION_FOLLOWING));
+    })(),
+  }));
+  expect(card.wrapExists).toBe(true);
+  expect(card.wrapAfterDecos).toBe(true);
+  expect(card.ready).toContain("예힁의 전시 코너");
+  expect(card.ready).toContain("솔방울 촛불");
+  expect(card.ready).toContain("💛 응원 남기기");
+  expect(card.ready).toContain("data-mannequin-cheer-count>12<");
+  expect(card.pending).toContain("전시 코너 준비 중이에요");
+  expect(card.pending).not.toContain("data-mannequin-cheer");
+
+  verify();
+
+  // 5) 로그아웃 /app.html·?guestPreview=1 은 전시대를 숨기고 기존 화면을 그대로 유지
+  await page.goto("/app.html", { waitUntil: "domcontentloaded" });
+  await page.waitForTimeout(1200);
+  expect(await page.locator("#gardenDisplayStand").isHidden()).toBe(true);
+  expect(await page.evaluate(() => document.querySelector("#publicHome")?.offsetParent !== null || document.querySelector("#authScreen")?.offsetParent !== null)).toBe(true);
+  await page.goto("/app.html?guestPreview=1", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#gardenApp")).toBeVisible({ timeout: 12000 });
+  expect(await page.locator("#gardenDisplayStand").isHidden()).toBe(true);
   verify();
 });

@@ -31,6 +31,22 @@ import {
   beanShopExchangeCopy,
   beanShopPreviewState,
 } from "./decoration-shop.js?v=decoration-shop-v1-2027-01-01-1";
+import {
+  MANNEQUIN_SLOT_MAX,
+  MANNEQUIN_MEMO_MAX,
+  MANNEQUIN_DEFAULT_FRAME,
+  MANNEQUIN_TRAVELER_ASSET,
+  MANNEQUIN_PREVIEW_OWNED_ITEM_KEYS,
+  mannequinPreviewDisplay as mannequinPreviewSample,
+  normalizeMannequinDisplay,
+  mannequinDisplayIsEmpty,
+  mannequinDraftFromDisplay,
+  mannequinTrimMemo,
+  mannequinMemoCounter,
+  mannequinToggleItem,
+  mannequinItemsFor,
+  mannequinCornerInnerHTML,
+} from "./decoration-mannequin.js?v=decoration-mannequin-v1-2027-01-01-1";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -1132,6 +1148,10 @@ const els = {
   gardenShopBalancePill: $("#gardenShopBalancePill"),
   gardenShopBalance: $("#gardenShopBalance"),
   openBeanShopFromDecorate: $("#openBeanShopFromDecorate"),
+  gardenDisplayStand: $("#gardenDisplayStand"),
+  gardenMannequinDialog: $("#gardenMannequinDialog"),
+  gardenMannequinClose: $("#gardenMannequinClose"),
+  gardenMannequinContent: $("#gardenMannequinContent"),
   gardenInventoryExchange: $("#gardenInventoryExchange"),
   gardenInventoryExchangeBean: $("#gardenInventoryExchangeBean"),
   gardenInventoryExchangeNote: $("#gardenInventoryExchangeNote"),
@@ -2766,6 +2786,7 @@ async function fetchGardenCoreState() {
     dailyMilestoneServerReady = false;
     dailyMilestoneClaims = [];
     resetGardenBeanShopForSignedOut();
+    resetGardenMannequinForSignedOut();
     state = cloneDefault();
     publishSpecialFriendJourneyState();
     return;
@@ -2778,13 +2799,14 @@ async function fetchGardenCoreState() {
   // 첫 화면에 필요한 핵심 데이터만 먼저 읽습니다: 프로필, 마음 기록, 정원의 발견물.
   // 특별장식 레시피 활성 목록(운영 DB 기준)도 함께 읽되, 실패해도 정원 화면은 그대로 그립니다.
   // 확정 선물(3·7·14·30일) 받은 기록도 함께 읽고, 테이블이 아직 없으면(SQL 적용 전) 지급 RPC를 쓰지 않습니다.
-  const [profileResult, recordsResult, foundItemsResult, recipeKeysResult, milestoneClaimsResult, beanShopStateResult] = await Promise.all([
+  const [profileResult, recordsResult, foundItemsResult, recipeKeysResult, milestoneClaimsResult, beanShopStateResult, mannequinStateResult] = await Promise.all([
     loadMyGardenProfile(),
     loadMyGardenRecords(),
     loadFoundGardenItems(),
     loadServerDecorationRecipeKeys(),
     loadGardenMilestoneClaims(),
     loadGardenBeanShopState(),
+    loadGardenMannequinState(),
   ]);
   if (recipeKeysResult) serverDecorationRecipeKeys = recipeKeysResult;
   if (milestoneClaimsResult) {
@@ -2792,6 +2814,7 @@ async function fetchGardenCoreState() {
     dailyMilestoneClaims = milestoneClaimsResult.claims || [];
   }
   if (beanShopStateResult) applyGardenBeanShopState(beanShopStateResult);
+  if (mannequinStateResult) applyGardenMannequinState(mannequinStateResult);
 
   // 내 정원의 기본 정보와 기록은 핵심 데이터라서 실패를 화면에 알려야 합니다.
   if (profileResult.error) throw profileResult.error;
@@ -3097,6 +3120,7 @@ async function loadGardenState() {
     dailyMilestoneServerReady = false;
     dailyMilestoneClaims = [];
     resetGardenBeanShopForSignedOut();
+    resetGardenMannequinForSignedOut();
     state = cloneDefault();
     publishSpecialFriendJourneyState();
     return;
@@ -3159,6 +3183,7 @@ async function hydrateGardenForCurrentUser() {
     void syncDailyMilestoneRewards({ announce: true });
     void syncGardenBeanDailyOnLoad();
     if (beanShopPreviewMode) startBeanShopPreview();
+    if (mannequinPreviewMode) startMannequinPreview();
 
     const sharedTreeUrlPending = Boolean(sharedTreeIdFromUrl() || togetherForestFriendIdFromUrl());
     if (sharedTreeUrlPending) {
@@ -6124,6 +6149,513 @@ async function confirmGardenInventoryExchange() {
   }
 }
 
+// 🪆 MANNEQUIN DISPLAY V1 (2027-01-01) -------------------------------------
+// 정원 오른쪽 위 전시대(여행자 인형 + 3칸 + 한 줄 메모)와 편집 시트를 담당합니다.
+// · 실제 서버(RPC)는 get_my_garden_mannequin_v1 · set_my_garden_mannequin_v1 이 있을 때만 씁니다(mannequinServerReady).
+// · SQL 적용 전·서버 미배포: 「전시 코너 준비 중이에요」만 보여 주고 저장 RPC 호출 0 · 가짜 저장 0.
+// · ?mannequinPreview=1: DB 쓰기 없이 예시 전시 3칸 + 한 줄 메모 + 편집 시트 + 방문 카드 전시 코너를 체험합니다.
+// · 일기(one_line·detail)·기분은 전시 어디에도 넣지 않습니다. (메모는 사용자가 직접 쓴 40자 이내 한 줄)
+const MANNEQUIN_SLOT_INDEX = 1;
+let mannequinPreviewMode = mannequinPreviewRequestedFromUrl();
+let mannequinServerReady = false;
+let mannequinDisplay = null;
+let mannequinSheetOpen = false;
+let mannequinDraft = null;
+let mannequinDraftTouched = false;
+let mannequinBusy = false;
+let mannequinError = "";
+let mannequinClearConfirming = false;
+let mannequinReturnFocus = null;
+
+function mannequinPreviewRequestedFromUrl() {
+  const access = window.TODAYFOREST_QA_ACCESS;
+  const value = access && typeof access.get === "function"
+    ? access.get("mannequinPreview")
+    : new URLSearchParams(window.location.search).get("mannequinPreview");
+  return value === "1";
+}
+
+function mannequinPreviewRuntimeState() {
+  return { serverReady: false, preview: true, display: mannequinPreviewSample() };
+}
+
+window.__todayForestMannequinReady = () => Boolean(mannequinServerReady && !mannequinPreviewMode);
+window.__todayForestMannequinPreview = () => Boolean(mannequinPreviewMode);
+
+function mannequinUiAllowed() {
+  if (mannequinPreviewMode) return true;
+  if (guestPreviewActive) return false;
+  return Boolean(currentUser) && !isFirstDayQaMode() && !isTutorialSandboxPreview();
+}
+
+function mannequinOwnedCatalog() {
+  const ownedKeys = new Set();
+  if (mannequinPreviewMode) {
+    MANNEQUIN_PREVIEW_OWNED_ITEM_KEYS.forEach((key) => ownedKeys.add(key));
+  } else {
+    (state.foundItems || []).forEach((item) => {
+      if (item?.itemKey) ownedKeys.add(item.itemKey);
+    });
+  }
+  return Object.keys(foundItemCatalog)
+    .filter((key) => ownedKeys.has(key))
+    .map((key) => ({ itemKey: key, name: foundItemCatalog[key].name, asset: foundItemCatalog[key].asset }));
+}
+
+function applyGardenMannequinState(result) {
+  if (!result) return;
+  mannequinServerReady = Boolean(result.serverReady);
+  if (result.preview) mannequinPreviewMode = true;
+  mannequinDisplay = result.display ? normalizeMannequinDisplay(result.display) : null;
+}
+
+function resetGardenMannequinState() {
+  mannequinServerReady = false;
+  mannequinDisplay = null;
+  mannequinDraft = null;
+  mannequinDraftTouched = false;
+  mannequinBusy = false;
+  mannequinError = "";
+  mannequinClearConfirming = false;
+  closeGardenMannequinSheet({ restoreFocus: false });
+}
+
+function resetGardenMannequinForSignedOut() {
+  if (mannequinPreviewMode) {
+    applyGardenMannequinState(mannequinPreviewRuntimeState());
+    return;
+  }
+  resetGardenMannequinState();
+}
+
+function isMissingMannequinFunctionError(error) {
+  const code = String(error?.code || "");
+  const message = String(error?.message || "");
+  return code === "PGRST202" || code === "42883" || code === "404" || code === "PGRST205"
+    || /Could not find the function|schema cache|does not exist/i.test(message);
+}
+
+async function loadGardenMannequinState() {
+  if (mannequinPreviewMode) return mannequinPreviewRuntimeState();
+  if (!currentUser) return null;
+  try {
+    const { data, error } = await supabase.rpc("get_my_garden_mannequin_v1", { p_slot_index: MANNEQUIN_SLOT_INDEX });
+    if (error) {
+      if (isMissingMannequinFunctionError(error)) {
+        console.warn("TodayForest mannequin display is not deployed yet — preparing state only:", error);
+      } else {
+        console.warn("TodayForest mannequin state load skipped:", error);
+      }
+      return { serverReady: false, display: null };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || row.ok === false) return { serverReady: false, display: null };
+    return { serverReady: true, display: row.display ? normalizeMannequinDisplay(row.display) : null };
+  } catch (error) {
+    console.warn("TodayForest mannequin state load failed:", error);
+    return { serverReady: false, display: null };
+  }
+}
+
+function mannequinStandHTML() {
+  const stateKey = mannequinPreviewMode ? "preview" : (mannequinServerReady ? "ready" : "pending");
+  const display = mannequinDisplay;
+  const usable = stateKey !== "pending";
+  const items = usable ? mannequinItemsFor(display, foundItemCatalog) : [];
+  const slots = [];
+  for (let index = 0; index < MANNEQUIN_SLOT_MAX; index += 1) {
+    const item = items[index];
+    slots.push(item
+      ? `<span class="garden-display-slot has-item" title="${escapeAttr(item.name)}">${item.asset ? `<img src="${escapeAttr(item.asset)}" alt="" draggable="false" />` : ""}</span>`
+      : `<span class="garden-display-slot is-empty" aria-hidden="true"><i>·</i></span>`);
+  }
+  const memo = usable ? String(display?.memo || "").trim() : "";
+  const hearts = usable ? Math.max(0, Number(display?.cheerCount) || 0) : 0;
+  let meta = "";
+  if (stateKey === "pending") {
+    meta = `<span class="tag">준비 중</span>`;
+  } else if (stateKey === "preview") {
+    meta = `<span class="hearts">💛 ${hearts}</span><span class="tag">미리보기</span>`;
+  } else if (hearts > 0) {
+    meta = `<span class="hearts">💛 ${hearts}</span><span class="tag">꾸미기</span>`;
+  } else {
+    meta = `<span class="tag">${items.length || memo ? "꾸미기" : "전시 꾸미기"}</span>`;
+  }
+  const memoHTML = memo ? `<span class="garden-display-memo">${escapeHTML(memo)}</span>` : "";
+  return `
+    <span class="garden-display-doll" aria-hidden="true"><img src="${MANNEQUIN_TRAVELER_ASSET}" alt="" draggable="false" /></span>
+    <span class="garden-display-shelf" aria-hidden="true">${slots.join("")}</span>
+    ${memoHTML}
+    <span class="garden-display-meta">${meta}</span>
+  `;
+}
+
+function renderGardenMannequinUI() {
+  const stand = els.gardenDisplayStand;
+  if (!stand) return;
+  const allowed = mannequinUiAllowed();
+  stand.hidden = !allowed;
+  if (!allowed) {
+    if (mannequinSheetOpen) closeGardenMannequinSheet({ restoreFocus: false });
+    return;
+  }
+  const stateKey = mannequinPreviewMode ? "preview" : (mannequinServerReady ? "ready" : "pending");
+  stand.dataset.standState = stateKey;
+  stand.innerHTML = mannequinStandHTML();
+  const hasDisplay = Boolean(mannequinDisplay && !mannequinDisplayIsEmpty(mannequinDisplay));
+  const aria = stateKey === "pending"
+    ? "내 전시대 · 전시 코너 준비 중"
+    : (stateKey === "preview"
+      ? "내 전시대 미리보기 열기"
+      : (hasDisplay ? "내 전시대 꾸미기" : "내 전시대 꾸미기 · 아직 비어 있어요"));
+  stand.setAttribute("aria-label", aria);
+}
+
+function mannequinSheetStageHTML(display) {
+  const items = mannequinItemsFor(display, foundItemCatalog);
+  const slots = [];
+  for (let index = 0; index < MANNEQUIN_SLOT_MAX; index += 1) {
+    const item = items[index];
+    slots.push(item
+      ? `<span class="mannequin-stage-slot has-item"><img src="${escapeAttr(item.asset)}" alt="" draggable="false" /><em>${escapeHTML(item.name)}</em></span>`
+      : `<span class="mannequin-stage-slot is-empty" aria-hidden="true"><i>＋</i></span>`);
+  }
+  const memo = String(display?.memo || "").trim();
+  const hearts = Math.max(0, Number(display?.cheerCount) || 0);
+  return `
+    <div class="mannequin-stage" data-mannequin-stage>
+      <span class="mannequin-stage-doll" aria-hidden="true"><img src="${MANNEQUIN_TRAVELER_ASSET}" alt="" draggable="false" /></span>
+      <div class="mannequin-stage-shelf">${slots.join("")}</div>
+      <p class="mannequin-stage-memo${memo ? "" : " is-empty"}">${memo ? `“${escapeHTML(memo)}”` : "한 줄 메모를 남겨 보세요"}</p>
+      <span class="mannequin-stage-hearts">💛 받은 응원 ${hearts}</span>
+    </div>
+  `;
+}
+
+function renderGardenMannequinSheet() {
+  if (!els.gardenMannequinDialog || els.gardenMannequinDialog.hidden || !els.gardenMannequinContent) return;
+  const pending = !mannequinPreviewMode && !mannequinServerReady;
+  if (pending) {
+    els.gardenMannequinContent.innerHTML = `
+      <div class="mannequin-sheet-notice is-pending">
+        <b>🪆 전시 코너 준비 중이에요</b>
+        지금은 모습만 미리 볼 수 있어요. 전시대가 열리면 아끼는 장식 3개와 한 줄 메모를 올릴 수 있어요.
+      </div>
+      ${mannequinSheetStageHTML({ itemKeys: [], memo: "", cheerCount: 0 })}
+      <p class="mannequin-privacy-note">준비가 끝나면 내 정원 오른쪽 위 전시대를 눌러 꾸밀 수 있어요.</p>
+    `;
+    return;
+  }
+  const draft = mannequinDraft || mannequinDraftFromDisplay(mannequinDisplay);
+  const owned = mannequinOwnedCatalog();
+  const selected = draft.itemKeys || [];
+  const pickCards = owned.length
+    ? owned.map((item) => {
+      const slotPosition = selected.indexOf(item.itemKey);
+      const isSelected = slotPosition >= 0;
+      return `
+        <button class="mannequin-pick${isSelected ? " is-selected" : ""}" type="button" data-mannequin-pick="${escapeAttr(item.itemKey)}" aria-pressed="${isSelected}" aria-label="${escapeAttr(`${item.name}${isSelected ? `, ${slotPosition + 1}번 칸에 전시 중` : ", 전시에 올리기"}`)}">
+          <img src="${escapeAttr(item.asset)}" alt="" loading="lazy" decoding="async" draggable="false" />
+          <b>${escapeHTML(item.name)}</b>
+          ${isSelected ? `<span class="mannequin-pick-badge" aria-hidden="true">${slotPosition + 1}</span>` : ""}
+        </button>
+      `;
+    }).join("")
+    : `<p class="mannequin-pick-empty">아직 보유한 장식이 없어요. 매일 마음을 남기면 작은 장식이 찾아와요.</p>`;
+
+  const shareDisplay = {
+    ...draft,
+    slotIndex: MANNEQUIN_SLOT_INDEX,
+    cheerCount: Math.max(0, Number(mannequinDisplay?.cheerCount) || 0),
+  };
+  const ownerName = mannequinPreviewMode ? "숲지기" : (state.treeName || state.profileName || "나");
+  const isPreview = mannequinPreviewMode;
+  const shareHTML = mannequinCornerInnerHTML({
+    ownerName,
+    display: shareDisplay,
+    isSelf: !isPreview,
+    myCheeredToday: false,
+    loggedIn: true,
+    preview: isPreview,
+    pending: false,
+    catalog: foundItemCatalog,
+  });
+  const noticeHTML = isPreview
+    ? `<div class="mannequin-sheet-notice is-preview"><b>미리보기 화면이에요</b>지금 보이는 전시와 저장은 체험용이에요. 실제로 저장되거나 응원이 보내지지 않아요.</div>`
+    : "";
+  const hasSavedDisplay = Boolean(mannequinDisplay && !mannequinDisplayIsEmpty(mannequinDisplay));
+  const clearLabel = mannequinClearConfirming ? "정말 비울까요?" : "비우기";
+
+  els.gardenMannequinContent.innerHTML = `
+    ${noticeHTML}
+    ${mannequinSheetStageHTML(shareDisplay)}
+    <div class="mannequin-field-label"><span>🪆 전시할 장식</span><small>최대 ${MANNEQUIN_SLOT_MAX}칸 · 보유한 장식만</small></div>
+    <div class="mannequin-pick-grid" role="group" aria-label="보유한 장식 고르기">${pickCards}</div>
+    <div class="mannequin-field-label"><span>한 줄 메모</span><small>선택 · ${MANNEQUIN_MEMO_MAX}자 이내</small></div>
+    <label class="mannequin-memo-wrap" for="mannequinMemoInput">
+      <input class="mannequin-memo-input" id="mannequinMemoInput" type="text" maxlength="${MANNEQUIN_MEMO_MAX}" value="${escapeAttr(draft.memo || "")}" placeholder="예: 오늘 아끼는 세 가지를 모았어요" autocomplete="off" enterkeyhint="done" />
+      <span class="mannequin-memo-count" id="mannequinMemoCount" aria-hidden="true">${mannequinMemoCounter(draft.memo || "")}</span>
+    </label>
+    <p class="mannequin-privacy-note">메모와 장식은 모두의 숲에서 다른 사람에게 보여요. 개인적인 이야기나 일기 내용은 적지 마세요.</p>
+    <div class="mannequin-public-row">
+      <span class="mannequin-public-copy">
+        <b>${draft.isPublic === false ? "🔒 나만 보기" : "🌳 모두에게 공개"}</b>
+        <small>${draft.isPublic === false ? "끄면 내 정원에서만 보여요. 모두의 숲 전시 코너에는 나타나지 않아요." : "켜면 모두의 숲 나무 카드의 전시 코너에서 다른 사람이 구경하고 응원할 수 있어요."}</small>
+      </span>
+      <label class="mannequin-switch" aria-label="전시 공개">
+        <input type="checkbox" id="mannequinPublicToggle"${draft.isPublic !== false ? " checked" : ""} />
+        <i aria-hidden="true"></i>
+      </label>
+    </div>
+    <div class="mannequin-share-preview">
+      <small>${isPreview ? "🪆 방문 카드에서 다른 사람에게 이렇게 보여요 (체험)" : "🪆 모두의 숲 방문 카드에서는 이렇게 보여요"}</small>
+      ${shareHTML}
+    </div>
+    <p class="mannequin-error" id="mannequinError"${mannequinError ? "" : " hidden"}>${escapeHTML(mannequinError)}</p>
+    <div class="mannequin-actions">
+      <button class="mannequin-clear${mannequinClearConfirming ? " is-confirming" : ""}" id="mannequinClear" type="button"${hasSavedDisplay || isPreview ? "" : " hidden"}${mannequinBusy ? " disabled" : ""}>${clearLabel}</button>
+      <button class="mannequin-save" id="mannequinSave" type="button"${mannequinBusy ? " disabled" : ""}>${mannequinBusy ? "저장 중…" : (isPreview ? "미리보기 저장 체험" : "전시 저장")}</button>
+    </div>
+  `;
+}
+
+function openGardenMannequinSheet() {
+  if (!els.gardenMannequinDialog) return;
+  if (!mannequinUiAllowed()) {
+    showToast("카카오로 시작하면 내 정원에 전시대를 꾸밀 수 있어요.");
+    return;
+  }
+  mannequinReturnFocus = document.activeElement;
+  mannequinDraft = mannequinDraftFromDisplay(mannequinDisplay);
+  mannequinDraftTouched = false;
+  mannequinError = "";
+  mannequinClearConfirming = false;
+  mannequinBusy = false;
+  mannequinSheetOpen = true;
+  els.gardenMannequinDialog.hidden = false;
+  document.body.classList.add("is-garden-mannequin-open");
+  renderGardenMannequinSheet();
+  window.requestAnimationFrame(() => els.gardenMannequinClose?.focus({ preventScroll: true }));
+}
+
+function closeGardenMannequinSheet({ restoreFocus = true } = {}) {
+  mannequinSheetOpen = false;
+  if (!els.gardenMannequinDialog || els.gardenMannequinDialog.hidden) return;
+  els.gardenMannequinDialog.hidden = true;
+  document.body.classList.remove("is-garden-mannequin-open");
+  mannequinBusy = false;
+  mannequinError = "";
+  mannequinClearConfirming = false;
+  if (restoreFocus && mannequinReturnFocus?.isConnected) mannequinReturnFocus.focus({ preventScroll: true });
+  mannequinReturnFocus = null;
+}
+
+function handleMannequinSheetClick(event) {
+  if (!els.gardenMannequinDialog) return;
+  if (event.target === els.gardenMannequinDialog || event.target.closest("#gardenMannequinClose")) {
+    if (!mannequinBusy) closeGardenMannequinSheet();
+    return;
+  }
+  if (event.target.closest("[data-mannequin-cheer]")) {
+    showToast(mannequinPreviewMode
+      ? "미리보기라 실제 응원은 저장되지 않아요."
+      : "전시에 대한 응원은 모두의 숲 나무 카드에서 남길 수 있어요 💛");
+    return;
+  }
+  const pick = event.target.closest("[data-mannequin-pick]");
+  if (pick) {
+    if (mannequinBusy) return;
+    const draft = mannequinDraft || mannequinDraftFromDisplay(mannequinDisplay);
+    const result = mannequinToggleItem(draft.itemKeys, pick.dataset.mannequinPick);
+    if (!result.changed && result.reason === "full") {
+      showToast(`전시는 ${MANNEQUIN_SLOT_MAX}칸까지 올릴 수 있어요. 빼고 싶은 장식을 먼저 눌러 주세요.`, 3200);
+      return;
+    }
+    if (!result.changed) return;
+    mannequinDraft = { ...draft, itemKeys: result.keys };
+    mannequinDraftTouched = true;
+    mannequinError = "";
+    mannequinClearConfirming = false;
+    renderGardenMannequinSheet();
+    return;
+  }
+  if (event.target.closest("#mannequinClear")) {
+    if (mannequinBusy) return;
+    if (!mannequinClearConfirming) {
+      mannequinClearConfirming = true;
+      renderGardenMannequinSheet();
+      return;
+    }
+    void submitGardenMannequinSave({ title: "", memo: "", itemKeys: [], isPublic: mannequinDraft?.isPublic !== false, frameKey: MANNEQUIN_DEFAULT_FRAME }, { clearing: true });
+    return;
+  }
+  if (event.target.closest("#mannequinSave")) {
+    if (mannequinBusy) return;
+    const draft = mannequinDraft || mannequinDraftFromDisplay(mannequinDisplay);
+    void submitGardenMannequinSave(draft);
+  }
+}
+
+function handleMannequinMemoInput(event) {
+  if (event.target?.id !== "mannequinMemoInput") return;
+  const draft = mannequinDraft || mannequinDraftFromDisplay(mannequinDisplay);
+  const trimmed = mannequinTrimMemo(event.target.value);
+  mannequinDraft = { ...draft, memo: trimmed };
+  mannequinDraftTouched = true;
+  mannequinError = "";
+  const count = els.gardenMannequinContent?.querySelector("#mannequinMemoCount");
+  if (count) count.textContent = mannequinMemoCounter(trimmed);
+  const stageMemo = els.gardenMannequinContent?.querySelector("[data-mannequin-stage] .mannequin-stage-memo");
+  if (stageMemo) {
+    stageMemo.textContent = trimmed ? `“${trimmed}”` : "한 줄 메모를 남겨 보세요";
+    stageMemo.classList.toggle("is-empty", !trimmed);
+  }
+  const shareCard = els.gardenMannequinContent?.querySelector(".mannequin-share-preview .mannequin-corner-card");
+  if (shareCard) {
+    let shareMemo = shareCard.querySelector(".mannequin-corner-memo");
+    if (trimmed) {
+      if (!shareMemo) {
+        shareMemo = document.createElement("p");
+        shareMemo.className = "mannequin-corner-memo";
+        shareCard.insertBefore(shareMemo, shareCard.querySelector("[data-mannequin-cheer]"));
+      }
+      shareMemo.textContent = `“${trimmed}”`;
+      shareMemo.hidden = false;
+    } else if (shareMemo) {
+      shareMemo.remove();
+    }
+  }
+}
+
+function handleMannequinPublicChange(event) {
+  if (event.target?.id !== "mannequinPublicToggle") return;
+  const draft = mannequinDraft || mannequinDraftFromDisplay(mannequinDisplay);
+  mannequinDraft = { ...draft, isPublic: Boolean(event.target.checked) };
+  mannequinDraftTouched = true;
+  mannequinError = "";
+  renderGardenMannequinSheet();
+}
+
+function mannequinDraftPayload(draft) {
+  return {
+    p_slot_index: MANNEQUIN_SLOT_INDEX,
+    p_title: "",
+    p_memo: mannequinTrimMemo(draft?.memo || ""),
+    p_item_keys: (draft?.itemKeys || []).slice(0, MANNEQUIN_SLOT_MAX),
+    p_frame_key: MANNEQUIN_DEFAULT_FRAME,
+    p_is_public: draft?.isPublic !== false,
+  };
+}
+
+function mannequinPreviewLocalDisplay(draft) {
+  const base = mannequinDisplay ? normalizeMannequinDisplay(mannequinDisplay) : null;
+  const itemKeys = (draft?.itemKeys || []).slice(0, MANNEQUIN_SLOT_MAX);
+  const memo = mannequinTrimMemo(draft?.memo || "");
+  if (!itemKeys.length && !memo.trim()) return null;
+  return normalizeMannequinDisplay({
+    ...(base || {}),
+    slotIndex: MANNEQUIN_SLOT_INDEX,
+    title: base?.title || "",
+    memo,
+    itemKeys,
+    frameKey: MANNEQUIN_DEFAULT_FRAME,
+    isPublic: draft?.isPublic !== false,
+    cheerCount: base?.cheerCount || 0,
+  });
+}
+
+function mannequinSaveErrorCopy(error) {
+  const message = String(error?.message || "");
+  if (isMissingMannequinFunctionError(error)) return { pending: true, text: "전시 코너 준비 중이에요. 곧 저장할 수 있어요." };
+  if (message.includes("MEMO_TOO_LONG")) return { text: `한 줄 메모는 ${MANNEQUIN_MEMO_MAX}자까지 적을 수 있어요.` };
+  if (message.includes("TITLE_TOO_LONG")) return { text: "전시 이름은 24자까지 적을 수 있어요." };
+  if (message.includes("TOO_MANY_ITEMS")) return { text: `전시는 ${MANNEQUIN_SLOT_MAX}칸까지 올릴 수 있어요.` };
+  if (message.includes("DUPLICATE_ITEM")) return { text: "같은 장식은 한 칸에만 올릴 수 있어요." };
+  if (message.includes("ITEM_NOT_OWNED")) return { text: "내가 가진 장식만 전시할 수 있어요." };
+  if (message.includes("FRAME_NOT_OWNED")) return { text: "아직 가지고 있지 않은 전시대 프레임이에요." };
+  if (message.includes("NOT_AUTHENTICATED")) return { text: "로그인이 풀렸어요. 다시 로그인해 주세요." };
+  return { text: "전시를 저장하지 못했어요. 잠시 후 다시 시도해 주세요." };
+}
+
+async function submitGardenMannequinSave(draft, { clearing = false } = {}) {
+  if (mannequinBusy) return;
+  const payload = mannequinDraftPayload(draft);
+  if (payload.p_memo.length > MANNEQUIN_MEMO_MAX) {
+    mannequinError = `한 줄 메모는 ${MANNEQUIN_MEMO_MAX}자까지 적을 수 있어요.`;
+    renderGardenMannequinSheet();
+    return;
+  }
+  if (mannequinPreviewMode) {
+    mannequinDisplay = clearing ? null : mannequinPreviewLocalDisplay(draft);
+    mannequinError = "";
+    mannequinClearConfirming = false;
+    renderGardenMannequinUI();
+    renderGardenMannequinSheet();
+    showToast("미리보기라 실제로는 저장되지 않아요.", 3200);
+    return;
+  }
+  if (!mannequinServerReady || !currentUser) {
+    mannequinError = "전시 코너 준비 중이에요. 곧 저장할 수 있어요.";
+    renderGardenMannequinSheet();
+    return;
+  }
+  mannequinBusy = true;
+  mannequinError = "";
+  mannequinClearConfirming = false;
+  renderGardenMannequinSheet();
+  try {
+    const { data, error } = await supabase.rpc("set_my_garden_mannequin_v1", payload);
+    if (error) {
+      console.warn("TodayForest mannequin save skipped:", error);
+      const copy = mannequinSaveErrorCopy(error);
+      if (copy.pending) {
+        mannequinServerReady = false;
+        renderGardenMannequinUI();
+      }
+      mannequinError = copy.text;
+      mannequinBusy = false;
+      renderGardenMannequinSheet();
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || row.ok === false) {
+      mannequinError = "전시를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
+      mannequinBusy = false;
+      renderGardenMannequinSheet();
+      return;
+    }
+    mannequinDisplay = row.display ? normalizeMannequinDisplay(row.display) : null;
+    mannequinDraft = mannequinDraftFromDisplay(mannequinDisplay);
+    mannequinDraftTouched = false;
+    mannequinBusy = false;
+    mannequinError = "";
+    renderGardenMannequinUI();
+    renderGardenMannequinSheet();
+    trackTodayForestOperationalEvent("mannequin_save", {
+      item_count: (mannequinDisplay?.itemKeys || []).length,
+      is_public: mannequinDisplay?.isPublic !== false,
+      cleared: Boolean(row.cleared || clearing),
+    });
+    showToast(row.cleared || clearing ? "전시대를 비웠어요." : "전시를 저장했어요 🪆", 3200);
+  } catch (error) {
+    console.warn("TodayForest mannequin save failed:", error);
+    mannequinError = "전시를 저장하지 못했어요. 잠시 후 다시 시도해 주세요.";
+    mannequinBusy = false;
+    renderGardenMannequinSheet();
+  }
+}
+
+function startMannequinPreview() {
+  if (!mannequinPreviewMode) return;
+  applyGardenMannequinState(mannequinPreviewRuntimeState());
+  mannequinPreviewMode = true;
+  window.setTimeout(() => {
+    if (!mannequinPreviewMode) return;
+    renderGardenMannequinUI();
+    if (els.gardenMannequinDialog?.hidden) openGardenMannequinSheet();
+  }, 420);
+}
+
 // 일일 보상 카드가 닫힌 뒤에야 새로 달성한 확정 선물을 확인시켜 줍니다(카드가 서로 겹치지 않게).
 function requestDailyMilestoneSyncAfterReveal() {
   if (!dailyMilestoneUiAllowed()) return;
@@ -6651,6 +7183,7 @@ function renderFoundItems() {
   renderGardenDecorateControls(allFoundItems.filter((item) => !item.isLetterGift));
   renderGardenGoalChip();
   renderGardenBeanUI();
+  renderGardenMannequinUI();
 
   const canDiscover = !isCleanAnimalPreview && canDiscoverFoundItem();
   const shouldShowDiscoveryGuide = !gardenDecorateMode && canDiscover;
@@ -14631,8 +15164,8 @@ function bindGuestPreviewControls() {
     "#b1MenuButton", "#livingTreeMenuButton", "#livingTreeSheet", "#livingTreeBackdrop",
   ].join(", ");
   els.gardenApp?.addEventListener("click", (event) => {
-    // ?shopPreview=1 미리보기는 로그인·DB 쓰기가 없는 체험 화면이므로 클릭을 막지 않습니다.
-    if (!guestPreviewActive || beanShopPreviewMode) return;
+    // ?shopPreview=1 · ?mannequinPreview=1 미리보기는 로그인·DB 쓰기가 없는 체험 화면이므로 클릭을 막지 않습니다.
+    if (!guestPreviewActive || beanShopPreviewMode || mannequinPreviewMode) return;
     if (event.target?.closest?.(guestAllowedClick)) return;
     if (event.target?.closest?.("#openRecord")) {
       event.preventDefault();
@@ -15656,8 +16189,17 @@ function bindEvents() {
   });
   els.openBeanShopFromDecorate?.addEventListener("click", () => openGardenBeanShopDialog());
   els.gardenBeanShopDialog?.addEventListener("click", handleGardenBeanShopClick);
+  els.gardenDisplayStand?.addEventListener("click", () => openGardenMannequinSheet());
+  els.gardenMannequinDialog?.addEventListener("click", handleMannequinSheetClick);
+  els.gardenMannequinContent?.addEventListener("input", handleMannequinMemoInput);
+  els.gardenMannequinContent?.addEventListener("change", handleMannequinPublicChange);
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
+    if (!els.gardenMannequinDialog?.hidden) {
+      event.preventDefault();
+      if (!mannequinBusy) closeGardenMannequinSheet();
+      return;
+    }
     if (!els.gardenBeanShopDialog?.hidden) {
       event.preventDefault();
       if (!beanShopBusy) closeGardenBeanShopDialog();
@@ -16901,6 +17443,12 @@ async function init() {
       // ?shopPreview=1: DB 쓰기 없이 숲콩 상점 미리보기만 연출합니다(가짜 잔액 28 · 구매/찜은 체험만).
       startGuestPreview({ openSheet: false });
       startBeanShopPreview();
+      return;
+    }
+    if (mannequinPreviewMode) {
+      // ?mannequinPreview=1: DB 쓰기 없이 2단계 전시대 미리보기만 연출합니다(예시 전시 3칸·편집 시트·방문 카드 체험).
+      startGuestPreview({ openSheet: false });
+      startMannequinPreview();
       return;
     }
     if (guestPreviewRequestedFromUrl()) {

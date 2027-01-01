@@ -27,6 +27,11 @@
  *  · 모듈은 app.html 에서 지연 로드되며, 월드를 열기 전까지는 어떤 요청도 보내지 않습니다.
  * ========================================================= */
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./todayforest-supabase-config.js";
+import {
+  mannequinPreviewDisplay as mannequinPreviewSample,
+  normalizeMannequinDisplay,
+  mannequinCornerInnerHTML,
+} from "./decoration-mannequin.js?v=decoration-mannequin-v1-2027-01-01-1";
 
 const WORLD_MODULE_VERSION = "forest-world-v6-8";
 const SECTOR_W = 3200;
@@ -441,6 +446,11 @@ let cameraMomentum = null;
 let activePointers = new Map();
 let randomToken = 0;
 
+/* 🪆 전시 코너(2단계): 지금 카드에 열린 나무의 공개 전시 상태 */
+let mannequinCornerSeq = 0;
+let mannequinCorner = null;
+let mannequinCheerBusy = false;
+
 /* ---------------- 작은 도우미 ---------------- */
 
 function clamp(value, min, max) {
@@ -745,6 +755,10 @@ function worldTemplate() {
         <div class="world-card-decos-wrap">
           <p class="world-card-decos-title">대표 장식</p>
           <div class="world-card-decos" id="worldCardDecos"></div>
+        </div>
+        <div class="world-mannequin-wrap" id="worldMannequinWrap">
+          <p class="world-card-decos-title"><span aria-hidden="true">🪆</span> 전시 코너</p>
+          <div class="world-mannequin-corner" id="worldMannequinCorner" aria-live="polite"></div>
         </div>
         <div class="world-heart-compose" id="worldHeartCompose">
           <p class="world-heart-title"><span aria-hidden="true">💛</span> 마음 남기기</p>
@@ -4659,6 +4673,9 @@ async function fetchTreasuresSafe() {
 function closeVisitCard() {
   state.selectedUserId = "";
   state.heartNotesReq += 1;
+  mannequinCornerSeq += 1;
+  mannequinCorner = null;
+  mannequinCheerBusy = false;
   state.replyComposer = { cheerId: "", stamp: REPLY_STAMPS[0].key, note: "", busy: false };
   state.replyFocus = false;
   els.card?.classList.add("hidden");
@@ -5006,6 +5023,193 @@ async function handlePropSelect(propKey) {
   }
 }
 
+/* ---------------- 🪆 전시 코너 (2단계 · 구경 + 💛 응원) ---------------- */
+/* 모두의 숲 나무 관찰 카드의 「대표 장식」 아래에 타인의 전시 3칸 + 한 줄 메모 + 응원 버튼을 보여 줍니다.
+   · 읽기: get_public_garden_mannequin_v1 (anon 허용 · is_public=true 만 · 일기/기록 필드 없음)
+   · 응원: cheer_garden_mannequin_v1 (하루 1회 · 본인 불가 · 서로 숲콩 +1, 하루 5회)
+   · RPC 미배포(PGRST202/42883/404/네트워크 오류): 오류 토스트 없이 「전시 코너 준비 중이에요」만 표시.
+   · ?mannequinPreview=1: DB 호출 없이 예시 전시로 방문 카드 전시 코너를 체험합니다. (가짜 응원 저장 0) */
+
+function isMannequinPreviewMode() {
+  try {
+    return window.TODAYFOREST_QA_ACCESS?.get?.("mannequinPreview") === "1";
+  } catch (e) {
+    return false;
+  }
+}
+
+function renderMannequinCorner() {
+  if (!els.mannequinCorner) return;
+  if (els.mannequinWrap) els.mannequinWrap.hidden = false;
+  const ctx = mannequinCorner;
+  if (!ctx) {
+    els.mannequinCorner.innerHTML = mannequinCornerInnerHTML({ pending: true });
+    return;
+  }
+  if (ctx.loading) {
+    els.mannequinCorner.innerHTML = `<div class="mannequin-corner-card" data-state="loading"><p class="mannequin-corner-pending">🪆 전시 코너 살펴보는 중…</p></div>`;
+    return;
+  }
+  els.mannequinCorner.innerHTML = mannequinCornerInnerHTML({
+    ownerName: ctx.ownerName,
+    display: ctx.display,
+    isSelf: ctx.isSelf,
+    myCheeredToday: ctx.myCheeredToday,
+    loggedIn: Boolean(state.me.loggedIn),
+    preview: ctx.preview,
+    pending: ctx.pending,
+    catalog: DECORATIONS,
+    cheerBusy: mannequinCheerBusy,
+  });
+}
+
+async function loadMannequinCorner(tree) {
+  const seq = ++mannequinCornerSeq;
+  const ownerUserId = tree.user_id;
+  const ownerName = tree.garden_name || "이웃";
+  const isSelf = Boolean(state.me.loggedIn && ownerUserId === state.me.userId);
+  mannequinCheerBusy = false;
+
+  if (isMannequinPreviewMode()) {
+    mannequinCorner = {
+      ownerUserId,
+      ownerName,
+      display: mannequinPreviewSample(),
+      isSelf: false,
+      myCheeredToday: false,
+      preview: true,
+      pending: false,
+      loading: false,
+    };
+    renderMannequinCorner();
+    return;
+  }
+
+  mannequinCorner = { ownerUserId, ownerName, display: null, isSelf, myCheeredToday: false, preview: false, pending: false, loading: true };
+  renderMannequinCorner();
+  try {
+    const client = await getClient();
+    const { data, error } = await client.rpc("get_public_garden_mannequin_v1", {
+      p_owner_user_id: ownerUserId,
+      p_slot_index: 1,
+    });
+    if (seq !== mannequinCornerSeq) return;
+    if (error) {
+      if (isMissingFunctionError(error) || String(error?.code || "") === "404" || String(error?.code || "") === "PGRST205") {
+        mannequinCorner = { ownerUserId, ownerName, display: null, isSelf, myCheeredToday: false, preview: false, pending: true, loading: false };
+        renderMannequinCorner();
+        return;
+      }
+      throw error;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || row.ok === false) {
+      mannequinCorner = { ownerUserId, ownerName, display: null, isSelf, myCheeredToday: false, preview: false, pending: true, loading: false };
+      renderMannequinCorner();
+      return;
+    }
+    if (!row.found || !row.display) {
+      mannequinCorner = { ownerUserId, ownerName, display: null, isSelf, myCheeredToday: false, preview: false, pending: false, loading: false };
+      renderMannequinCorner();
+      return;
+    }
+    const display = normalizeMannequinDisplay(row.display);
+    mannequinCorner = {
+      ownerUserId,
+      ownerName,
+      display,
+      isSelf: Boolean(display?.isSelf) || isSelf,
+      myCheeredToday: Boolean(display?.myCheeredToday),
+      preview: false,
+      pending: false,
+      loading: false,
+    };
+    renderMannequinCorner();
+  } catch (error) {
+    if (seq !== mannequinCornerSeq) return;
+    console.warn("TodayForest mannequin corner load skipped:", error);
+    mannequinCorner = { ownerUserId, ownerName, display: null, isSelf, myCheeredToday: false, preview: false, pending: true, loading: false };
+    renderMannequinCorner();
+  }
+}
+
+async function handleMannequinCheer() {
+  const ctx = mannequinCorner;
+  if (!ctx || ctx.pending || ctx.loading || mannequinCheerBusy) return;
+  if (ctx.preview) {
+    toast("미리보기 화면이에요 · 실제 응원은 저장되지 않아요.");
+    return;
+  }
+  if (ctx.isSelf) {
+    toast("내 전시에는 다른 친구들이 응원을 남겨 줄 거예요 🪆");
+    return;
+  }
+  if (!state.me.loggedIn) {
+    toast("맛보기로 구경 중이에요. 로그인하면 전시에 따뜻한 응원을 남길 수 있어요 💛");
+    return;
+  }
+  if (ctx.myCheeredToday) {
+    toast("오늘은 이미 이 전시에 응원을 남겼어요 💛");
+    return;
+  }
+  mannequinCheerBusy = true;
+  renderMannequinCorner();
+  try {
+    const client = await getClient();
+    const { data, error } = await client.rpc("cheer_garden_mannequin_v1", {
+      p_owner_user_id: ctx.ownerUserId,
+      p_slot_index: 1,
+    });
+    if (error) {
+      const msg = String(error?.message || "");
+      if (isMissingFunctionError(error) || String(error?.code || "") === "404" || String(error?.code || "") === "PGRST205") {
+        ctx.display = null;
+        ctx.pending = true;
+        toast("전시 코너 준비 중이에요.");
+      } else if (msg.includes("CANNOT_CHEER_SELF")) {
+        ctx.isSelf = true;
+        toast("내 전시에는 다른 친구들이 응원을 남겨 줄 거예요 🪆");
+      } else if (msg.includes("MANNEQUIN_NOT_FOUND")) {
+        ctx.display = null;
+        ctx.myCheeredToday = false;
+        toast("이 전시는 지금 볼 수 없어요.");
+      } else if (msg.includes("NOT_AUTHENTICATED")) {
+        toast("로그인하면 전시에 응원을 남길 수 있어요 💛");
+      } else {
+        toast("응원을 남기지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      }
+      return;
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || row.ok === false) {
+      toast("응원을 남기지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      return;
+    }
+    const nextCount = Math.max(0, Math.round(Number(row.cheer_count) || 0));
+    ctx.display = { ...(ctx.display || {}), cheerCount: nextCount };
+    const added = Boolean(row.added);
+    ctx.myCheeredToday = true;
+    if (added) {
+      const awarded = Math.max(0, Math.round(Number(row.awarded) || 0));
+      const todayAwarded = Math.max(0, Math.round(Number(row.today_awarded) || 0));
+      const limit = Math.max(1, Math.round(Number(row.daily_limit) || 5));
+      if (row.balance !== null && row.balance !== undefined && Number.isFinite(Number(row.balance))) {
+        window.__todayForestApplyBeanWalletState?.({ balance: Number(row.balance) });
+      }
+      const beanPart = awarded > 0 ? ` · 🫘 숲콩 +${awarded} (오늘 ${todayAwarded}/${limit})` : "";
+      toast(`따뜻한 응원을 남겼어요 · 💛 ${nextCount}${beanPart}`);
+    } else {
+      toast("오늘은 이미 이 전시에 응원을 남겼어요 💛");
+    }
+  } catch (error) {
+    console.warn("TodayForest mannequin cheer failed:", error);
+    toast("응원을 남기지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+  } finally {
+    mannequinCheerBusy = false;
+    renderMannequinCorner();
+  }
+}
+
 function openVisitCard(userId) {
   const tree = treeRow(userId);
   if (!tree) return;
@@ -5069,6 +5273,7 @@ function openVisitCard(userId) {
   els.card.classList.remove("hidden");
   els.card.scrollTop = 0;
   void loadHeartNotes(tree.user_id);
+  void loadMannequinCorner(tree);
 
   // 카드가 화면 밖 나무를 가리지 않도록 선택한 나무를 왼편으로 부드럽게 맞춰 줍니다.
   const { vw, vh } = viewportSize();
@@ -5821,6 +6026,9 @@ function bindControls() {
   });
   els.cardClose?.addEventListener("click", closeVisitCard);
   els.cardCheer?.addEventListener("click", () => void handleCheer());
+  els.mannequinCorner?.addEventListener("click", (event) => {
+    if (event.target.closest?.("[data-mannequin-cheer]")) void handleMannequinCheer();
+  });
   els.cardMove?.addEventListener("click", enterPlacementMode);
   els.cardNeighbor?.addEventListener("click", () => void handleToggleNeighbor());
   els.neighborButton?.addEventListener("click", () => {
@@ -6071,6 +6279,8 @@ function init() {
     cardDays: document.querySelector("#worldCardDays"),
     cardCheers: document.querySelector("#worldCardCheers"),
     cardDecos: document.querySelector("#worldCardDecos"),
+    mannequinWrap: document.querySelector("#worldMannequinWrap"),
+    mannequinCorner: document.querySelector("#worldMannequinCorner"),
     cardNeighborWrap: document.querySelector("#worldCardNeighborWrap"),
     cardNeighbor: document.querySelector("#worldCardNeighbor"),
     cardMilestones: document.querySelector("#worldCardMilestones"),
@@ -6101,6 +6311,11 @@ if (document.readyState === "loading") {
 } else {
   init();
 }
+
+window.__todayForestMannequinCorner = {
+  html: (options) => mannequinCornerInnerHTML({ catalog: DECORATIONS, ...(options || {}) }),
+  normalize: (raw) => normalizeMannequinDisplay(raw),
+};
 
 window.TodayForestWorld = {
   version: WORLD_MODULE_VERSION,

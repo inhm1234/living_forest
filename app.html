@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <script src="todayforest-error-monitor.js?v=sentry-errors-v1" defer></script>
-  <script src="qa-access.js?v=qa-access-v2"></script>
+  <script src="qa-access.js?v=qa-access-v3"></script>
   <!-- Production mirror of dev/garden-login-test v19 (v20 release) -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,9 +10,10 @@
   <link rel="preconnect" href="https://xdcsppaptcmgpvnzgoab.supabase.co" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
-  <link rel="modulepreload" href="app.js?v=bean-shop-2027-01-01-1" />
+  <link rel="modulepreload" href="app.js?v=mannequin-display-2027-01-01-1" />
   <link rel="modulepreload" href="decoration-recipes.js?v=decoration-recipes-v3-2027-01-01-1" />
   <link rel="modulepreload" href="decoration-shop.js?v=decoration-shop-v1-2027-01-01-1" />
+  <link rel="modulepreload" href="decoration-mannequin.js?v=decoration-mannequin-v1-2027-01-01-1" />
   <meta name="theme-color" content="#eef1ff" />
   <meta name="color-scheme" content="light only" />
   <meta name="supported-color-schemes" content="light" />
@@ -46,6 +47,7 @@
   <link rel="stylesheet" href="style.css?v=seed-species-2027-01-01-1" />
   <link rel="stylesheet" href="decoration-recipes.css?v=decoration-recipes-v1-7" />
   <link rel="stylesheet" href="decoration-shop.css?v=decoration-shop-v1-2027-01-01-1" />
+  <link rel="stylesheet" href="mannequin-display.css?v=mannequin-display-v1-2027-01-01-1" />
   <link rel="stylesheet" href="public-home-phase8-9.css?v=phase8-9-landing-adfit-v1-1" />
   <link rel="stylesheet" href="oot-notifications.css?v=oot-notifications-v1-4" />
   <link rel="stylesheet" href="tree-animal-call.css?v=tree-call-decorate-fix-v2" />
@@ -97,7 +99,7 @@
       const isInternalTraffic = qaAccess
         ? Boolean(qaAccess.internalTraffic)
         : (window.navigator.webdriver === true || /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname));
-      const isQaPage = query.get("qa") === "1" || query.has("firstDayQa") || query.has("welcomePreview") || query.has("tutorialPreview") || query.has("adPreview") || query.has("shopPreview");
+      const isQaPage = query.get("qa") === "1" || query.has("firstDayQa") || query.has("welcomePreview") || query.has("tutorialPreview") || query.has("adPreview") || query.has("shopPreview") || query.has("mannequinPreview");
       window.TODAYFOREST_ANALYTICS = {
         measurementId: "G-YC872G7MH1",
         enabled: !isDevPath && !isQaPage && !isInternalTraffic,
@@ -512,6 +514,8 @@
           </button>
 
           <div class="found-items-layer" id="foundItemsLayer" aria-label="숲에서 찾은 작은 것"></div>
+          <!-- 🪆 MANNEQUIN DISPLAY V1: 정원 오른쪽 위 고정 전시대(여행자 인형 + 3칸 + 한 줄 메모). 탭하면 편집 시트가 열립니다. -->
+          <button class="garden-display-stand" id="gardenDisplayStand" type="button" aria-haspopup="dialog" aria-controls="gardenMannequinDialog" aria-label="내 전시대 꾸미기" hidden></button>
           <button class="found-item-sparkle" id="foundItemSparkle" type="button" hidden>
             <span aria-hidden="true">✦</span>
           </button>
@@ -645,6 +649,19 @@
           <button class="garden-recipe-close" id="decorationRecipeClose" type="button" aria-label="특별장식 만들기 닫기">×</button>
         </header>
         <div class="garden-recipe-dialog-body" id="decorationRecipeContent" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <div class="garden-mannequin-backdrop" id="gardenMannequinDialog" hidden>
+      <section class="garden-mannequin-dialog" role="dialog" aria-modal="true" aria-labelledby="gardenMannequinDialogTitle">
+        <header class="garden-mannequin-dialog-head">
+          <span>
+            <small>GARDEN DISPLAY</small>
+            <h2 id="gardenMannequinDialogTitle">🪆 내 전시대</h2>
+          </span>
+          <button class="garden-mannequin-close" id="gardenMannequinClose" type="button" aria-label="전시대 편집 닫기">×</button>
+        </header>
+        <div class="garden-mannequin-dialog-body" id="gardenMannequinContent" aria-live="polite"></div>
       </section>
     </div>
 
@@ -1859,7 +1876,7 @@
   <script src="assets/garden/tree_growth_v2/tree-growth-stage-map.js?v=tree-growth-14-v1" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v2" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v2" defer></script>
-  <script type="module" src="app.js?v=bean-shop-2027-01-01-1"></script>
+  <script type="module" src="app.js?v=mannequin-display-2027-01-01-1"></script>
   <script src="living-tree-rig.js?v=living-tree-2026-12-28-3" defer></script>
   <script src="pwa-update.js?v=pwa-update-v1" defer></script>
   <script src="blog-points-link.js?v=blog-points-v2" defer></script>
@@ -1886,7 +1903,7 @@
         "oot-notifications.js?v=oot-push-v0-6-opt",
         "garden-life-motion.js?v=garden-life-motion-v0-6-0",
         "shared-tree-v2-motion.js?v=shared-tree-v2-motion-prod-v1-2",
-        "forest-world.js?v=forest-world-v6-13",
+        "forest-world.js?v=forest-world-v6-14",
         "garden-alive.js?v=garden-alive-v8",
         "world3d-boot.js?v=world3d-v16"
       ];
