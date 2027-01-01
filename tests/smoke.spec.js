@@ -633,7 +633,7 @@ test("🪆 정원 마네킹 전시대 2단계(미리보기 ?mannequinPreview=1)�
   const appHtml = await (await page.request.get("/app.html")).text();
   for (const token of [
     "gardenDisplayStand", "gardenMannequinDialog", "gardenMannequinContent", "gardenMannequinClose",
-    "mannequin-display.css?v=mannequin-display-v1-2027-01-01-1",
+    "mannequin-display.css?v=mannequin-display-v1-2027-01-02-1",
     "decoration-mannequin.js?v=decoration-mannequin-v1-2027-01-01-1",
     "app.js?v=mannequin-display-2027-01-01-1",
     "forest-world.js?v=forest-world-v6-14",
