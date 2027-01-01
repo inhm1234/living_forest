@@ -57,7 +57,7 @@
 
   function read(name) {
     if (api.enabled) return getRaw(name);
-    if (name === "guestPreview" || name === "world" || name === "shopPreview" || name === "mannequinPreview") return getRaw(name);
+    if (name === "guestPreview" || name === "world" || name === "shopPreview" || name === "mannequinPreview" || name === "owlPreview") return getRaw(name);
     if (name === "world3d") {
       var value = getRaw(name);
       return value === "debug" ? "1" : value;
@@ -81,7 +81,7 @@
     });
     Object.keys(namesToCheck).forEach(function (name) {
       if (!initial.has(name)) return;
-      if (name === "guestPreview" || name === "world" || name === "shopPreview" || name === "mannequinPreview") return;
+      if (name === "guestPreview" || name === "world" || name === "shopPreview" || name === "mannequinPreview" || name === "owlPreview") return;
       if (name === "world3d") {
         if (initial.get(name) !== "debug") return;
         initial.set(name, "1");
