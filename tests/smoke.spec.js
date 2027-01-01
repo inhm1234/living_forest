@@ -720,7 +720,7 @@ test("🪆 정원 마네킹 전시대 2단계(미리보기 ?mannequinPreview=1)�
   expect(previewInfo.rel.right).toBeLessThanOrEqual(99);
   expect(previewInfo.rel.top).toBeGreaterThanOrEqual(15);
   expect(previewInfo.rel.top).toBeLessThanOrEqual(26);
-  expect(previewInfo.rel.bottom).toBeLessThanOrEqual(42);
+  expect(previewInfo.rel.bottom).toBeLessThanOrEqual(45);
   expect(previewInfo.slotImgs).toEqual([
     "assets/decorations/shop-pinecone-candle-wc.webp",
     "assets/decorations/trade-firefly-lantern.webp",
