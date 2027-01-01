@@ -3,16 +3,14 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="color-scheme" content="light only" />
-  <meta name="supported-color-schemes" content="light" />
+  <meta name="color-scheme" content="light dark" />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#eaf3ee" />
-  <title>오늘의숲 | 지도 위 느린 숲 펜팔 (v2)</title>
+  <title>오늘의숲 | 지도 위 느린 숲 펜팔 (v3)</title>
   <link rel="icon" href="/favicon.ico" />
   <style>
     :root {
-      color-scheme: light only;
-      forced-color-adjust: none;
+      color-scheme: light dark;
       --bg-top: #dceef4;
       --bg-mid: #e6f2ed;
       --bg-bot: #f6efe2;
@@ -178,15 +176,59 @@
       stroke-width: 2.3;
     }
     .region-node text {
-      font-size: 10.5px;
+      font-size: 10px;
       font-weight: 700;
       fill: #1f3329;
       text-anchor: middle;
-      paint-order: stroke fill;
-      stroke: rgba(255, 252, 245, 0.85);
-      stroke-width: 2.2px;
-      stroke-linejoin: round;
+      stroke: none;
       pointer-events: none;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg-top: #10202b;
+        --bg-mid: #162933;
+        --bg-bot: #1d2825;
+        --ink: #edf4ee;
+        --ink-soft: #b3c4b8;
+        --card: rgba(29, 44, 41, 0.92);
+        --card-line: rgba(164, 198, 174, 0.22);
+        --accent: #5fa67f;
+        --accent-soft: rgba(95, 166, 127, 0.2);
+      }
+      .map-card {
+        background:
+          radial-gradient(circle at 22% 20%, rgba(255, 246, 200, 0.12), transparent 36%),
+          linear-gradient(180deg, #162a3b 0%, #1d3547 52%, #182c3b 100%);
+        border-color: rgba(164, 198, 174, 0.22);
+      }
+      .brand-badge, .back-link {
+        background: rgba(33, 52, 48, 0.85);
+        color: #d7e8dc;
+      }
+      .region-node text {
+        fill: #f4f7f1;
+      }
+      .region-node circle.dot {
+        fill: #2f4d3f;
+        stroke: #b9dabf;
+      }
+      .region-node.is-home circle.dot {
+        fill: #ffd86f;
+        stroke: #fff3c4;
+      }
+      .region-node.is-dest circle.dot {
+        fill: #f49b72;
+        stroke: #ffe0cf;
+      }
+      .map-overlay-chip, .route-select, .animal-btn, .letter-input, .mail-item {
+        background: rgba(31, 48, 45, 0.92);
+        color: #edf4ee;
+      }
+      .mail-item.is-arrived {
+        background: rgba(66, 56, 33, 0.88);
+        border-color: rgba(231, 184, 84, 0.55);
+      }
     }
     .home-ring {
       fill: none;
@@ -603,7 +645,7 @@
     <div class="top-bar">
       <a class="brand" href="/">
         <span>🌲 오늘의숲</span>
-        <span class="brand-badge">지도 펜팔 v2</span>
+        <span class="brand-badge">지도 펜팔 v3</span>
       </a>
       <a class="back-link" href="/app">내 정원으로 ›</a>
     </div>
