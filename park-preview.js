@@ -107,6 +107,20 @@
   var FURN_BY_KEY = {};
   FURNITURE.forEach(function (f) { FURN_BY_KEY[f.key] = f; });
 
+  /* 가구별 상호작용 (퍼피레드 감성: 걷기 → 앉기/타기/쉬기 + 말풍선 + 하트) */
+  var FURN_INTERACT = {
+    swing_bench: { label: "그네 타기", ox: 0, oz: 0.34, sway: true, lines: ["그네 바람 너무 시원해~", "살랑살랑 기분 좋다!"] },
+    birch_tea_table: { label: "차 마시기", ox: -0.45, oz: 0.32, sway: false, lines: ["따뜻한 차 한 잔 어때?", "향긋해서 좋다~"] },
+    rope_hammock: { label: "누워 쉬기", ox: 0, oz: 0.32, sway: true, lines: ["여기서 낮잠 자야지~", "구름이 둥실둥실"] },
+    glass_greenhouse: { label: "온실 구경", ox: 0, oz: 0.72, sway: false, lines: ["유리 온실 안이 포근해!", "꽃향기 가득하다~"] },
+    moss_arch_gate: { label: "지나가기", ox: 0, oz: 0.52, sway: false, lines: ["달빛 아치문 너무 예쁘다", "소원 하나 빌어 볼까?"] },
+    pond_bridge: { label: "다리 건너기", ox: 0, oz: 0.42, sway: false, lines: ["연못 물이 반짝반짝!", "개구리도 있나?"] },
+    bird_bath: { label: "새 구경", ox: 0.48, oz: 0.25, sway: false, lines: ["참새야 이리 와~", "물놀이하는 거 귀여워"] },
+    straw_parasol: { label: "그늘 쉬기", ox: 0.35, oz: 0.36, sway: false, lines: ["파라솔 아래가 딱 좋아!", "햇살 피해서 한숨~"] },
+    watering_can: { label: "물 주기", ox: 0.38, oz: 0.2, sway: false, lines: ["쑥쑥 자라라~", "물 주니까 기분 좋다"] },
+    pinecone_candle: { label: "불빛 보기", ox: 0.36, oz: 0.26, sway: false, lines: ["반짝반짝 따뜻해~", "밤에 보면 더 예쁘겠다"] }
+  };
+
   var TREES = [
     { file: "tree_12.webp", w: 451, h: 512, x: -5.15, z: -2.3, hh: 3.6, phase: 0.3 },
     { file: "tree_14.webp", w: 394, h: 512, x: -3.3, z: -4.75, hh: 3.35, phase: 1.4 },
@@ -342,11 +356,15 @@
   function defaultState() {
     return {
       v: 2,
+      parkName: "미니파크",
       avatar: "girl",
       placed: DEFAULT_PLACED.map(function (p, i) { return { id: "d" + i, k: p.k, x: p.x, z: p.z }; }),
       outfit: { hat: "none", cloak: "sage", prop: "none" },
       mannequin: { set: false, avatar: "girl", hat: "none", cloak: "sage", prop: "none" },
-      cheers: 0
+      cheers: 0,
+      guestbook: [
+        { id: "g0", who: "강아지", msg: "멍멍! 미니파크에 놀러 온 걸 환영해~" }
+      ]
     };
   }
   function hasOpt(cat, id) {
@@ -385,6 +403,16 @@
       };
     }
     st.cheers = clamp(Number(raw.cheers) || 0, 0, 99999);
+    if (typeof raw.parkName === "string" && raw.parkName.trim()) st.parkName = raw.parkName.trim().slice(0, 14);
+    if (Array.isArray(raw.guestbook)) {
+      var gb = [];
+      raw.guestbook.slice(0, 20).forEach(function (e, i) {
+        if (e && typeof e.msg === "string" && e.msg.trim()) {
+          gb.push({ id: "g" + i + "_" + Date.now(), who: (typeof e.who === "string" && e.who.trim()) ? e.who.trim().slice(0, 10) : "손님", msg: e.msg.trim().slice(0, 50) });
+        }
+      });
+      st.guestbook = gb;
+    }
     return st;
   }
   function loadState() {
@@ -402,6 +430,7 @@
         window.localStorage.setItem(STORE_KEY, JSON.stringify({
           v: 2, avatar: state.avatar,
           placed: state.placed.map(function (p) { return { k: p.k, x: +p.x.toFixed(2), z: +p.z.toFixed(2) }; }),
+          parkName: state.parkName, guestbook: state.guestbook,
           outfit: state.outfit, mannequin: state.mannequin, cheers: state.cheers
         }));
       } catch (e) { /* 저장소가 막힌 환경은 이번 세션만 유지 */ }
@@ -1103,17 +1132,32 @@
 
   var appEl, hintEl, hintTextEl, hintCancelEl, toastEl, bubbleEl, bubbleTitleEl, bubbleLineEl, bubbleHeartsEl;
   var petBubbleEl, petBubbleTextEl, petBubbleVisible = false, petBubbleTimer = 0;
-  var selBarEl, selNameEl, selMoveBtn, selRemoveBtn, selCloseBtn, sheetEl, sheetInnerEl, tabsEl, mqBtnBound = false;
+  var charBubbleEl, charBubbleTextEl, charHeartsEl, charBubbleVisible = false, charBubbleTimer = 0;
+  var brandSubEl, selBarEl, selNameEl, selActBtn, selMoveBtn, selRemoveBtn, selCloseBtn, sheetEl, sheetInnerEl, tabsEl, mqBtnBound = false;
+  var pendingInteract = null, restingMode = null;
+
+  function updateBrandName() {
+    if (brandSubEl) brandSubEl.textContent = state.parkName || "미니파크";
+  }
+
+  function escHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, function (c) {
+      return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c];
+    });
+  }
 
   function setupDom() {
     canvasEl = $("parkCanvas");
     appEl = $("parkApp");
+    brandSubEl = $("parkBrandSub");
     hintEl = $("parkHint"); hintTextEl = $("parkHintText"); hintCancelEl = $("parkHintCancel");
     toastEl = $("parkToast");
     bubbleEl = $("parkBubble"); bubbleTitleEl = $("parkBubbleTitle"); bubbleLineEl = $("parkBubbleLine"); bubbleHeartsEl = $("parkBubbleHearts");
     petBubbleEl = $("parkPetBubble"); petBubbleTextEl = $("parkPetText");
-    selBarEl = $("parkSelBar"); selNameEl = $("parkSelName"); selMoveBtn = $("parkSelMove"); selRemoveBtn = $("parkSelRemove"); selCloseBtn = $("parkSelClose");
+    charBubbleEl = $("parkCharBubble"); charBubbleTextEl = $("parkCharText"); charHeartsEl = $("parkCharHearts");
+    selBarEl = $("parkSelBar"); selNameEl = $("parkSelName"); selActBtn = $("parkSelAct"); selMoveBtn = $("parkSelMove"); selRemoveBtn = $("parkSelRemove"); selCloseBtn = $("parkSelClose");
     sheetEl = $("parkSheet"); sheetInnerEl = $("parkSheetInner"); tabsEl = document.querySelector(".park-tabs");
+    updateBrandName();
 
     tabsEl.addEventListener("click", function (ev) {
       var b = ev.target.closest("[data-park-tab]");
@@ -1133,7 +1177,39 @@
       var w = ev.target.closest("[data-ward]");
       if (w) { applyOutfit(w.getAttribute("data-ward"), w.getAttribute("data-val")); return; }
       if (ev.target.closest("#parkMqBtn")) { setMannequinFromOutfit(); return; }
+      if (ev.target.closest("#parkNameSave")) {
+        var ni = $("parkNameInput");
+        var nv = ni ? ni.value.trim().slice(0, 14) : "";
+        if (nv) { state.parkName = nv; updateBrandName(); saveState(); toast("파크 이름을 바꿨어요!"); renderSheet(); }
+        return;
+      }
+      var pr = ev.target.closest("[data-gb-preset]");
+      if (pr) {
+        addGuestbook(pr.getAttribute("data-gb-preset"));
+        return;
+      }
+      if (ev.target.closest("#parkGbSave")) {
+        var gi = $("parkGbInput");
+        var gv = gi ? gi.value.trim() : "";
+        if (gv) addGuestbook(gv);
+        return;
+      }
+      var dl = ev.target.closest("[data-gb-del]");
+      if (dl) {
+        var did = dl.getAttribute("data-gb-del");
+        state.guestbook = state.guestbook.filter(function (e) { return e.id !== did; });
+        saveState(); renderSheet();
+        return;
+      }
     });
+    if (selActBtn) {
+      selActBtn.addEventListener("click", function () {
+        if (!selectedId) return;
+        var it = findItem(selectedId);
+        if (!it) return;
+        interactWithItem(it);
+      });
+    }
     selMoveBtn.addEventListener("click", function () {
       if (!selectedId) return;
       movingId = selectedId;
@@ -1259,8 +1335,89 @@
         '<button type="button" class="park-mq-btn' + (mn.set ? " is-redone" : "") + '" id="parkMqBtn">' + (mn.set ? "🪆 다시 마네킹에 세우기" : "🪆 내 코디를 마네킹에 세우기") + "</button>" +
         '<div class="park-mq-note">' + (mn.set ? "받침대 위를 탭하면 💛 응원을 보낼 수 있어요" + (state.cheers > 0 ? " · 지금까지 " + state.cheers + "번" : "") : "아바타·모자·색조·소품이 받침대 위에 그대로 올라가요") + "</div>" +
         "</div>";
+    } else if (activeTab === "guestbook") {
+      html += '<div class="park-sheet-head"><span class="park-sheet-title">미니파크 방명록</span><span class="park-sheet-sub">이 기기에 저장돼요 (미리보기)</span></div>' +
+        '<div class="park-gb-card">' +
+        '<div class="park-gb-title-row"><input id="parkNameInput" class="park-gb-input" maxlength="14" value="' + escHtml(state.parkName) + '" placeholder="내 파크 이름" aria-label="파크 이름"><button type="button" class="park-gb-save" id="parkNameSave">이름 저장</button></div>' +
+        '<div class="park-gb-presets">' +
+        '<button type="button" class="park-gb-chip" data-gb-preset="놀러 왔어요~">놀러 왔어요~</button>' +
+        '<button type="button" class="park-gb-chip" data-gb-preset="코디 너무 예쁘다!">코디 예쁘다!</button>' +
+        '<button type="button" class="park-gb-chip" data-gb-preset="오늘도 파이팅!">오늘도 파이팅!</button>' +
+        '</div>' +
+        '<div class="park-gb-title-row"><input id="parkGbInput" class="park-gb-input" maxlength="50" placeholder="한 줄 방명록 남기기" aria-label="방명록 내용"><button type="button" class="park-gb-save" id="parkGbSave">남기기</button></div>' +
+        '<div class="park-gb-list">';
+      if (!state.guestbook.length) {
+        html += '<div class="park-gb-empty">아직 방명록이 없어요. 첫 한 줄을 남겨 보세요!</div>';
+      } else {
+        state.guestbook.forEach(function (g) {
+          html += '<div class="park-gb-row"><span><b>' + escHtml(g.who) + '</b>' + escHtml(g.msg) + '</span><button type="button" class="park-gb-del" data-gb-del="' + escHtml(g.id) + '" aria-label="삭제">✕</button></div>';
+        });
+      }
+      html += '</div></div>';
     }
     sheetInnerEl.innerHTML = html;
+  }
+
+  function addGuestbook(msg) {
+    var clean = String(msg || "").trim().slice(0, 50);
+    if (!clean) return;
+    state.guestbook.unshift({ id: "g" + Date.now(), who: "나", msg: clean });
+    if (state.guestbook.length > 20) state.guestbook.length = 20;
+    saveState();
+    renderSheet();
+    showCharBubble(clean, true);
+    toast("방명록에 남겼어요!");
+  }
+
+  function interactWithItem(item) {
+    var def = FURN_INTERACT[item.k] || { label: "구경하기", ox: 0, oz: 0.45, sway: false, lines: ["여기 좋다~"] };
+    var tp = clampPark(item.x + def.ox, item.z + def.oz, WALK_R);
+    pendingInteract = { def: def, item: item };
+    restingMode = null;
+    setSelected(null);
+    charState.tx = tp.x; charState.tz = tp.z; charState.moving = true;
+    spawnRing(tp.x, tp.z, "#ffadc4", false);
+    updateHint();
+  }
+
+  function showCharBubble(text, hearts) {
+    if (!charBubbleEl) return;
+    charBubbleTextEl.textContent = text;
+    if (charHeartsEl) {
+      charHeartsEl.innerHTML = "";
+      if (hearts) {
+        ["-18px", "2px", "20px"].forEach(function (hx, i) {
+          var h = document.createElement("span");
+          h.className = "park-heart";
+          h.textContent = i === 1 ? "💕" : "💖";
+          h.style.setProperty("--hx", hx);
+          h.style.animationDelay = (i * 0.12) + "s";
+          charHeartsEl.appendChild(h);
+        });
+      }
+    }
+    charBubbleEl.hidden = false;
+    charBubbleEl.classList.remove("is-out");
+    charBubbleVisible = true;
+    positionCharBubble();
+    clearTimeout(charBubbleTimer);
+    charBubbleTimer = setTimeout(function () {
+      charBubbleEl.classList.add("is-out");
+      charBubbleVisible = false;
+      setTimeout(function () { if (!charBubbleVisible) charBubbleEl.hidden = true; }, 220);
+    }, 3200);
+  }
+  function positionCharBubble() {
+    if (!charBubbleVisible || !charBubbleEl) return;
+    var p = projectToScreen(charState.x, charBaseH + 0.16, charState.z);
+    var w = window.innerWidth || 390;
+    var half = (charBubbleEl.offsetWidth || 100) / 2;
+    var left = clamp(p.x, half + 8, Math.max(half + 8, w - half - 8));
+    var top = Math.max(p.y - 6, 62);
+    var tail = clamp(p.x - left, -(half - 16), half - 16);
+    charBubbleEl.style.left = left.toFixed(1) + "px";
+    charBubbleEl.style.top = top.toFixed(1) + "px";
+    charBubbleEl.style.setProperty("--tail", tail.toFixed(1) + "px");
   }
 
   function updateHint() {
@@ -1310,6 +1467,7 @@
       selectionRing.visible = true;
       selectionRing.position.set(it.x, 0.05, it.z);
       selNameEl.textContent = FURN_BY_KEY[it.k] ? FURN_BY_KEY[it.k].name : it.k;
+      if (selActBtn) selActBtn.textContent = (FURN_INTERACT[it.k] && FURN_INTERACT[it.k].label) ? FURN_INTERACT[it.k].label : "구경하기";
       selBarEl.hidden = false;
     } else {
       selectionRing.visible = false;
@@ -1509,6 +1667,8 @@
   }
 
   function walkTo(x, z) {
+    pendingInteract = null;
+    restingMode = null;
     charState.tx = x; charState.tz = z;
     charState.moving = true;
     spawnRing(x, z, "#ffc94d", false);
@@ -1696,6 +1856,13 @@
       var step = WALK_SPEED * dt;
       if (dist <= step + 0.001) {
         cs.x = cs.tx; cs.z = cs.tz; cs.moving = false;
+        if (pendingInteract) {
+          var pi = pendingInteract; pendingInteract = null;
+          restingMode = pi.def;
+          cs.hop = 1;
+          var line = pi.def.lines[Math.floor(Math.random() * pi.def.lines.length)];
+          showCharBubble(line, true);
+        }
       } else {
         var ux = dx / dist, uz = dz / dist;
         cs.x += ux * step;
@@ -1744,6 +1911,10 @@
       var sp = cs.stepPhase * Math.PI;
       bob = Math.abs(Math.sin(sp)) * 0.024;
       tilt = Math.sin(sp) * 0.010;
+    } else if (restingMode && restingMode.sway) {
+      /* 그네·해먹에서 살랑살랑 쉬는 모션 */
+      bob = 0.03 + Math.abs(Math.sin(timeNow * 2.4)) * 0.025;
+      tilt = Math.sin(timeNow * 2.4) * 0.055;
     } else {
       bob = 0.010 + Math.sin(timeNow * 2.1) * 0.012;
     }
@@ -1901,6 +2072,7 @@
       showPetBubble(nextPetLine());
     }
     if (petBubbleVisible) positionPetBubble();
+    if (charBubbleVisible) positionCharBubble();
   }
 
   function updateBillboards() {

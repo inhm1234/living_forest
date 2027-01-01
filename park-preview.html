@@ -9,7 +9,7 @@
   <title>오늘의숲 · 미니파크 미리보기</title>
   <meta name="description" content="걷고, 수채화 가구를 놓고, 옷을 갈아입고, 마네킹에 세우는 작은 미니파크 미리보기" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
-  <link rel="stylesheet" href="park-preview.css?v=park-preview-v3-2027-01-01-1" />
+  <link rel="stylesheet" href="park-preview.css?v=park-preview-v5-2027-01-01-1" />
 </head>
 <body>
   <div id="parkApp" class="park-app" data-tab="walk">
@@ -25,7 +25,7 @@
     <canvas id="parkCanvas" class="park-canvas" aria-label="무지개 미니파크 — 잔디를 탭하면 여행자가 걸어가요"></canvas>
 
     <header class="park-top">
-      <div class="park-brand"><span aria-hidden="true">🌳</span><strong>오늘의숲</strong><span class="park-brand-sub">미니파크</span></div>
+      <div class="park-brand"><span aria-hidden="true">🌳</span><strong>오늘의숲</strong><span class="park-brand-sub" id="parkBrandSub">미니파크</span></div>
       <span class="park-badge">미리보기</span>
     </header>
 
@@ -48,9 +48,16 @@
       <span class="park-pet-bubble-text" id="parkPetText">멍멍!</span>
     </div>
 
+    <!-- 캐릭터 가구 상호작용 말풍선 (퍼피레드 감성 · 앉기/타기/쉬기) -->
+    <div class="park-char-bubble" id="parkCharBubble" role="status" hidden>
+      <span class="park-char-bubble-text" id="parkCharText">그네 너무 좋다~</span>
+      <span class="park-bubble-hearts" id="parkCharHearts" aria-hidden="true"></span>
+    </div>
+
     <!-- 놓인 가구 선택 시 뜨는 작은 조작 바 -->
     <div class="park-selbar" id="parkSelBar" hidden>
       <span class="park-selbar-name" id="parkSelName"></span>
+      <button type="button" class="park-selbar-btn is-act" id="parkSelAct">앉기</button>
       <button type="button" class="park-selbar-btn" id="parkSelMove">옮기기</button>
       <button type="button" class="park-selbar-btn is-remove" id="parkSelRemove">치우기</button>
       <button type="button" class="park-selbar-btn is-close" id="parkSelClose" aria-label="선택 닫기">✕</button>
@@ -74,6 +81,9 @@
       <button type="button" class="park-tab" data-park-tab="mannequin" role="tab" aria-selected="false">
         <span class="park-tab-ico" aria-hidden="true">🪆</span><span class="park-tab-label">마네킹</span>
       </button>
+      <button type="button" class="park-tab" data-park-tab="guestbook" role="tab" aria-selected="false">
+        <span class="park-tab-ico" aria-hidden="true">💬</span><span class="park-tab-label">방명록</span>
+      </button>
     </nav>
 
     <!-- WebGL을 쓸 수 없을 때만 보이는 안내 -->
@@ -84,6 +94,6 @@
   </div>
 
   <script src="assets/world3d/v1/three.min.js"></script>
-  <script src="park-preview.js?v=park-preview-v4-2027-01-01-1" defer></script>
+  <script src="park-preview.js?v=park-preview-v5-2027-01-01-1" defer></script>
 </body>
 </html>

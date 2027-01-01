@@ -564,5 +564,115 @@ html, body {
   .park-sheet { animation: none; }
   .park-hint, .park-toast { transition: none; }
   .park-bubble-hearts .park-heart { animation-duration: 0.01s; }
-  .park-pet-bubble { transition: none; }
+  .park-pet-bubble, .park-char-bubble { transition: none; }
 }
+
+/* ---------- 캐릭터 가구 상호작용 말풍선 ---------- */
+.park-char-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 9;
+  display: inline-flex;
+  align-items: center;
+  max-width: 210px;
+  padding: 7px 13px;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #fffdf9, #fff5f8);
+  border: 1.5px solid #f7c7d6;
+  box-shadow: 0 10px 22px rgba(170, 90, 120, 0.22);
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  font-size: 12px;
+  font-weight: 800;
+  color: #6b3f52;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  transition: opacity 0.18s ease;
+}
+.park-char-bubble::after {
+  content: "";
+  position: absolute;
+  left: calc(50% + var(--tail, 0px));
+  bottom: -7px;
+  width: 12px;
+  height: 12px;
+  background: #fff5f8;
+  border-right: 1.5px solid #f7c7d6;
+  border-bottom: 1.5px solid #f7c7d6;
+  border-bottom-right-radius: 3px;
+  transform: translateX(-50%) rotate(45deg);
+}
+.park-char-bubble.is-out { opacity: 0; }
+
+/* 가구 선택 바 주요 상호작용 버튼 */
+.park-selbar-btn.is-act {
+  background: linear-gradient(180deg, #ffeff4, #ffdce7);
+  color: #8a3553;
+  border-color: #f3bccd;
+  font-weight: 900;
+}
+
+/* ---------- 방명록 탭 (퍼피레드 미니파크 감성) ---------- */
+.park-gb-card { display: flex; flex-direction: column; gap: 9px; }
+.park-gb-title-row { display: flex; gap: 6px; align-items: center; }
+.park-gb-input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 11px;
+  border-radius: 12px;
+  border: 1.5px solid #dce6d8;
+  background: #fff;
+  color: #3f5547;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.park-gb-input:focus { outline: none; border-color: #8eb596; }
+.park-gb-save {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 12px;
+  background: #5b876a;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.park-gb-presets { display: flex; flex-wrap: wrap; gap: 5px; }
+.park-gb-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid #f0d3dc;
+  background: #fff7fa;
+  color: #7d4a5d;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.park-gb-list { display: flex; flex-direction: column; gap: 6px; max-height: 120px; overflow-y: auto; }
+.park-gb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid #e6ece2;
+  font-size: 12px;
+  color: #465b4e;
+}
+.park-gb-row b { color: #7a4b5d; font-weight: 900; margin-right: 4px; }
+.park-gb-del {
+  border: none;
+  background: transparent;
+  color: #a6b0a7;
+  font-size: 13px;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+.park-gb-empty { text-align: center; font-size: 11.5px; color: #8c9a8e; padding: 8px 0; }
