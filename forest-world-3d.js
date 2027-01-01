@@ -1,5 +1,7 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v14)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v15)
+ *  배경 나무 교체(2027-01-01 · world3d-v15): 구버전 클래식 배경 나무 tree_01~14(v1)을 새 수채화 4수종 기반
+ *  배경 나무 14장(assets/world3d/v2/tree_01~14.webp)으로 교체했습니다. /assets/* immutable 캐시라 새 경로(v2)에 올렸습니다.
  *
  *  산들바람(2026-12-28 · living-tree-2026-12-28-1): 장식 숲(InstancedMesh)과 실제 사람 나무 빌보드에
  *  A 방식 한 방향(+X) 산들바람 파도를 넣었습니다 — 고요 → 산들바람 → 고요, 위치 기반 시차, 밑동 고정(uv.y²).
@@ -38,19 +40,24 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v14";
+export const VERSION = "world3d-v15";
 const ASSET = "./assets/world3d/v1/";
+/* 나무 컷아웃(배경 나무·classic 사람 나무 폴백)은 2027-01-01 교체분 v2 경로를 씁니다 — /assets/* 1년 immutable 캐시라 새 경로로 올립니다. */
+const TREE_ASSET = "./assets/world3d/v2/";
 const PI = Math.PI, TWO_PI = PI * 2;
 
-/* 나무 컷아웃 원본 크기(가로×세로 px) — tree_meta.json / 3D 데모와 동일 */
+/* 나무 컷아웃 원본 크기(가로×세로 px) — assets/world3d/v2/tree_meta.json 실측과 동일.
+   배경 나무 14종 = 새 수채화 4수종(벚·단풍·전나무·버드나무) 파생 컷아웃(좌우 반전·미세 색조·가로 ±5% 실루엣 변주).
+   aspect 는 장식 숲 배치(resolveDecoForest)와 classic 폴백 사람 나무의 빌보드 폭에 그대로 쓰입니다. */
 const TREE_META = {
-  1: [226, 158], 2: [180, 148], 3: [291, 346], 4: [291, 291], 5: [341, 340], 6: [448, 361], 7: [408, 433],
-  8: [420, 421], 9: [435, 406], 10: [432, 411], 11: [438, 401], 12: [434, 406], 13: [463, 411], 14: [449, 405],
+  1: [200, 224], 2: [168, 224], 3: [137, 224], 4: [233, 320], 5: [296, 320], 6: [246, 320], 7: [335, 416],
+  8: [248, 416], 9: [356, 416], 10: [336, 416], 11: [401, 512], 12: [451, 512], 13: [320, 512], 14: [394, 512],
 };
 const TREE_ASPECT = {}; for (const s in TREE_META) TREE_ASPECT[s] = TREE_META[s][0] / TREE_META[s][1];
-/* 수종(2026-12-28): 실제 사람 나무(realTrees)만 수종 텍스처를 씁니다 — 장식 숲(배경 나무)은 기존 그대로.
+/* 수종(2026-12-28): 실제 사람 나무(realTrees)는 수종 텍스처를 씁니다. 2027-01-01부터 장식 숲(배경 나무)과
+   classic 폴백도 같은 수채화 4수종에서 파생한 v2 배경 나무 14장을 씁니다.
    파일: assets/world3d/v1/species/{cherry,maple,pine,willow}.webp = living-tree B rig 정지 합성 1장(타이트 크롭 · 높이 512 · 밑동=아래 끝).
-   aspect = 크롭 가로/세로(work/world-species-sync-2026-12-28/assets_report.json 실측). classic 은 기존 tree_stageXX. */
+   aspect = 크롭 가로/세로(work/world-species-sync-2026-12-28/assets_report.json 실측). classic 은 v2 tree_XX. */
 const SPECIES_TEX = {
   cherry_b: { file: "species/cherry.webp", label: "벚나무", aspect: 456 / 512 },
   maple_b: { file: "species/maple.webp", label: "단풍나무", aspect: 393 / 512 },
@@ -308,8 +315,8 @@ export async function create({ host, api, flags = {} }) {
   const texFailures = [];
   function tex(file, opt = {}) {
     pendingTex += 1;
-    const t = TL.load(ASSET + file, () => { pendingTex -= 1; if (pendingTex === 0) texResolve(); }, undefined, () => {
-      texFailures.push(file); pendingTex -= 1; if (pendingTex === 0) texResolve();
+    const t = TL.load((opt.base || ASSET) + file, () => { pendingTex -= 1; if (pendingTex === 0) texResolve(); }, undefined, () => {
+      texFailures.push((opt.base || "") + file); pendingTex -= 1; if (pendingTex === 0) texResolve();
     });
     t.colorSpace = THREE.SRGBColorSpace;
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
@@ -1267,7 +1274,7 @@ export async function create({ host, api, flags = {} }) {
      6. Sector content: real trees · empty-slot markers · ambient forest · scatter
      ============================================================ */
   const treeTextures = {};
-  for (let s = 1; s <= 14; s++) treeTextures[s] = tex("tree_" + String(s).padStart(2, "0") + ".webp");
+  for (let s = 1; s <= 14; s++) treeTextures[s] = tex("tree_" + String(s).padStart(2, "0") + ".webp", { base: TREE_ASSET });
   const propTextures = {};
   for (const k in PROP_TEX) propTextures[k] = tex(PROP_TEX[k]);
   const propPools = {};
@@ -4643,7 +4650,7 @@ export async function create({ host, api, flags = {} }) {
         return realTrees.map((t) => {
           _pr.set(t.x, t.y + t.h * 0.5, t.z).project(camera);
           const { w, h } = viewportSize();
-          return { user: t.user_id, name: t.garden_name, slot: t.slotKey, stage: t.tree_stage, species: t.tree_species, tex: (t.mat && t.mat.uniforms.uMap.value === speciesTextures[t.tree_species]) ? SPECIES_TEX[t.tree_species].file : ("tree_" + String(t.tree_stage).padStart(2, "0") + ".webp"), x: t.x, z: t.z, h: t.h, w: t.w, fade: Math.round(t.fade * 100) / 100, screen: [Math.round((_pr.x + 1) * 0.5 * w), Math.round((1 - _pr.y) * 0.5 * h)], visible: _pr.z < 1 };
+          return { user: t.user_id, name: t.garden_name, slot: t.slotKey, stage: t.tree_stage, species: t.tree_species, tex: (t.mat && t.mat.uniforms.uMap.value === speciesTextures[t.tree_species]) ? SPECIES_TEX[t.tree_species].file : ("../v2/tree_" + String(t.tree_stage).padStart(2, "0") + ".webp"), x: t.x, z: t.z, h: t.h, w: t.w, fade: Math.round(t.fade * 100) / 100, screen: [Math.round((_pr.x + 1) * 0.5 * w), Math.round((1 - _pr.y) * 0.5 * h)], visible: _pr.z < 1 };
         });
       },
       listSlots() {

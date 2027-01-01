@@ -67,7 +67,7 @@ test.describe("world3d anchors", () => {
     [15.4, -14.8], [16.4, -15.6], [18.0, -15.4], [19.8, -14.0], [21.0, -11.6], [21.5, -8.6], [21.4, -5.6],
     [20.3, -2.4], [19.3, 0.7], [19.2, 1.9],
   ];
-  const TREE_ASPECT = { 1: 226 / 158, 2: 180 / 148, 3: 291 / 346, 4: 291 / 291, 5: 341 / 340, 6: 448 / 361, 7: 408 / 433, 8: 420 / 421, 9: 435 / 406, 10: 432 / 411, 11: 438 / 401, 12: 434 / 406, 13: 463 / 411, 14: 449 / 405 };
+  const TREE_ASPECT = { 1: 200 / 224, 2: 168 / 224, 3: 137 / 224, 4: 233 / 320, 5: 296 / 320, 6: 246 / 320, 7: 335 / 416, 8: 248 / 416, 9: 356 / 416, 10: 336 / 416, 11: 401 / 512, 12: 451 / 512, 13: 320 / 512, 14: 394 / 512 };
   function walkSamples() {
     const raw = W.catmull(WALK_ROUTE_RAW.map((p) => p.slice()), 18);
     const cum = [0];
@@ -150,7 +150,8 @@ test.describe("world3d anchors", () => {
         } else {
           expect(r.layers.vista).toBeGreaterThan(50);
           expect(r.layers.cluster).toBeGreaterThan(70);
-          expect(r.layers.ridge).toBeGreaterThan(75);
+          /* 2027-01-01 배경 나무 v2(수채화 4수종, aspect 0.61~0.88) 교체 후 실측 최소 75 (섹터 0) */
+          expect(r.layers.ridge).toBeGreaterThanOrEqual(70);
         }
       }
     }
