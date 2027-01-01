@@ -1100,13 +1100,13 @@
     var w = def.worldH * def.w / def.h;
     var mesh;
     if (item.k === "swing_bench" && swingBranchTex && swingSeatTex) {
-      /* 고정 나뭇가지 + 매달린 줄/의자 진자 피벗 분리 (진짜 그네처럼!) */
+      /* 고정 나뭇가지 + 매달린 줄/의자 진자 피벗 분리 (makeSprite 1x1 단위 좌표계와 정확히 일치!) */
       mesh = makeSprite(swingBranchTex, w, def.worldH, 4);
-      var pivotY = def.worldH * (1 - 92 / 512);
+      var pivotRatioY = 1 - 92 / 512;
       var pivot = new THREE.Group();
-      pivot.position.set(0, pivotY, 0.01);
-      var sGeo = new THREE.PlaneGeometry(w, def.worldH);
-      sGeo.translate(0, def.worldH / 2 - pivotY, 0);
+      pivot.position.set(0, pivotRatioY, 0.008);
+      var sGeo = new THREE.PlaneGeometry(1, 1);
+      sGeo.translate(0, 0.5 - pivotRatioY, 0);
       var sMat = new THREE.MeshBasicMaterial({ map: swingSeatTex, transparent: true, alphaTest: 0.03, depthWrite: false, side: THREE.DoubleSide });
       var seatMesh = new THREE.Mesh(sGeo, sMat);
       seatMesh.renderOrder = 4;
@@ -1116,7 +1116,7 @@
       mesh.add(pivot);
       pickables.push(seatMesh);
       item._swingPivot = pivot;
-      item._swingPivotY = pivotY;
+      item._swingPivotY = def.worldH * pivotRatioY;
       item._swingAngle = 0;
     } else {
       mesh = makeSprite(tex || null, w, def.worldH, 4);
