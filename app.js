@@ -9804,6 +9804,7 @@ function renderSentLetters() {
               <span>${Math.round(tracking.progress)}%</span>
             </div>
             <span class="animal-delivery-progress" aria-hidden="true"><span style="width:${tracking.progress.toFixed(2)}%"></span></span>
+            <button type="button" class="owl-track-btn" data-owl-track-kind="${escapeAttr(carrier.kind || letter.deliveryKind || "owl")}" data-owl-track-to="${escapeAttr(letter.to || "친구")}" data-owl-track-progress="${(tracking.progress / 100).toFixed(4)}">지도에서 보기 🦉</button>
             ${letter.isDevTest ? `<p class="animal-delivery-dev-note">DEV 1분 테스트 · 실제 ${escapeHTML(String(tracking.meta.deliveryHours))}시간 배송</p>` : ""}
           </div>
         </div>

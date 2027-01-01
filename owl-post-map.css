@@ -1,0 +1,397 @@
+/* TODAYFOREST OWL POST MAP & HARRY-POTTER ARRIVAL REPLAY (v1 · 2027-01-02) */
+
+.owl-track-btn {
+  margin-top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid rgba(61, 122, 91, 0.35);
+  background: rgba(235, 246, 239, 0.96);
+  color: #264d38;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.owl-track-btn:active {
+  transform: scale(0.97);
+}
+
+.owl-map-backdrop,
+.owl-arrival-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(14, 24, 22, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.owl-map-backdrop.hidden,
+.owl-arrival-backdrop.hidden {
+  display: none !important;
+}
+
+.owl-map-dialog {
+  width: 100%;
+  max-width: 400px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #f8f5ec;
+  border: 1px solid rgba(94, 125, 107, 0.25);
+  box-shadow: 0 22px 48px rgba(10, 20, 18, 0.34);
+  color: #26382f;
+}
+
+.owl-map-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 15px 10px;
+  border-bottom: 1px solid rgba(94, 125, 107, 0.14);
+}
+
+.owl-map-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.owl-map-close {
+  border: 0;
+  background: rgba(44, 64, 54, 0.08);
+  color: #2c4036;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.owl-map-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 420 / 480;
+  background:
+    radial-gradient(circle at 22% 20%, rgba(255, 255, 255, 0.55), transparent 40%),
+    linear-gradient(180deg, #cbe6f2 0%, #d8eef4 50%, #cde5eb 100%);
+}
+
+.owl-map-stage svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.owl-region-dot {
+  fill: #f9f6ec;
+  stroke: #4c7c63;
+  stroke-width: 1.8;
+}
+.owl-region-dot.is-home {
+  fill: #ffd86f;
+  stroke: #a96d1e;
+  stroke-width: 2.3;
+}
+.owl-region-dot.is-dest {
+  fill: #f49b72;
+  stroke: #9e4320;
+  stroke-width: 2.3;
+}
+.owl-region-label {
+  font-size: 10px;
+  font-weight: 700;
+  fill: #1f3329;
+  text-anchor: middle;
+  stroke: none;
+  pointer-events: none;
+}
+
+.owl-route-base {
+  fill: none;
+  stroke: rgba(61, 122, 91, 0.55);
+  stroke-width: 2.2;
+  stroke-dasharray: 5 6;
+  stroke-linecap: round;
+}
+.owl-route-prog {
+  fill: none;
+  stroke: #d97a4a;
+  stroke-width: 2.8;
+  stroke-linecap: round;
+}
+
+.owl-carrier-sprite {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  margin-left: -24px;
+  margin-top: -34px;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 10px rgba(24, 38, 32, 0.34));
+}
+.owl-carrier-sprite img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.owl-carrier-sprite.is-fly img {
+  animation: owlFlyBob 0.95s ease-in-out infinite;
+}
+.owl-carrier-sprite.is-walk img {
+  animation: owlWalkBob 0.55s ease-in-out infinite;
+}
+.owl-carrier-env {
+  position: absolute;
+  right: -2px;
+  bottom: 2px;
+  font-size: 16px;
+}
+
+@keyframes owlFlyBob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+@keyframes owlWalkBob {
+  0%, 100% { transform: translateY(0) rotate(-3deg); }
+  50% { transform: translateY(-4px) rotate(3deg); }
+}
+
+.owl-map-foot {
+  padding: 11px 14px 14px;
+  background: #fffcf4;
+  border-top: 1px solid rgba(94, 125, 107, 0.14);
+}
+
+.owl-map-status {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.owl-map-sub {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: #5c7165;
+  line-height: 1.4;
+}
+
+.owl-map-region-row {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 6px;
+  align-items: center;
+}
+
+.owl-map-region-row select {
+  width: 100%;
+  border: 1px solid rgba(94, 125, 107, 0.25);
+  border-radius: 10px;
+  background: #ffffff;
+  color: #24362d;
+  padding: 6px 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* ── Harry-Potter Owl Arrival Replay Modal ── */
+.owl-arrival-stage {
+  position: relative;
+  width: 100%;
+  max-width: 340px;
+  min-height: 360px;
+  border-radius: 26px;
+  padding: 26px 20px 20px;
+  background:
+    radial-gradient(circle at 50% 18%, rgba(255, 232, 163, 0.24), transparent 44%),
+    linear-gradient(180deg, #17273b 0%, #243b4f 58%, #2e483c 100%);
+  color: #f8f3e4;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  text-align: center;
+}
+
+.owl-arrival-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(2px 2px at 18% 16%, rgba(255, 250, 224, 0.9), transparent),
+    radial-gradient(1.6px 1.6px at 78% 12%, rgba(255, 250, 224, 0.85), transparent),
+    radial-gradient(1.5px 1.5px at 62% 28%, rgba(255, 244, 198, 0.75), transparent),
+    radial-gradient(2px 2px at 28% 34%, rgba(255, 250, 224, 0.7), transparent),
+    radial-gradient(1.5px 1.5px at 84% 38%, rgba(255, 244, 198, 0.7), transparent);
+}
+
+.owl-arrival-carrier {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  margin: 0 auto 6px;
+  z-index: 2;
+}
+.owl-arrival-carrier img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 18px rgba(0, 0, 0, 0.42));
+}
+.owl-arrival-stage.is-animating .owl-arrival-carrier.is-fly {
+  animation: hpOwlSwoop 1.7s cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
+}
+.owl-arrival-stage.is-animating .owl-arrival-carrier.is-walk {
+  animation: hpWalkEnter 1.7s cubic-bezier(0.22, 0.9, 0.32, 1) forwards;
+}
+
+@keyframes hpOwlSwoop {
+  0% { transform: translate(-120px, -110px) scale(0.45) rotate(-14deg); opacity: 0; }
+  45% { opacity: 1; }
+  75% { transform: translate(8px, 6px) scale(1.06) rotate(4deg); opacity: 1; }
+  100% { transform: translate(0, 0) scale(1) rotate(0deg); opacity: 1; }
+}
+
+@keyframes hpWalkEnter {
+  0% { transform: translate(-140px, 28px) rotate(-6deg); opacity: 0; }
+  25% { opacity: 1; transform: translate(-90px, 12px) rotate(5deg); }
+  50% { transform: translate(-48px, 20px) rotate(-5deg); }
+  75% { transform: translate(-14px, 6px) rotate(4deg); }
+  100% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+}
+
+.owl-feather {
+  position: absolute;
+  top: 48px;
+  left: 50%;
+  font-size: 16px;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.owl-arrival-stage.is-animating .owl-feather.f1 {
+  animation: featherFall1 2.2s 0.4s ease-out forwards;
+}
+.owl-arrival-stage.is-animating .owl-feather.f2 {
+  animation: featherFall2 2.4s 0.65s ease-out forwards;
+}
+@keyframes featherFall1 {
+  0% { transform: translate(-20px, -10px) rotate(0deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(-88px, 150px) rotate(68deg); opacity: 0; }
+}
+@keyframes featherFall2 {
+  0% { transform: translate(18px, -12px) rotate(0deg); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(86px, 165px) rotate(-56deg); opacity: 0; }
+}
+
+.owl-wax-envelope {
+  position: relative;
+  margin: 8px auto 0;
+  width: 240px;
+  padding: 20px 16px 16px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #fbf3df 0%, #f1e2c2 100%);
+  color: #362919;
+  border: 1px solid rgba(164, 128, 72, 0.5);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+  transform: translateY(18px) scale(0.92);
+  opacity: 0;
+}
+.owl-arrival-stage.is-animating .owl-wax-envelope {
+  animation: envDrop 0.9s 0.9s cubic-bezier(0.2, 0.95, 0.3, 1.12) forwards;
+}
+@keyframes envDrop {
+  0% { transform: translateY(-28px) scale(0.84) rotate(-4deg); opacity: 0; }
+  100% { transform: translateY(0) scale(1) rotate(0deg); opacity: 1; }
+}
+
+.owl-wax-seal {
+  width: 44px;
+  height: 44px;
+  margin: -34px auto 10px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 32% 30%, #c84b3e 0%, #8e231c 78%);
+  color: #ffefc8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  box-shadow: 0 4px 10px rgba(74, 14, 10, 0.45);
+  border: 2px solid rgba(255, 224, 180, 0.35);
+}
+
+.owl-arrival-stamp {
+  font-size: 11px;
+  font-weight: 800;
+  color: #7c5627;
+  letter-spacing: 0.02em;
+}
+
+.owl-arrival-title {
+  margin-top: 6px;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.owl-arrival-hint {
+  margin-top: 12px;
+  font-size: 11.5px;
+  color: #dfd8c4;
+}
+
+.owl-arrival-close {
+  margin-top: 14px;
+  border: 1px solid rgba(255, 245, 214, 0.32);
+  background: rgba(255, 245, 214, 0.14);
+  color: #fff6dc;
+  border-radius: 999px;
+  padding: 8px 18px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (prefers-color-scheme: dark) {
+  .owl-map-dialog {
+    background: #17272e;
+    color: #edf4ee;
+    border-color: rgba(164, 198, 174, 0.22);
+  }
+  .owl-map-stage {
+    background:
+      radial-gradient(circle at 22% 20%, rgba(255, 246, 200, 0.12), transparent 36%),
+      linear-gradient(180deg, #162a3b 0%, #1d3547 52%, #182c3b 100%);
+  }
+  .owl-region-label {
+    fill: #f4f7f1;
+  }
+  .owl-region-dot {
+    fill: #2f4d3f;
+    stroke: #b9dabf;
+  }
+  .owl-map-foot {
+    background: #1b2d34;
+    border-top-color: rgba(164, 198, 174, 0.18);
+  }
+  .owl-map-sub {
+    color: #b4c8bc;
+  }
+  .owl-map-region-row select {
+    background: #233840;
+    color: #edf4ee;
+    border-color: rgba(164, 198, 174, 0.24);
+  }
+  .owl-map-close {
+    background: rgba(255, 255, 255, 0.12);
+    color: #edf4ee;
+  }
+}
