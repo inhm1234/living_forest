@@ -1,0 +1,559 @@
+/* TODAYFOREST FOREST BEAN SHOP V1 (2027-01-01) ----------------------------- */
+/* 크림빛 수채화 다이얼로그 토큰은 decoration-recipes.css 와 같은 값을 씁니다.
+   숲콩 강조색: 가격 배지 #fbf1dc / #8f6a34 · 부족 배지 #f3f1ea / #9a9383 */
+:root {
+  --bean-bg: #fbf1dc;
+  --bean-ink: #8f6a34;
+  --bean-short-bg: #f3f1ea;
+  --bean-short-ink: #9a9383;
+  --bean-line: rgba(233, 214, 175, .95);
+}
+
+/* ---------- 정원 상단: 목표 찜 칩 + 보유 숲콩 상점 칩 ---------- */
+.garden-bean-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
+  margin: -6px 2px 10px;
+}
+.garden-bean-row[hidden] { display: none !important; }
+.welcome-sandbox-garden .garden-bean-row,
+.garden-sandbox-preview .garden-bean-row { display: none !important; }
+
+.garden-bean-chip,
+.garden-wish-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 11px 0 9px;
+  border: 1px solid rgba(233, 214, 175, .95);
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(255, 251, 240, .92), rgba(251, 241, 220, .9));
+  color: var(--bean-ink);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 950;
+  letter-spacing: -.015em;
+  line-height: 1.25;
+  box-shadow: 0 4px 10px rgba(120, 95, 55, .12);
+  cursor: pointer;
+  transition: transform .16s ease, box-shadow .16s ease;
+}
+.garden-bean-chip:hover,
+.garden-wish-chip:hover { transform: translateY(-1px); box-shadow: 0 6px 13px rgba(120, 95, 55, .18); }
+.garden-bean-chip:focus-visible,
+.garden-wish-chip:focus-visible { outline: 2px solid rgba(217, 184, 99, .85); outline-offset: 2px; }
+.garden-bean-chip-icon { font-size: 13px; line-height: 1; }
+.garden-bean-chip-balance { font-size: 12px; font-weight: 950; }
+.garden-bean-chip-label { font-size: 10px; }
+.garden-bean-chip[data-shop-state="pending"] { background: linear-gradient(135deg, #f5f7f2, #eef3ea); border-color: rgba(214, 224, 210, .95); color: #7d8d7f; box-shadow: 0 3px 8px rgba(60, 85, 65, .08); }
+.garden-bean-chip[data-shop-state="pending"] .garden-bean-chip-balance { display: none; }
+
+.garden-wish-chip {
+  max-width: min(100%, 252px);
+  border-color: rgba(255, 236, 158, .96);
+  background: linear-gradient(135deg, rgba(255, 251, 228, .95), rgba(250, 245, 220, .90));
+  color: #6c6a42;
+  gap: 6px;
+}
+.garden-wish-chip[hidden] { display: none !important; }
+.garden-wish-chip-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.garden-wish-progress {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(160, 142, 75, .22);
+  overflow: hidden;
+}
+.garden-wish-progress i { display: block; height: 100%; width: 0%; border-radius: inherit; background: #d9b863; transition: width .3s ease; }
+.garden-wish-chip[data-wish-state="affordable"] { border-color: rgba(183, 213, 172, .98); background: linear-gradient(135deg, rgba(240, 251, 232, .95), rgba(255, 248, 218, .94)); color: #4f7256; }
+.garden-wish-chip[data-wish-state="affordable"] .garden-wish-progress i { background: #8fbb86; }
+
+/* B-1 HUD: 상단 안내 칩 줄(50px) · 확정 선물 줄(88px) 아래 오른쪽 정렬 */
+body.garden-b1 #gardenApp > .garden-bean-row { display: none !important; }
+body.garden-b1 .b1-hud > .garden-bean-row {
+  position: absolute;
+  top: 120px;
+  left: 10px;
+  right: 10px;
+  z-index: 38;
+  display: flex;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  margin: 0;
+  pointer-events: none;
+}
+body.garden-b1 .b1-hud > .garden-bean-row[hidden] { display: none !important; }
+body.garden-b1 .b1-hud > .garden-bean-row > * { pointer-events: auto; }
+body.garden-b1 .b1-hud > .garden-bean-row .garden-bean-chip,
+body.garden-b1 .b1-hud > .garden-bean-row .garden-wish-chip {
+  min-height: 28px;
+  height: 28px;
+  padding: 0 11px 0 9px;
+  border-color: rgba(255, 255, 255, .88);
+  background: rgba(255, 250, 238, .72);
+  color: #7d6033;
+  font-size: 10px;
+  box-shadow: 0 2px 8px rgba(40, 80, 110, .12);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+body.garden-b1 .b1-hud > .garden-bean-row .garden-wish-chip {
+  min-width: 0;
+  max-width: min(100%, 282px);
+  border-color: rgba(255, 236, 158, .92);
+  background: rgba(255, 250, 226, .8);
+  color: #6c6a42;
+}
+/* 찜 배너가 왼쪽까지 길게 늘어나면 숲친구 안부 편지 카드를 아래로 내려 겹치지 않게 합니다. */
+body.garden-b1.has-garden-bean-wish .animal-letter-carrier,
+body.garden-b1.has-garden-bean-wish .animal-letter-carrier:hover { top: 154px; }
+body.garden-b1 .b1-hud > .garden-bean-row .garden-wish-chip-text { font-size: 10px; }
+body.garden-b1 .b1-hud > .garden-bean-row .garden-bean-chip:hover,
+body.garden-b1 .b1-hud > .garden-bean-row .garden-wish-chip:hover { transform: none; }
+
+/* ---------- 상점 다이얼로그 (레시피 다이얼로그와 같은 크림빛 유리 카드) ---------- */
+.garden-shop-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 92;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(47, 61, 52, .31);
+  backdrop-filter: blur(6px);
+}
+.garden-shop-backdrop[hidden] { display: none !important; }
+.garden-shop-dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: min(430px, 100%);
+  max-height: min(86vh, 740px);
+  overflow: hidden;
+  border: 1px solid rgba(218, 229, 214, .98);
+  border-radius: 26px;
+  background: rgba(253, 255, 251, .99);
+  box-shadow: 0 26px 70px rgba(46, 67, 51, .24);
+  color: #63766a;
+}
+.garden-shop-dialog-head {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 18px 18px 12px 20px;
+  border-bottom: 1px solid rgba(222, 231, 218, .82);
+}
+.garden-shop-dialog-head small {
+  display: block;
+  color: #a08f70;
+  font-size: 9px;
+  font-weight: 950;
+  letter-spacing: .12em;
+}
+.garden-shop-dialog-head h2 {
+  margin: 4px 0 0;
+  color: #536b59;
+  font-size: 19px;
+  letter-spacing: -.04em;
+}
+.garden-shop-head-side { display: flex; align-items: center; gap: 7px; }
+.garden-shop-balance-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--bean-line);
+  border-radius: 999px;
+  background: var(--bean-bg);
+  color: var(--bean-ink);
+  font-size: 11px;
+  font-weight: 950;
+  white-space: nowrap;
+}
+.garden-shop-balance-pill[hidden] { display: none !important; }
+.garden-shop-balance-pill b { font-size: 13px; }
+.garden-shop-close {
+  flex: 0 0 auto;
+  width: 35px;
+  height: 35px;
+  border: 0;
+  border-radius: 50%;
+  background: #f0f5ee;
+  color: #7f8f82;
+  font: inherit;
+  font-size: 21px;
+  cursor: pointer;
+}
+.garden-shop-dialog-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 16px 18px;
+  overscroll-behavior: contain;
+}
+body.is-garden-shop-open { overflow: hidden; }
+
+.garden-shop-notice {
+  margin: 0 0 11px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 236, 158, .95);
+  border-radius: 14px;
+  background: rgba(255, 251, 230, .9);
+  color: #7a6c42;
+  font-size: 10.5px;
+  font-weight: 850;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.garden-shop-notice b { display: block; color: #655a36; font-size: 12px; margin-bottom: 2px; }
+.garden-shop-notice.is-preview { border-color: rgba(210, 224, 206, .95); background: rgba(244, 249, 240, .9); color: #718270; }
+.garden-shop-intro { margin: 0 2px 11px; color: #7f8e82; font-size: 11px; font-weight: 760; line-height: 1.55; word-break: keep-all; }
+
+.garden-shop-wish-strip {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 11px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 236, 158, .92);
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(255, 251, 230, .95), rgba(248, 247, 236, .9));
+  color: #6f6841;
+  font-size: 10.5px;
+  font-weight: 900;
+}
+.garden-shop-wish-strip.is-empty { border-color: rgba(222, 229, 218, .9); background: #f7faf5; color: #81907f; }
+.garden-shop-wish-strip-main { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.garden-shop-wish-strip-main b { font-size: 11px; }
+.garden-shop-wish-strip small { color: #8d8b6c; font-size: 9.5px; font-weight: 850; }
+.garden-shop-wish-progress { height: 6px; border-radius: 999px; background: rgba(160, 142, 75, .18); overflow: hidden; }
+.garden-shop-wish-progress i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #e6cd85, #d9b863); }
+.garden-shop-wish-strip.is-affordable { border-color: rgba(183, 213, 172, .98); background: linear-gradient(135deg, rgba(241, 251, 233, .95), rgba(255, 249, 223, .92)); color: #4f7256; }
+.garden-shop-wish-strip.is-affordable .garden-shop-wish-progress i { background: #8fbb86; }
+
+.garden-shop-cats {
+  display: flex;
+  gap: 6px;
+  margin: 0 -2px 11px;
+  padding: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.garden-shop-cats::-webkit-scrollbar { display: none; }
+.garden-shop-cat {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(218, 229, 214, .95);
+  border-radius: 999px;
+  background: #f5f9f2;
+  color: #7b8a7d;
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.garden-shop-cat[aria-pressed="true"] {
+  border-color: rgba(185, 211, 176, .98);
+  background: linear-gradient(135deg, #e1f1db, #f8f0d7);
+  color: #58705c;
+  box-shadow: 0 4px 10px rgba(85, 117, 82, .12);
+}
+
+.garden-shop-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.garden-shop-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 9px 9px 10px;
+  border: 1px solid rgba(218, 229, 214, .95);
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(255,255,255,.98), rgba(247,251,243,.94));
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 5px 13px rgba(75, 111, 76, .06);
+  transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease;
+}
+.garden-shop-card:hover,
+.garden-shop-card:focus-visible { transform: translateY(-2px); border-color: rgba(183, 213, 172, .98); box-shadow: 0 9px 20px rgba(75, 111, 76, .11); outline: none; }
+.garden-shop-card.is-wished { border-color: rgba(238, 214, 132, .98); }
+.garden-shop-card-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1.18 / 1;
+  margin-bottom: 6px;
+  border-radius: 15px;
+  background: linear-gradient(145deg, #f7f2df, #eff7e9);
+  overflow: hidden;
+}
+.garden-shop-card-art img { max-width: 86%; max-height: 88%; object-fit: contain; filter: drop-shadow(0 5px 6px rgba(61,87,64,.13)); }
+.garden-shop-wish-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 251, 230, .95);
+  border: 1px solid rgba(238, 214, 132, .98);
+  font-size: 12px;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(120, 95, 55, .16);
+}
+.garden-shop-card-owned {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .9);
+  color: #6f846f;
+  font-size: 8.5px;
+  font-weight: 950;
+}
+.garden-shop-card-name { color: #536d5b; font-size: 12.5px; font-weight: 950; letter-spacing: -.03em; line-height: 1.3; }
+.garden-shop-card-detail {
+  margin: 0;
+  color: #879589;
+  font-size: 9.5px;
+  font-weight: 720;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.8em;
+}
+.garden-shop-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: 6px; flex-wrap: wrap; }
+.bean-price-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--bean-bg);
+  color: var(--bean-ink);
+  font-size: 10.5px;
+  font-weight: 950;
+  white-space: nowrap;
+}
+.garden-shop-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 7px;
+  border-radius: 999px;
+  font-size: 8.5px;
+  font-weight: 950;
+  white-space: nowrap;
+}
+.garden-shop-status.is-affordable { background: #e7f3df; color: #6d8a6b; }
+.garden-shop-status.is-short,
+.garden-shop-status.is-pending { background: var(--bean-short-bg); color: var(--bean-short-ink); }
+
+.garden-shop-empty { margin: 18px 0; color: #8a978c; font-size: 11px; text-align: center; }
+
+/* ---------- 미리보기 · 구매 확인 · 결과 ---------- */
+.garden-shop-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 34px;
+  margin-bottom: 8px;
+  padding: 0 11px;
+  border: 1px solid #dde5da;
+  border-radius: 999px;
+  background: #f5f8f3;
+  color: #758476;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 900;
+  cursor: pointer;
+}
+.garden-shop-preview { display: grid; gap: 12px; text-align: center; }
+.garden-shop-preview-art {
+  display: grid;
+  place-items: center;
+  min-height: 178px;
+  padding: 12px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #f8f3df, #edf7e8);
+}
+.garden-shop-preview-art img { width: 196px; height: 168px; object-fit: contain; filter: drop-shadow(0 8px 9px rgba(61,87,64,.15)); }
+.garden-shop-preview-kicker { color: #a18f70; font-size: 9px; font-weight: 950; letter-spacing: .1em; }
+.garden-shop-preview h3 { margin: 2px 0 0; color: #536d5b; font-size: 19px; letter-spacing: -.04em; }
+.garden-shop-preview-detail { margin: 0 auto; max-width: 290px; color: #7f8e82; font-size: 11px; font-weight: 760; line-height: 1.55; word-break: keep-all; }
+.garden-shop-preview-price {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  margin: 0 auto;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: var(--bean-bg);
+  color: var(--bean-ink);
+  font-size: 11px;
+  font-weight: 950;
+}
+.garden-shop-preview-price.is-short { background: var(--bean-short-bg); color: var(--bean-short-ink); }
+.garden-shop-preview-short { margin: -4px 0 0; color: #9a8f75; font-size: 10px; font-weight: 850; }
+.garden-shop-preview-actions { display: grid; grid-template-columns: 1fr 1.25fr; gap: 8px; margin-top: 2px; }
+.garden-shop-preview-actions button,
+.garden-shop-confirm-actions button,
+.garden-shop-result-actions button {
+  min-height: 42px;
+  border-radius: 13px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+}
+.garden-shop-wish-toggle { border: 1px solid #e9d68a; background: linear-gradient(135deg, #fff8db, #eef7e6); color: #6d6940; }
+.garden-shop-wish-toggle[aria-pressed="true"] { border-color: #e6cf8a; background: #fbf3d8; color: #7d6d3d; }
+.garden-shop-buy { border: 1px solid #b9d3ae; background: linear-gradient(135deg, #dcefd4, #f5edcf); color: #58705c; }
+.garden-shop-buy:disabled { border-color: #e2e6df; background: #f1f3ef; color: #a5aea5; cursor: default; }
+.garden-shop-preview-actions.is-preview .garden-shop-buy,
+.garden-shop-preview-actions.is-pending .garden-shop-buy { opacity: .62; }
+.garden-shop-preview-error { margin: 0; padding: 8px 10px; border-radius: 11px; background: #fdf0ee; color: #a9706b; font-size: 10px; font-weight: 850; line-height: 1.45; }
+.garden-shop-preview-error[hidden] { display: none !important; }
+
+.garden-shop-confirm { display: grid; gap: 12px; text-align: center; }
+.garden-shop-confirm-art {
+  display: grid;
+  place-items: center;
+  padding: 12px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #f8f3df, #edf7e8);
+}
+.garden-shop-confirm-art img { width: 148px; height: 132px; object-fit: contain; filter: drop-shadow(0 7px 8px rgba(61,87,64,.14)); }
+.garden-shop-confirm small { color: #a18f70; font-size: 9px; font-weight: 950; letter-spacing: .1em; }
+.garden-shop-confirm h3 { margin: 2px 0 0; color: #536d5b; font-size: 18px; letter-spacing: -.03em; }
+.garden-shop-confirm-detail { margin: 0; padding: 10px 12px; border: 1px solid rgba(233, 214, 175, .95); border-radius: 14px; background: var(--bean-bg); color: var(--bean-ink); font-size: 11px; font-weight: 950; line-height: 1.45; }
+.garden-shop-confirm-note { margin: 0; color: #8a978c; font-size: 9.5px; font-weight: 760; line-height: 1.5; word-break: keep-all; }
+.garden-shop-confirm-actions { display: grid; grid-template-columns: 1fr 1.35fr; gap: 8px; }
+.garden-shop-cancel { border: 1px solid #dde5da; background: #f5f7f3; color: #7c897e; }
+.garden-shop-confirm-actions .garden-shop-buy:disabled { cursor: wait; }
+
+.garden-shop-result { display: grid; gap: 12px; justify-items: center; text-align: center; }
+.garden-shop-result-art {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  padding: 14px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, #f8f3df, #edf7e8);
+}
+.garden-shop-result-art img { width: 164px; height: 144px; object-fit: contain; filter: drop-shadow(0 8px 9px rgba(61,87,64,.15)); }
+.garden-shop-result h3 { margin: 0; color: #4f6a58; font-size: 17px; letter-spacing: -.03em; line-height: 1.35; word-break: keep-all; }
+.garden-shop-result p { margin: 0; color: #8a978c; font-size: 10.5px; font-weight: 850; }
+.garden-shop-result-balance { padding: 6px 12px; border-radius: 999px; background: var(--bean-bg); color: var(--bean-ink); font-size: 11px; font-weight: 950; }
+.garden-shop-result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; }
+.garden-shop-result-place { border: 1px solid #b9d3ae; background: linear-gradient(135deg, #dcefd4, #f5edcf); color: #58705c; }
+.garden-shop-result-continue { border: 1px solid #dde5da; background: #f5f7f3; color: #7c897e; }
+.garden-shop-result.is-preview .garden-shop-result-place { display: none; }
+.garden-shop-result.is-preview .garden-shop-result-actions { grid-template-columns: 1fr; }
+
+/* ---------- 보관함 관리창: 중복 기본장식 → 숲콩 +3 교환 ---------- */
+.garden-inventory-exchange { display: grid; gap: 6px; margin-top: 4px; }
+.garden-inventory-exchange[hidden] { display: none !important; }
+.garden-inventory-exchange-bean {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--bean-line);
+  border-radius: 13px;
+  background: linear-gradient(135deg, #fff8e4, #f3f7e9);
+  color: var(--bean-ink);
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 950;
+  cursor: pointer;
+}
+.garden-inventory-exchange-bean[data-exchange-state="pending"] { border-color: #dfe5db; background: #f4f7f2; color: #8d9a8d; }
+.garden-inventory-exchange-note { margin: 0; color: #8f9b8f; font-size: 9px; font-weight: 760; line-height: 1.45; text-align: center; word-break: keep-all; }
+.garden-inventory-exchange-note[hidden] { display: none !important; }
+.garden-inventory-exchange-confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid rgba(233, 214, 175, .95);
+  border-radius: 13px;
+  background: #fffaf0;
+  text-align: center;
+}
+.garden-inventory-exchange-confirm[hidden] { display: none !important; }
+.garden-inventory-exchange-confirm p { margin: 0; color: #7d6d45; font-size: 10px; font-weight: 850; line-height: 1.45; word-break: keep-all; }
+.garden-inventory-exchange-confirm-actions { display: grid; grid-template-columns: 1fr 1.3fr; gap: 7px; }
+.garden-inventory-exchange-confirm-actions button {
+  min-height: 38px;
+  border-radius: 11px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 950;
+  cursor: pointer;
+}
+.garden-inventory-exchange-cancel { border: 1px solid #e1e6dd; background: #f6f8f4; color: #7c897e; }
+.garden-inventory-exchange-ok { border: 1px solid #e0cc8f; background: linear-gradient(135deg, #fff3d0, #eef6e4); color: #7a6330; }
+.garden-inventory-exchange-ok:disabled { opacity: .55; cursor: wait; }
+
+/* ---------- 일일 보상 카드의 숲콩 한 줄 ---------- */
+.found-item-reward-bean-note {
+  display: block;
+  margin-top: 8px;
+  padding: 5px 10px;
+  border: 1px solid rgba(233, 214, 175, .95);
+  border-radius: 12px;
+  background: rgba(255, 250, 238, .9);
+  color: #86672f;
+  font-size: 10.5px;
+  font-weight: 900;
+  line-height: 1.45;
+  text-align: center;
+  word-break: keep-all;
+}
+.found-item-reward-bean-note[hidden] { display: none !important; }
+
+/* 상점 특별장식(아치문·연못·온실)은 정원에서 조금 넓게 보여 줍니다. */
+.found-item[data-found-item="shop_moss_arch_gate"],
+.found-item[data-found-item="shop_pond_bridge"],
+.found-item[data-found-item="shop_glass_greenhouse"],
+.friend-found-item[data-friend-found-item-key="shop_moss_arch_gate"],
+.friend-found-item[data-friend-found-item-key="shop_pond_bridge"],
+.friend-found-item[data-friend-found-item-key="shop_glass_greenhouse"] {
+  width: clamp(104px, 31vw, 142px);
+}
+.found-item[data-found-item="shop_rope_hammock"],
+.found-item[data-found-item="shop_straw_parasol"],
+.found-item[data-found-item="shop_swing_bench"],
+.friend-found-item[data-friend-found-item-key="shop_rope_hammock"],
+.friend-found-item[data-friend-found-item-key="shop_straw_parasol"],
+.friend-found-item[data-friend-found-item-key="shop_swing_bench"] {
+  width: clamp(88px, 26vw, 120px);
+}
+
+@media (max-width: 520px) {
+  .garden-shop-dialog-body { padding-inline: 12px; }
+  .garden-shop-dialog-head { padding: 16px 14px 11px 16px; }
+  .garden-shop-card { padding: 8px 8px 9px; }
+  .garden-shop-preview-actions button,
+  .garden-shop-confirm-actions button,
+  .garden-shop-result-actions button { font-size: 10.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .garden-bean-chip, .garden-wish-chip, .garden-shop-card, .garden-wish-progress i, .garden-shop-wish-progress i { transition: none !important; }
+}

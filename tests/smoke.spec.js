@@ -275,7 +275,7 @@ test("매일 기본 장식 4종과 A안 3·7·14·30일 확정 선물이 열린�
   expect(appHtml).toContain("gardenMilestoneDialog");
   expect(appHtml).toContain("foundItemRewardBadge");
   expect(appHtml).toContain("garden-milestones.css");
-  const appJs = await (await page.request.get("/app.js?v=daily-v3-2027-01-01-1")).text();
+  const appJs = await (await page.request.get("/app.js?v=bean-shop-2027-01-01-1")).text();
   expect(appJs).toContain("claim_my_garden_milestone_reward_v1");
   expect(appJs).toContain("garden_decoration_milestones");
   expect(appJs).toContain("acorn_mug");
@@ -344,11 +344,11 @@ test("사계절 판정과 ?season= 미리보기, 2D·3D 계절 효과 설정이 
   const appHtml = await (await page.request.get("/app.html")).text();
   expect(appHtml).toContain("forest-seasons.js?v=seasons-v1-2027-01-01-1");
   expect(appHtml).toContain("world3d-boot.js?v=world3d-v16");
-  expect(appHtml).toContain("forest-world.js?v=forest-world-v6-12");
-  expect(appHtml).toContain("garden-alive.js?v=garden-alive-v7");
+  expect(appHtml).toContain("forest-world.js?v=forest-world-v6-13");
+  expect(appHtml).toContain("garden-alive.js?v=garden-alive-v8");
   const seasonsJs = await (await page.request.get("/forest-seasons.js?v=seasons-v1-2027-01-01-1")).text();
   for (const key of ["spring", "summer", "autumn", "winter"]) expect(seasonsJs).toContain(`key: "${key}"`);
-  const worldJs = await (await page.request.get("/forest-world.js?v=forest-world-v6-12")).text();
+  const worldJs = await (await page.request.get("/forest-world.js?v=forest-world-v6-13")).text();
   for (const token of ["dataset.season", "fx.petals", "fx.leaves", "fx.glints", "SEASON_KEYS"]) expect(worldJs).toContain(token);
   const world3dJs = await (await page.request.get("/forest-world-3d.js?v=world3d-v16")).text();
   expect(world3dJs).toContain("SEASON_FX_DEFS");
@@ -392,6 +392,159 @@ test("관리자 페이지는 비로그인 상태에서 통계를 노출하지 �
   await expect(page.locator("#authScreen")).toBeVisible();
   await expect(page.locator("#signInKakao")).toBeVisible();
   await expect(page.locator("#adminApp")).toHaveClass(/hidden/);
+
+  verify();
+});
+
+test("🫘 숲콩 상점 카탈로그 10종·미리보기(?shopPreview=1)·준비 중 가드가 열린다", async ({ page }) => {
+  const verify = observePage(page);
+
+  await page.goto("/", { waitUntil: "domcontentloaded" });
+
+  // 1) 카탈로그: 1단계 10종 · 합계 530 숲콩 · 분류/문구 헬퍼 (DB 없이 순수 계산)
+  const shop = await page.evaluate(async () => {
+    const mod = await import("/decoration-shop.js?v=decoration-shop-v1-2027-01-01-1");
+    return {
+      keys: mod.BEAN_SHOP_CATALOG.map((item) => item.itemKey),
+      names: mod.BEAN_SHOP_CATALOG.map((item) => item.name),
+      prices: mod.BEAN_SHOP_CATALOG.map((item) => item.fallbackPrice),
+      assets: mod.BEAN_SHOP_CATALOG.map((item) => item.asset),
+      sum: mod.BEAN_SHOP_CATALOG.reduce((total, item) => total + item.fallbackPrice, 0),
+      wishSaving: mod.beanShopWishChipCopy({ name: "자작나무 티 테이블", price: 40, balance: 28 }),
+      wishAffordable: mod.beanShopWishChipCopy({ name: "솔방울 촛불", price: 10, balance: 28 }),
+      shortCard: mod.beanShopCardStatus({ price: 40, balance: 28, ownedCount: 0, serverReady: true }),
+      okCard: mod.beanShopCardStatus({ price: 10, balance: 28, ownedCount: 2, serverReady: true }),
+      pendingCard: mod.beanShopCardStatus({ price: 10, balance: 0, ownedCount: 0, serverReady: false, preview: false }),
+      priceLineOk: mod.beanShopPreviewPriceLine({ price: 40, balance: 42 }),
+      priceLineShort: mod.beanShopPreviewPriceLine({ price: 40, balance: 28 }),
+      confirm: mod.beanShopConfirmCopy({ name: "자작나무 티 테이블", price: 40, balance: 42 }),
+      preview: mod.beanShopPreviewState(),
+      effectiveServer: mod.beanShopEffectiveItems({
+        serverReady: true,
+        today: "2027-01-01",
+        serverItems: [
+          { item_key: "shop_pinecone_candle", price_beans: 12, category: "small", sort_order: 10, is_active: true },
+          { item_key: "shop_glass_greenhouse", price_beans: 120, category: "special", sort_order: 100, is_active: true, available_from: "2027-02-01" },
+        ],
+      }).map((item) => `${item.itemKey}:${item.priceBeans}`),
+      categories: mod.beanShopCategories(mod.BEAN_SHOP_CATALOG).map((category) => category.key),
+    };
+  });
+  expect(shop.keys).toHaveLength(10);
+  expect(new Set(shop.keys).size).toBe(10);
+  expect(shop.keys).toEqual([
+    "shop_pinecone_candle", "shop_watering_can", "shop_bird_bath", "shop_swing_bench", "shop_birch_tea_table",
+    "shop_straw_parasol", "shop_rope_hammock", "shop_moss_arch_gate", "shop_pond_bridge", "shop_glass_greenhouse",
+  ]);
+  expect(shop.prices).toEqual([10, 15, 20, 30, 40, 55, 60, 80, 100, 120]);
+  expect(shop.sum).toBe(530);
+  expect(shop.categories).toEqual(["all", "small", "furniture", "special"]);
+  expect(shop.wishSaving).toEqual({ state: "saving", text: "🎯 자작나무 티 테이블까지 숲콩 12개 남았어요", progress: 28 / 40 });
+  expect(shop.wishAffordable.state).toBe("affordable");
+  expect(shop.wishAffordable.text).toBe("🎯 솔방울 촛불 · 지금 살 수 있어요!");
+  expect(shop.shortCard).toMatchObject({ state: "short", label: "12개 더", shortfall: 12 });
+  expect(shop.okCard).toMatchObject({ state: "affordable", label: "살 수 있어요", ownedLabel: "보유 2" });
+  expect(shop.pendingCard).toMatchObject({ state: "pending", label: "미리보기" });
+  expect(shop.priceLineOk).toBe("🫘 40 · 지금 42 · 사고 나면 2");
+  expect(shop.priceLineShort).toBe("🫘 40 · 지금 28 · 12개 더 모으면 살 수 있어요");
+  expect(shop.confirm.button).toBe("🫘 40에 사기");
+  expect(shop.preview.wallet.balance).toBe(28);
+  expect(shop.preview.wish).toBe("shop_birch_tea_table");
+  // 서버 가격이 카탈로그 기본가를 대체하고, 판매 시작 전(available_from) 상품은 목록에서 빠집니다.
+  expect(shop.effectiveServer).toEqual(["shop_pinecone_candle:12"]);
+
+  // 2) 새 수채화 에셋 10장: 투명 WebP · 512px 전후 · 30~90KB
+  for (const asset of shop.assets) {
+    const assetResponse = await page.request.get("/" + asset);
+    expect(assetResponse.ok(), `${asset} 파일이 dist에 있어야 합니다.`).toBeTruthy();
+    const body = await assetResponse.body();
+    expect(body.subarray(0, 4).toString(), `${asset} WebP`).toBe("RIFF");
+    expect(body.subarray(8, 12).toString(), `${asset} WebP`).toBe("WEBP");
+    expect(body.length, `${asset} 용량`).toBeGreaterThanOrEqual(30 * 1024);
+    expect(body.length, `${asset} 용량`).toBeLessThanOrEqual(90 * 1024);
+  }
+
+  // 3) 화면·SQL·가드 연결 (실제 지급·구매는 운영 DB SQL 적용 뒤에만 켜집니다)
+  const appHtml = await (await page.request.get("/app.html")).text();
+  for (const token of ["gardenBeanRow", "gardenBeanShopDialog", "gardenWishChip", "decoration-shop.css?v=decoration-shop-v1-2027-01-01-1", "decoration-shop.js?v=decoration-shop-v1-2027-01-01-1", "foundItemRewardBeanNote", "gardenInventoryExchange"]) {
+    expect(appHtml, appHtml.includes(token) ? token : `app.html missing ${token}`).toContain(token);
+  }
+  const appJs = await (await page.request.get("/app.js?v=bean-shop-2027-01-01-1")).text();
+  for (const token of [
+    "get_my_garden_shop_state_v1", "claim_my_garden_bean_daily_v1",
+    "exchange_my_garden_duplicate_for_beans_v1", "buy_garden_shop_item_v1", "set_my_garden_shop_wish_v1",
+    "상점 준비 중이에요", "shopPreview", "미리보기라 실제로는 결제되지 않아요",
+  ]) expect(appJs).toContain(token);
+  const shopJs = await (await page.request.get("/decoration-shop.js?v=decoration-shop-v1-2027-01-01-1")).text();
+  expect(shopJs).not.toContain("blog_chat");
+  expect(shopJs).not.toContain("localStorage.setItem");
+  const shopCss = await (await page.request.get("/decoration-shop.css?v=decoration-shop-v1-2027-01-01-1")).text();
+  for (const token of ["#fbf1dc", "#8f6a34", "#f3f1ea", "#9a9383", ".garden-shop-dialog", ".garden-shop-grid", ".garden-bean-row"]) expect(shopCss).toContain(token);
+  const qaAccess = await (await page.request.get("/qa-access.js?v=qa-access-v2")).text();
+  expect(qaAccess).toContain("shopPreview");
+  const worldJs = await (await page.request.get("/forest-world.js?v=forest-world-v6-13")).text();
+  for (const token of ["shop_pinecone_candle", "shop_glass_greenhouse", "claim_my_garden_bean_from_cheers_v1"]) expect(worldJs).toContain(token);
+  const aliveJs = await (await page.request.get("/garden-alive.js?v=garden-alive-v8")).text();
+  for (const token of ["shop_moss_arch_gate", "shop_glass_greenhouse"]) expect(aliveJs).toContain(token);
+
+  // 4) ?shopPreview=1: 로그인·DB 쓰기 없이 가짜 잔액 28 숲콩으로 상점 UI를 체험합니다.
+  await page.goto("/app.html?shopPreview=1", { waitUntil: "domcontentloaded" });
+  await expect(page.locator("#gardenBeanShopDialog")).toBeVisible({ timeout: 15000 });
+  expect(await page.evaluate(() => window.TODAYFOREST_QA_ACCESS?.get("shopPreview"))).toBe("1");
+  expect(await page.evaluate(() => window.__todayForestBeanShopReady?.())).toBe(false);
+
+  await expect(page.locator("#gardenShopBalance")).toHaveText("28");
+  await expect(page.locator("#gardenBeanBalance")).toHaveText("28");
+  await expect(page.locator("#gardenWishChipText")).toHaveText("🎯 자작나무 티 테이블까지 숲콩 12개 남았어요");
+  await expect(page.locator(".garden-shop-wish-strip b")).toHaveText("🎯 자작나무 티 테이블까지 숲콩 12개 남았어요");
+  await expect(page.locator(".garden-shop-card")).toHaveCount(10);
+  await expect(page.locator(".garden-shop-cat")).toHaveCount(4);
+  await expect(page.locator(".garden-shop-notice")).toContainText("미리보기 화면이에요");
+  await expect(page.locator('[data-shop-item="shop_pinecone_candle"] .garden-shop-status')).toHaveText("살 수 있어요");
+  await expect(page.locator('[data-shop-item="shop_birch_tea_table"] .garden-shop-status')).toHaveText("12개 더");
+  // 모든 카드 이미지가 실제로 로드됐는지 확인합니다.
+  const loadedCards = await page.evaluate(() => Array.from(document.querySelectorAll(".garden-shop-card-art img")).every((img) => img.complete && img.naturalWidth > 0));
+  expect(loadedCards).toBe(true);
+
+  // 잔액 부족 아이템 미리보기: 구매 버튼 비활성 + N개 더 안내
+  await page.locator('[data-shop-item="shop_birch_tea_table"]').click();
+  await expect(page.locator("[data-shop-view=\"preview\"]")).toBeVisible();
+  await expect(page.locator(".garden-shop-preview-price")).toHaveText("🫘 40 · 지금 28 · 12개 더 모으면 살 수 있어요");
+  await expect(page.locator("[data-shop-buy]")).toBeDisabled();
+  await expect(page.locator(".garden-shop-preview-short")).toHaveText("숲콩 12개 더 모으면 살 수 있어요");
+  await page.locator(".garden-shop-back").click();
+
+  // 살 수 있는 아이템: 400ms 잠금 뒤 구매 버튼 활성 → 가격 명시 구매 확인 모달 → 미리보기는 차감 0
+  await page.locator('[data-shop-item="shop_pinecone_candle"]').click();
+  await expect(page.locator("[data-shop-view=\"preview\"]")).toBeVisible();
+  await page.waitForTimeout(520);
+  const buyButton = page.locator("[data-shop-buy]");
+  await expect(buyButton).toBeEnabled();
+  await expect(buyButton).toHaveText("🫘 10에 사기");
+  await buyButton.click();
+  await expect(page.locator("[data-shop-view=\"confirm\"]")).toBeVisible();
+  await expect(page.locator(".garden-shop-confirm h3")).toHaveText("이 장식을 살까요?");
+  await expect(page.locator(".garden-shop-confirm-detail")).toHaveText("숲콩 10개를 사용해요 · 지금 28 → 사고 나면 18");
+  await expect(page.locator("[data-shop-buy-confirm]")).toHaveText("🫘 10에 사기");
+  await page.locator("[data-shop-buy-confirm]").click();
+  await expect(page.locator("#gardenShopConfirmError")).toHaveText("미리보기라 실제로는 결제되지 않아요.");
+  await expect(page.locator("#gardenShopBalance")).toHaveText("28");
+  await expect(page.locator("#gardenBeanBalance")).toHaveText("28");
+  await expect(page.locator("[data-shop-view=\"confirm\"]")).toBeVisible();
+  await page.locator(".garden-shop-back").click();
+  await expect(page.locator("[data-shop-view=\"preview\"]")).toBeVisible();
+  await page.locator(".garden-shop-back").click();
+
+  // 목표 찜하기 UI 체험(미리보기에서는 메모리에서만 바뀜): 찜을 밀짚 파라솔로 바꾸면 HUD 배너도 따라 바뀝니다.
+  await page.locator('[data-shop-item="shop_straw_parasol"]').click();
+  await page.locator("[data-shop-wish-toggle]").click();
+  await expect(page.locator("[data-shop-wish-toggle]")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#gardenWishChipText")).toHaveText("🎯 밀짚 파라솔까지 숲콩 27개 남았어요");
+  await page.locator("#gardenShopClose").click();
+  await expect(page.locator("#gardenBeanShopDialog")).toBeHidden();
+  await expect(page.locator("#gardenWishChip")).toBeVisible();
+  await expect(page.locator("#gardenWishChipText")).toHaveText("🎯 밀짚 파라솔까지 숲콩 27개 남았어요");
+  await expect(page.locator("#gardenBeanShopChip")).toBeVisible();
 
   verify();
 });

@@ -116,6 +116,17 @@ const DECORATIONS = {
   crafted_firefly_lantern: { name: "반딧불 정원등", asset: "assets/decorations/trade-firefly-lantern.webp" },
   crafted_forest_mailbox: { name: "숲 우체통", asset: "assets/decorations/trade-forest-mailbox.webp" },
   crafted_hedgehog_house: { name: "고슴도치의 작은 집", asset: "assets/decorations/trade-hedgehog-house.webp" },
+  // 🫘 숲콩 상점 1단계 10종 (2027-01-01) — 구매한 장식이 대표 장식으로도 자동 노출됩니다.
+  shop_pinecone_candle: { name: "솔방울 촛불", asset: "assets/decorations/shop-pinecone-candle-wc.webp" },
+  shop_watering_can: { name: "청록 물뿌리개", asset: "assets/decorations/shop-watering-can-wc.webp" },
+  shop_bird_bath: { name: "참새 목욕 그릇", asset: "assets/decorations/shop-bird-bath-wc.webp" },
+  shop_swing_bench: { name: "그네 나무 벤치", asset: "assets/decorations/shop-swing-bench-wc.webp" },
+  shop_birch_tea_table: { name: "자작나무 티 테이블", asset: "assets/decorations/shop-birch-tea-table-wc.webp" },
+  shop_straw_parasol: { name: "밀짚 파라솔", asset: "assets/decorations/shop-straw-parasol-wc.webp" },
+  shop_rope_hammock: { name: "나무 그늘 해먹", asset: "assets/decorations/shop-rope-hammock-wc.webp" },
+  shop_moss_arch_gate: { name: "이끼 달빛 아치문", asset: "assets/decorations/shop-moss-arch-gate-wc.webp" },
+  shop_pond_bridge: { name: "작은 연못과 나뭇다리", asset: "assets/decorations/shop-pond-bridge-wc.webp" },
+  shop_glass_greenhouse: { name: "작은 유리 온실", asset: "assets/decorations/shop-glass-greenhouse-wc.webp" },
 };
 
 const TIME_META = {
@@ -4021,6 +4032,22 @@ async function callCheer(treeUserId, stampKey = "warm", note = null) {
   return rows[0] || null;
 }
 
+// 🫘 숲콩: 응원을 새로 남겼을 때만(+added) 하루 최대 5개까지 +1. 서버가 상점 준비 완료일 때만 호출합니다.
+async function claimWorldCheerBeans() {
+  try {
+    if (typeof window.__todayForestBeanShopReady === "function" && !window.__todayForestBeanShopReady()) return null;
+    const client = await getClient();
+    const { data, error } = await client.rpc("claim_my_garden_bean_from_cheers_v1");
+    if (error) return null;
+    const rows = Array.isArray(data) ? data : (data ? [data] : []);
+    const row = rows[0] || null;
+    if (!row || row.ok === false) return null;
+    return row;
+  } catch (e) {
+    return null;
+  }
+}
+
 async function callMyStats() {
   const client = await getClient();
   const { data, error } = await client.rpc("get_world_my_stats");
@@ -5189,9 +5216,18 @@ async function handleCheer() {
         updateFestivalUi();
         const reached = hadStats ? MILESTONES.find((m) => prevSent < m.count && sentCount >= m.count) : null;
         if (awarded > 0) syncBlogBalance(result.blog_points);
+        let beanPart = "";
+        try {
+          const beanRow = await claimWorldCheerBeans();
+          const beanAwarded = Math.max(0, Math.round(Number(beanRow?.awarded) || 0));
+          if (beanAwarded > 0) {
+            beanPart = ` · 🫘 숲콩 +${beanAwarded} (오늘 ${Math.max(0, Math.round(Number(beanRow.today_awarded) || 0))}/${Math.max(1, Math.round(Number(beanRow.daily_limit) || 5))})`;
+            window.__todayForestApplyBeanWalletState?.({ balance: beanRow.balance });
+          }
+        } catch (beanError) { /* 숲콩 적립을 못 해도 응원 자체는 성공입니다. */ }
         const rewardPart = awarded > 0 ? ` · 상상둥의 작업실 +${awarded}P 적립!` : "";
         const milestonePart = reached ? ` · ${reached.icon} 「${reached.name}」 보상 달성!` : "";
-        toast(`“${tree.garden_name}”님에게 따뜻한 마음을 남겼어요 💛 받은 마음 ${tree.cheer_count}${rewardPart}${milestonePart}`);
+        toast(`“${tree.garden_name}”님에게 따뜻한 마음을 남겼어요 💛 받은 마음 ${tree.cheer_count}${rewardPart}${milestonePart}${beanPart}`);
         await loadHeartNotes(tree.user_id);
       } else {
         els.cardCheer.textContent = "💛 오늘은 이미 마음을 남겼어요";

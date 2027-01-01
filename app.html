@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <script src="todayforest-error-monitor.js?v=sentry-errors-v1" defer></script>
-  <script src="qa-access.js?v=qa-access-v1"></script>
+  <script src="qa-access.js?v=qa-access-v2"></script>
   <!-- Production mirror of dev/garden-login-test v19 (v20 release) -->
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -10,8 +10,9 @@
   <link rel="preconnect" href="https://xdcsppaptcmgpvnzgoab.supabase.co" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
-  <link rel="modulepreload" href="app.js?v=daily-v3-2027-01-01-1" />
+  <link rel="modulepreload" href="app.js?v=bean-shop-2027-01-01-1" />
   <link rel="modulepreload" href="decoration-recipes.js?v=decoration-recipes-v3-2027-01-01-1" />
+  <link rel="modulepreload" href="decoration-shop.js?v=decoration-shop-v1-2027-01-01-1" />
   <meta name="theme-color" content="#eef1ff" />
   <meta name="color-scheme" content="light only" />
   <meta name="supported-color-schemes" content="light" />
@@ -44,6 +45,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png" />
   <link rel="stylesheet" href="style.css?v=seed-species-2027-01-01-1" />
   <link rel="stylesheet" href="decoration-recipes.css?v=decoration-recipes-v1-7" />
+  <link rel="stylesheet" href="decoration-shop.css?v=decoration-shop-v1-2027-01-01-1" />
   <link rel="stylesheet" href="public-home-phase8-9.css?v=phase8-9-landing-adfit-v1-1" />
   <link rel="stylesheet" href="oot-notifications.css?v=oot-notifications-v1-4" />
   <link rel="stylesheet" href="tree-animal-call.css?v=tree-call-decorate-fix-v2" />
@@ -95,7 +97,7 @@
       const isInternalTraffic = qaAccess
         ? Boolean(qaAccess.internalTraffic)
         : (window.navigator.webdriver === true || /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname));
-      const isQaPage = query.get("qa") === "1" || query.has("firstDayQa") || query.has("welcomePreview") || query.has("tutorialPreview") || query.has("adPreview");
+      const isQaPage = query.get("qa") === "1" || query.has("firstDayQa") || query.has("welcomePreview") || query.has("tutorialPreview") || query.has("adPreview") || query.has("shopPreview");
       window.TODAYFOREST_ANALYTICS = {
         measurementId: "G-YC872G7MH1",
         enabled: !isDevPath && !isQaPage && !isInternalTraffic,
@@ -412,6 +414,19 @@
       </button>
     </div>
 
+    <!-- 🫘 FOREST BEAN SHOP V1: 목표 찜 배너 + 보유 숲콩 상점 칩 (SQL 적용 전에는 준비 중 안내) -->
+    <div class="garden-bean-row" id="gardenBeanRow" hidden>
+      <button class="garden-wish-chip" id="gardenWishChip" type="button" aria-haspopup="dialog" aria-controls="gardenBeanShopDialog" hidden>
+        <span class="garden-wish-chip-text" id="gardenWishChipText"></span>
+        <span class="garden-wish-progress" aria-hidden="true"><i id="gardenWishProgressBar"></i></span>
+      </button>
+      <button class="garden-bean-chip" id="gardenBeanShopChip" type="button" aria-haspopup="dialog" aria-controls="gardenBeanShopDialog" aria-label="숲콩 상점 열기">
+        <span class="garden-bean-chip-icon" aria-hidden="true">🫘</span>
+        <b class="garden-bean-chip-balance" id="gardenBeanBalance">0</b>
+        <span class="garden-bean-chip-label" id="gardenBeanShopChipLabel">상점</span>
+      </button>
+    </div>
+
     <section class="garden-stage" id="gardenStage" aria-label="내 나무가 있는 정원">
       <div class="pastel-glow glow-one"></div>
       <div class="pastel-glow glow-two"></div>
@@ -524,6 +539,7 @@
           <small id="foundItemRewardDestination"></small>
           <span class="found-item-reward-recipe-note" id="foundItemRewardRecipeNote" hidden></span>
           <button class="found-item-reward-recipe-action" id="foundItemRewardRecipeAction" type="button" hidden></button>
+          <span class="found-item-reward-bean-note" id="foundItemRewardBeanNote" hidden></span>
           <span class="found-item-reward-milestone-note" id="foundItemRewardMilestoneNote" hidden></span>
           <div class="found-item-reward-actions" id="foundItemRewardActions" hidden>
             <button class="found-item-reward-action" id="foundItemRewardAction" type="button">정원 꾸미기로 확인하기</button>
@@ -610,6 +626,7 @@
             <span class="garden-decorate-inventory-head-actions">
               <em id="gardenDecorateInventoryCount">0개</em>
               <button class="garden-recipe-open" id="openDecorationRecipes" type="button">특별장식 만들기</button>
+              <button class="garden-recipe-open garden-shop-open-inventory" id="openBeanShopFromDecorate" type="button" hidden>🫘 숲콩 상점</button>
             </span>
           </div>
           <p class="garden-inventory-milestone" id="gardenInventoryMilestone" hidden></p>
@@ -628,6 +645,22 @@
           <button class="garden-recipe-close" id="decorationRecipeClose" type="button" aria-label="특별장식 만들기 닫기">×</button>
         </header>
         <div class="garden-recipe-dialog-body" id="decorationRecipeContent" aria-live="polite"></div>
+      </section>
+    </div>
+
+    <div class="garden-shop-backdrop" id="gardenBeanShopDialog" hidden>
+      <section class="garden-shop-dialog" role="dialog" aria-modal="true" aria-labelledby="gardenShopDialogTitle">
+        <header class="garden-shop-dialog-head">
+          <span>
+            <small>FOREST BEAN SHOP</small>
+            <h2 id="gardenShopDialogTitle">🫘 숲콩 상점</h2>
+          </span>
+          <span class="garden-shop-head-side">
+            <span class="garden-shop-balance-pill" id="gardenShopBalancePill">🫘 <b id="gardenShopBalance">0</b></span>
+            <button class="garden-shop-close" id="gardenShopClose" type="button" aria-label="숲콩 상점 닫기">×</button>
+          </span>
+        </header>
+        <div class="garden-shop-dialog-body" id="gardenShopContent" aria-live="polite"></div>
       </section>
     </div>
 
@@ -667,6 +700,17 @@
             <button id="gardenInventoryQuantityPlus" type="button" aria-label="개수 늘리기">＋</button>
           </div>
           <button class="garden-inventory-multi-confirm" id="gardenInventoryPlaceMany" type="button">2개 꺼내기</button>
+        </div>
+        <div class="garden-inventory-exchange" id="gardenInventoryExchange" hidden>
+          <button class="garden-inventory-exchange-bean" id="gardenInventoryExchangeBean" type="button">🫘 숲콩 +3 교환</button>
+          <p class="garden-inventory-exchange-note" id="gardenInventoryExchangeNote" hidden></p>
+          <div class="garden-inventory-exchange-confirm" id="gardenInventoryExchangeConfirm" hidden>
+            <p id="gardenInventoryExchangeConfirmText"></p>
+            <div class="garden-inventory-exchange-confirm-actions">
+              <button class="garden-inventory-exchange-cancel" id="gardenInventoryExchangeCancel" type="button">취소</button>
+              <button class="garden-inventory-exchange-ok" id="gardenInventoryExchangeOk" type="button">숲콩 3개로 바꾸기</button>
+            </div>
+          </div>
         </div>
         <p class="garden-inventory-manager-note">꺼낸 장식은 배치 저장 전까지 임시 상태예요.</p>
       </section>
@@ -1815,14 +1859,14 @@
   <script src="assets/garden/tree_growth_v2/tree-growth-stage-map.js?v=tree-growth-14-v1" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v2" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v2" defer></script>
-  <script type="module" src="app.js?v=daily-v3-2027-01-01-1"></script>
+  <script type="module" src="app.js?v=bean-shop-2027-01-01-1"></script>
   <script src="living-tree-rig.js?v=living-tree-2026-12-28-3" defer></script>
   <script src="pwa-update.js?v=pwa-update-v1" defer></script>
   <script src="blog-points-link.js?v=blog-points-v2" defer></script>
   <script src="forest-letter-friend.js?v=forest-letter-friend-v1-2" defer></script>
   <script src="forest-ambience-sfx.js?v=forest-ambience-sfx-v1-1" defer></script>
   <script src="forest-daily-activities.js?v=forest-daily-activities-v1-1" defer></script>
-  <script src="garden-b1-ui.js?v=garden-b1-ui-v4" defer></script>
+  <script src="garden-b1-ui.js?v=garden-b1-ui-v5" defer></script>
   <script src="onboarding-flow.js?v=onboarding-flow-v1" defer></script>
   <script src="forest-retention.js?v=forest-retention-v3" defer></script>
   <script src="forest-album-card.js?v=forest-album-card-v1-0" defer></script>
@@ -1842,8 +1886,8 @@
         "oot-notifications.js?v=oot-push-v0-6-opt",
         "garden-life-motion.js?v=garden-life-motion-v0-6-0",
         "shared-tree-v2-motion.js?v=shared-tree-v2-motion-prod-v1-2",
-        "forest-world.js?v=forest-world-v6-12",
-        "garden-alive.js?v=garden-alive-v7",
+        "forest-world.js?v=forest-world-v6-13",
+        "garden-alive.js?v=garden-alive-v8",
         "world3d-boot.js?v=world3d-v16"
       ];
       function loadNext(index) {

@@ -5,6 +5,7 @@ import {
   DECORATION_RECIPE_CATALOG,
   decorationRecipeByKey,
   decorationRecipeResultCatalog,
+  BASIC_DECORATION_ITEM_KEYS,
   BASIC_DECORATION_PLACEMENT_SLOTS,
   moodDecorationPreferences,
   preferredDecorationKeyForMood,
@@ -16,6 +17,20 @@ import {
   dailyMilestoneChipCopy,
   dailyMilestoneNoteCopy,
 } from "./decoration-recipes.js?v=decoration-recipes-v3-2027-01-01-1";
+import {
+  BEAN_SHOP_EXCHANGE_BEANS,
+  beanShopItemByKey,
+  beanShopDecorationCatalog,
+  beanShopEffectiveItems,
+  beanShopCategories,
+  beanShopFilterItems,
+  beanShopWishChipCopy,
+  beanShopCardStatus,
+  beanShopPreviewPriceLine,
+  beanShopConfirmCopy,
+  beanShopExchangeCopy,
+  beanShopPreviewState,
+} from "./decoration-shop.js?v=decoration-shop-v1-2027-01-01-1";
 
 const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
   auth: {
@@ -323,6 +338,8 @@ const foundItemCatalog = {
   // 레시피 결과물도 일반 장식과 같은 배치·보관 흐름을 사용합니다.
   // 결과 메타데이터는 decoration-recipes.js에서 관리해 레시피 추가 시 앱 본체 수정을 줄입니다.
   ...decorationRecipeResultCatalog(),
+  // 🫘 숲콩 상점 1단계 10종 — 구매한 장식도 같은 보관·배치·친구 정원·대표 장식 흐름을 탑니다.
+  ...beanShopDecorationCatalog(),
 };
 
 // GARDEN INVENTORY V1 -------------------------------------------------------
@@ -1087,6 +1104,7 @@ const els = {
   foundItemRewardAction: $("#foundItemRewardAction"),
   foundItemRewardDismiss: $("#foundItemRewardDismiss"),
   foundItemRewardBadge: $("#foundItemRewardBadge"),
+  foundItemRewardBeanNote: $("#foundItemRewardBeanNote"),
   foundItemRewardMilestoneNote: $("#foundItemRewardMilestoneNote"),
   foundItemHintKicker: $("#foundItemHintKicker"),
   foundItemHintText: $("#foundItemHintText"),
@@ -1101,6 +1119,26 @@ const els = {
   gardenMilestoneClose: $("#gardenMilestoneClose"),
   gardenMilestoneContent: $("#gardenMilestoneContent"),
   gardenInventoryMilestone: $("#gardenInventoryMilestone"),
+  gardenBeanRow: $("#gardenBeanRow"),
+  gardenBeanShopChip: $("#gardenBeanShopChip"),
+  gardenBeanBalance: $("#gardenBeanBalance"),
+  gardenBeanShopChipLabel: $("#gardenBeanShopChipLabel"),
+  gardenWishChip: $("#gardenWishChip"),
+  gardenWishChipText: $("#gardenWishChipText"),
+  gardenWishProgressBar: $("#gardenWishProgressBar"),
+  gardenBeanShopDialog: $("#gardenBeanShopDialog"),
+  gardenShopClose: $("#gardenShopClose"),
+  gardenShopContent: $("#gardenShopContent"),
+  gardenShopBalancePill: $("#gardenShopBalancePill"),
+  gardenShopBalance: $("#gardenShopBalance"),
+  openBeanShopFromDecorate: $("#openBeanShopFromDecorate"),
+  gardenInventoryExchange: $("#gardenInventoryExchange"),
+  gardenInventoryExchangeBean: $("#gardenInventoryExchangeBean"),
+  gardenInventoryExchangeNote: $("#gardenInventoryExchangeNote"),
+  gardenInventoryExchangeConfirm: $("#gardenInventoryExchangeConfirm"),
+  gardenInventoryExchangeConfirmText: $("#gardenInventoryExchangeConfirmText"),
+  gardenInventoryExchangeCancel: $("#gardenInventoryExchangeCancel"),
+  gardenInventoryExchangeOk: $("#gardenInventoryExchangeOk"),
   gardenDecorateControls: $("#gardenDecorateControls"),
   openGardenDecorate: $("#openGardenDecorate"),
   gardenDecorateEditActions: $("#gardenDecorateEditActions"),
@@ -2727,6 +2765,7 @@ async function fetchGardenCoreState() {
     serverDecorationRecipeKeys = null;
     dailyMilestoneServerReady = false;
     dailyMilestoneClaims = [];
+    resetGardenBeanShopForSignedOut();
     state = cloneDefault();
     publishSpecialFriendJourneyState();
     return;
@@ -2739,18 +2778,20 @@ async function fetchGardenCoreState() {
   // 첫 화면에 필요한 핵심 데이터만 먼저 읽습니다: 프로필, 마음 기록, 정원의 발견물.
   // 특별장식 레시피 활성 목록(운영 DB 기준)도 함께 읽되, 실패해도 정원 화면은 그대로 그립니다.
   // 확정 선물(3·7·14·30일) 받은 기록도 함께 읽고, 테이블이 아직 없으면(SQL 적용 전) 지급 RPC를 쓰지 않습니다.
-  const [profileResult, recordsResult, foundItemsResult, recipeKeysResult, milestoneClaimsResult] = await Promise.all([
+  const [profileResult, recordsResult, foundItemsResult, recipeKeysResult, milestoneClaimsResult, beanShopStateResult] = await Promise.all([
     loadMyGardenProfile(),
     loadMyGardenRecords(),
     loadFoundGardenItems(),
     loadServerDecorationRecipeKeys(),
     loadGardenMilestoneClaims(),
+    loadGardenBeanShopState(),
   ]);
   if (recipeKeysResult) serverDecorationRecipeKeys = recipeKeysResult;
   if (milestoneClaimsResult) {
     dailyMilestoneServerReady = Boolean(milestoneClaimsResult.ready);
     dailyMilestoneClaims = milestoneClaimsResult.claims || [];
   }
+  if (beanShopStateResult) applyGardenBeanShopState(beanShopStateResult);
 
   // 내 정원의 기본 정보와 기록은 핵심 데이터라서 실패를 화면에 알려야 합니다.
   if (profileResult.error) throw profileResult.error;
@@ -3055,6 +3096,7 @@ async function loadGardenState() {
     serverDecorationRecipeKeys = null;
     dailyMilestoneServerReady = false;
     dailyMilestoneClaims = [];
+    resetGardenBeanShopForSignedOut();
     state = cloneDefault();
     publishSpecialFriendJourneyState();
     return;
@@ -3115,6 +3157,8 @@ async function hydrateGardenForCurrentUser() {
     renderAuthUI();
     renderAll();
     void syncDailyMilestoneRewards({ announce: true });
+    void syncGardenBeanDailyOnLoad();
+    if (beanShopPreviewMode) startBeanShopPreview();
 
     const sharedTreeUrlPending = Boolean(sharedTreeIdFromUrl() || togetherForestFriendIdFromUrl());
     if (sharedTreeUrlPending) {
@@ -4703,6 +4747,7 @@ function closeGardenInventoryManager({ restoreFocus = true } = {}) {
   activeGardenInventoryItemKey = "";
   gardenInventoryMultiOpen = false;
   gardenInventoryMultiQuantity = 2;
+  gardenInventoryExchangeConfirming = false;
   if (restoreFocus && gardenInventoryManagerReturnFocus?.isConnected) {
     gardenInventoryManagerReturnFocus.focus({ preventScroll: true });
   }
@@ -4751,6 +4796,7 @@ function renderGardenInventoryManager(items = state.foundItems || []) {
     els.gardenInventoryPlaceMany.disabled = inventoryCount < 2;
     els.gardenInventoryPlaceMany.textContent = `${gardenInventoryMultiQuantity}개 꺼내기`;
   }
+  renderGardenInventoryExchange(group);
 }
 
 function openGardenInventoryManager(itemKey, trigger = null) {
@@ -5161,6 +5207,920 @@ function handleGardenMilestoneDialogClick(event) {
   const claimButton = event.target.closest?.("[data-milestone-claim]");
   if (claimButton) {
     void syncDailyMilestoneRewards({ announce: true }).then(() => renderGardenMilestoneDialog());
+  }
+}
+
+// 🫘 FOREST BEAN SHOP V1 (2027-01-01) ---------------------------------------
+// 숲콩 지갑·상점·목표 찜·중복 교환·구매 확인을 담당합니다.
+// · 실제 서버(RPC)는 get_my_garden_shop_state_v1 등이 있을 때만 씁니다(beanShopServerReady).
+// · SQL 적용 전·서버 미배포: 「상점 준비 중이에요」 + 미리보기 카탈로그(찜하기 체험)만 보여 주고
+//   구매·교환 RPC 호출 0, 가짜 잔액 차감 0.
+// · ?shopPreview=1: DB 쓰기 없이 가짜 잔액 28 숲콩으로 UI·찜·구매 확인 모달을 체험합니다.
+// · 블로그 작업실 포인트(blog_chat)·숲의 기념 조각(localStorage)과 완전히 분리된 저장소를 씁니다.
+const BEAN_SHOP_BUY_UNLOCK_MS = 400;
+const BEAN_SHOP_CHEER_LIMIT = 5;
+let beanShopPreviewMode = beanShopPreviewRequestedFromUrl();
+let beanShopReady = false;
+let beanShopServerReady = false;
+let beanWallet = { balance: 0, lifetimeEarned: 0, lifetimeSpent: 0 };
+let beanShopServerItems = {};
+let beanShopWishKey = "";
+let beanShopToday = { date: "", dailyRecordClaimed: false, cheersAwarded: 0, cheersLimit: BEAN_SHOP_CHEER_LIMIT };
+let beanShopCategory = "all";
+let beanShopActiveItemKey = "";
+let beanShopView = "list";
+let beanShopBusy = false;
+let beanShopWishBusy = false;
+let beanShopPreviewUnlockedAt = 0;
+let beanShopUnlockTimer = 0;
+let beanShopPendingRequestId = "";
+let beanShopPreviewError = "";
+let beanShopResult = null;
+let beanShopReturnFocus = null;
+let beanShopLastDailyAward = null;
+let beanShopDailySyncInFlight = false;
+let beanShopExchangeBusy = false;
+let gardenInventoryExchangeConfirming = false;
+
+function beanShopPreviewRequestedFromUrl() {
+  const access = window.TODAYFOREST_QA_ACCESS;
+  const value = access && typeof access.get === "function"
+    ? access.get("shopPreview")
+    : new URLSearchParams(window.location.search).get("shopPreview");
+  return value === "1";
+}
+
+function beanShopPreviewRuntimeState() {
+  return { ...beanShopPreviewState(), serverReady: false, preview: true };
+}
+
+function defaultBeanShopToday() {
+  return { date: seoulDateKey(), dailyRecordClaimed: false, cheersAwarded: 0, cheersLimit: BEAN_SHOP_CHEER_LIMIT };
+}
+
+function beanShopServerItemsFromPayload(rows) {
+  const map = {};
+  (Array.isArray(rows) ? rows : []).forEach((row) => {
+    if (!row?.item_key) return;
+    map[row.item_key] = {
+      itemKey: row.item_key,
+      priceBeans: Number(row.price_beans) || 0,
+      category: row.category || "",
+      sortOrder: Number(row.sort_order) || 0,
+      isActive: row.is_active !== false,
+      availableFrom: row.available_from || "",
+      availableUntil: row.available_until || "",
+    };
+  });
+  return map;
+}
+
+function applyGardenBeanShopState(result) {
+  if (!result) return;
+  beanShopReady = Boolean(result.ready);
+  beanShopServerReady = Boolean(result.serverReady);
+  if (result.preview) beanShopPreviewMode = true;
+  beanWallet = {
+    balance: Math.max(0, Number(result.wallet?.balance) || 0),
+    lifetimeEarned: Math.max(0, Number(result.wallet?.lifetimeEarned) || 0),
+    lifetimeSpent: Math.max(0, Number(result.wallet?.lifetimeSpent) || 0),
+  };
+  beanShopServerItems = result.items || {};
+  beanShopWishKey = result.wish || "";
+  beanShopToday = {
+    date: result.today?.date || seoulDateKey(),
+    dailyRecordClaimed: Boolean(result.today?.dailyRecordClaimed),
+    cheersAwarded: Math.max(0, Number(result.today?.cheersAwarded) || 0),
+    cheersLimit: Math.max(1, Number(result.today?.cheersLimit) || BEAN_SHOP_CHEER_LIMIT),
+  };
+}
+
+function resetGardenBeanShopState() {
+  document.body.classList.remove("has-garden-bean-wish");
+  beanShopReady = false;
+  beanShopServerReady = false;
+  beanWallet = { balance: 0, lifetimeEarned: 0, lifetimeSpent: 0 };
+  beanShopServerItems = {};
+  beanShopWishKey = "";
+  beanShopToday = defaultBeanShopToday();
+  beanShopCategory = "all";
+  beanShopActiveItemKey = "";
+  beanShopView = "list";
+  beanShopBusy = false;
+  beanShopWishBusy = false;
+  beanShopPendingRequestId = "";
+  beanShopPreviewError = "";
+  beanShopResult = null;
+  beanShopLastDailyAward = null;
+  gardenInventoryExchangeConfirming = false;
+  if (beanShopUnlockTimer) { window.clearTimeout(beanShopUnlockTimer); beanShopUnlockTimer = 0; }
+  closeGardenBeanShopDialog({ restoreFocus: false });
+}
+
+function resetGardenBeanShopForSignedOut() {
+  if (beanShopPreviewMode) {
+    applyGardenBeanShopState(beanShopPreviewRuntimeState());
+    return;
+  }
+  resetGardenBeanShopState();
+}
+
+async function loadGardenBeanShopState() {
+  if (beanShopPreviewMode) return beanShopPreviewRuntimeState();
+  if (!currentUser) return null;
+  try {
+    const { data, error } = await supabase.rpc("get_my_garden_shop_state_v1");
+    if (error) {
+      const code = String(error?.code || "");
+      const message = String(error?.message || "");
+      if (code === "PGRST202" || code === "42883" || /get_my_garden_shop_state_v1|Could not find the function|schema cache/i.test(message)) {
+        console.warn("TodayForest bean shop is not deployed yet — preview only:", error);
+      } else {
+        console.warn("TodayForest bean shop state load skipped:", error);
+      }
+      return { ready: false, serverReady: false, wallet: { balance: 0, lifetimeEarned: 0, lifetimeSpent: 0 }, items: {}, wish: "", today: defaultBeanShopToday() };
+    }
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row || row.ok === false) {
+      return { ready: false, serverReady: false, wallet: { balance: 0, lifetimeEarned: 0, lifetimeSpent: 0 }, items: {}, wish: "", today: defaultBeanShopToday() };
+    }
+    const wallet = row.wallet || {};
+    const today = row.today || {};
+    return {
+      ready: true,
+      serverReady: true,
+      preview: false,
+      wallet: {
+        balance: Number(wallet.balance) || 0,
+        lifetimeEarned: Number(wallet.lifetime_earned) || 0,
+        lifetimeSpent: Number(wallet.lifetime_spent) || 0,
+      },
+      items: beanShopServerItemsFromPayload(row.shop_items),
+      wish: row.wish || "",
+      today: {
+        date: today.date || seoulDateKey(),
+        dailyRecordClaimed: Boolean(today.daily_record_claimed),
+        cheersAwarded: Number(today.cheers_awarded) || 0,
+        cheersLimit: Number(today.cheers_limit) || BEAN_SHOP_CHEER_LIMIT,
+      },
+    };
+  } catch (error) {
+    console.warn("TodayForest bean shop state load failed:", error);
+    return { ready: false, serverReady: false, wallet: { balance: 0, lifetimeEarned: 0, lifetimeSpent: 0 }, items: {}, wish: "", today: defaultBeanShopToday() };
+  }
+}
+
+window.__todayForestBeanShopReady = () => Boolean(beanShopServerReady && !beanShopPreviewMode);
+window.__todayForestApplyBeanWalletState = (payload) => {
+  if (!payload) return;
+  const next = Number(payload.balance);
+  if (Number.isFinite(next)) beanWallet = { ...beanWallet, balance: Math.max(0, Math.round(next)) };
+  renderGardenBeanUI();
+  if (els.gardenBeanShopDialog && !els.gardenBeanShopDialog.hidden) renderGardenBeanShopDialog();
+};
+
+function currentBeanBalance() {
+  return Math.max(0, Math.round(Number(beanWallet.balance) || 0));
+}
+
+function beanShopUiAllowed() {
+  if (beanShopPreviewMode) return true;
+  if (guestPreviewActive) return false;
+  return Boolean(currentUser) && !isFirstDayQaMode() && !isTutorialSandboxPreview();
+}
+
+function beanShopAvailableItems() {
+  return beanShopEffectiveItems({
+    serverReady: beanShopServerReady,
+    serverItems: beanShopServerItems,
+    today: seoulDateKey(),
+  });
+}
+
+function currentBeanShopItem(itemKey = beanShopActiveItemKey) {
+  return beanShopAvailableItems().find((item) => item.itemKey === itemKey)
+    || beanShopItemByKey(itemKey)
+    || null;
+}
+
+function beanShopWishItem() {
+  if (!beanShopWishKey) return null;
+  return beanShopAvailableItems().find((item) => item.itemKey === beanShopWishKey) || null;
+}
+
+function beanShopOwnedCounts() {
+  const counts = new Map();
+  (state.foundItems || []).forEach((item) => {
+    if (!item?.itemKey || !foundItemCatalog[item.itemKey]) return;
+    counts.set(item.itemKey, (counts.get(item.itemKey) || 0) + 1);
+  });
+  return counts;
+}
+
+function renderGardenBeanUI() {
+  if (!els.gardenBeanRow || !els.gardenBeanShopChip) return;
+  const allowed = beanShopUiAllowed();
+  els.gardenBeanRow.hidden = !allowed;
+  if (els.openBeanShopFromDecorate) els.openBeanShopFromDecorate.hidden = !allowed;
+  if (!allowed) {
+    document.body.classList.remove("has-garden-bean-wish");
+    if (els.gardenBeanShopDialog && !els.gardenBeanShopDialog.hidden) closeGardenBeanShopDialog({ restoreFocus: false });
+    return;
+  }
+  const ready = beanShopReady;
+  els.gardenBeanShopChip.dataset.shopState = ready ? "ready" : "pending";
+  if (els.gardenBeanBalance) els.gardenBeanBalance.textContent = ready ? String(currentBeanBalance()) : "";
+  if (els.gardenBeanShopChipLabel) els.gardenBeanShopChipLabel.textContent = "상점";
+  els.gardenBeanShopChip.setAttribute(
+    "aria-label",
+    ready ? `보유 숲콩 ${currentBeanBalance()}개 · 숲콩 상점 열기` : "숲콩 상점 열기 · 준비 중"
+  );
+  const wishItem = ready ? beanShopWishItem() : null;
+  let wishShown = false;
+  if (els.gardenWishChip) {
+    if (!wishItem) {
+      els.gardenWishChip.hidden = true;
+    } else {
+      const copy = beanShopWishChipCopy({ name: wishItem.name, price: wishItem.priceBeans, balance: currentBeanBalance() });
+      els.gardenWishChip.hidden = copy.state === "none";
+      els.gardenWishChip.dataset.wishState = copy.state;
+      if (els.gardenWishChipText) els.gardenWishChipText.textContent = copy.text;
+      if (els.gardenWishProgressBar) els.gardenWishProgressBar.style.width = `${Math.round(copy.progress * 100)}%`;
+      els.gardenWishChip.setAttribute("aria-label", `${copy.text} · 목표 장식 미리보기 열기`);
+      wishShown = !els.gardenWishChip.hidden;
+    }
+  }
+  // B1 HUD에서 찜 배너가 보이면 왼쪽의 숲친구 편지 카드를 아래로 살짝 내려 겹치지 않게 합니다.
+  document.body.classList.toggle("has-garden-bean-wish", wishShown);
+}
+
+function withKoreanSubjectParticle(word) {
+  const text = String(word || "").trim();
+  const last = text.slice(-1);
+  const code = last.charCodeAt(0);
+  const hasBatchim = code >= 0xAC00 && code <= 0xD7A3 && (code - 0xAC00) % 28 !== 0;
+  return `${text}${hasBatchim ? "이" : "가"}`;
+}
+
+function createBeanShopRequestId() {
+  return window.crypto?.randomUUID?.()
+    || `bean-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function openGardenBeanShopDialog({ itemKey = "" } = {}) {
+  if (!els.gardenBeanShopDialog) return;
+  if (!beanShopUiAllowed()) {
+    showToast("카카오로 시작하면 숲콩을 모아 상점을 이용할 수 있어요.");
+    return;
+  }
+  beanShopReturnFocus = document.activeElement;
+  beanShopPreviewError = "";
+  beanShopResult = null;
+  beanShopPendingRequestId = "";
+  beanShopBusy = false;
+  beanShopCategory = "all";
+  if (itemKey && currentBeanShopItem(itemKey)) {
+    beanShopActiveItemKey = itemKey;
+    beanShopView = "preview";
+    beanShopPreviewUnlockedAt = performance.now();
+  } else {
+    beanShopActiveItemKey = "";
+    beanShopView = "list";
+  }
+  els.gardenBeanShopDialog.hidden = false;
+  document.body.classList.add("is-garden-shop-open");
+  renderGardenBeanShopDialog();
+  window.requestAnimationFrame(() => els.gardenShopClose?.focus({ preventScroll: true }));
+}
+
+function closeGardenBeanShopDialog({ restoreFocus = true } = {}) {
+  if (!els.gardenBeanShopDialog || els.gardenBeanShopDialog.hidden) return;
+  els.gardenBeanShopDialog.hidden = true;
+  document.body.classList.remove("is-garden-shop-open");
+  if (beanShopUnlockTimer) { window.clearTimeout(beanShopUnlockTimer); beanShopUnlockTimer = 0; }
+  beanShopView = "list";
+  beanShopActiveItemKey = "";
+  beanShopPreviewError = "";
+  beanShopResult = null;
+  beanShopBusy = false;
+  beanShopPendingRequestId = "";
+  if (restoreFocus && beanShopReturnFocus?.isConnected) beanShopReturnFocus.focus({ preventScroll: true });
+  beanShopReturnFocus = null;
+}
+
+function beanShopWishStripHTML(items, balance) {
+  const wishItem = items.find((item) => item.itemKey === beanShopWishKey) || null;
+  if (!wishItem) {
+    return `
+      <div class="garden-shop-wish-strip is-empty">
+        <div class="garden-shop-wish-strip-main"><span>마음에 드는 장식에 🎯를 눌러 목표로 찜해 보세요</span></div>
+      </div>
+    `;
+  }
+  // 상점 준비 전(미리보기 카탈로그)에는 잔액을 모르므로 찜해 둔 사실만 보여 줍니다.
+  if (!beanShopServerReady && !beanShopPreviewMode) {
+    return `
+      <div class="garden-shop-wish-strip" data-wish-state="saving">
+        <div class="garden-shop-wish-strip-main">
+          <b>🎯 ${escapeHTML(withKoreanObjectParticle(wishItem.name))} 목표로 찜해 두었어요</b>
+          <small>체험</small>
+        </div>
+      </div>
+    `;
+  }
+  const copy = beanShopWishChipCopy({ name: wishItem.name, price: wishItem.priceBeans, balance });
+  return `
+    <div class="garden-shop-wish-strip${copy.state === "affordable" ? " is-affordable" : ""}" data-wish-state="${escapeAttr(copy.state)}">
+      <div class="garden-shop-wish-strip-main">
+        <b>${escapeHTML(copy.text)}</b>
+        <small>${balance} / ${wishItem.priceBeans}</small>
+      </div>
+      <span class="garden-shop-wish-progress" aria-hidden="true"><i style="width:${Math.round(copy.progress * 100)}%"></i></span>
+    </div>
+  `;
+}
+
+function renderBeanShopListHTML() {
+  const items = beanShopAvailableItems();
+  const categories = beanShopCategories(items);
+  if (!categories.some((category) => category.key === beanShopCategory)) beanShopCategory = "all";
+  const filtered = beanShopFilterItems(items, beanShopCategory);
+  const balance = currentBeanBalance();
+  const ownedCounts = beanShopOwnedCounts();
+
+  let notice = "";
+  if (beanShopPreviewMode) {
+    notice = `<div class="garden-shop-notice is-preview"><b>미리보기 화면이에요</b>지금 보이는 숲콩과 찜은 체험용이에요. 실제로 저장되거나 결제되지 않아요.</div>`;
+  } else if (!beanShopServerReady) {
+    notice = `<div class="garden-shop-notice"><b>상점 준비 중이에요</b>지금은 가격과 모습만 미리 볼 수 있어요. 숲콩을 모으는 기능은 곧 열려요.</div>`;
+  }
+  const intro = beanShopReady
+    ? `<p class="garden-shop-intro">매일 남긴 마음으로 모은 숲콩으로, 정원에 두고 싶은 것을 골라요.</p>`
+    : "";
+  const categoryChips = categories.map((category) => `
+    <button class="garden-shop-cat" type="button" data-shop-category="${escapeAttr(category.key)}" aria-pressed="${category.key === beanShopCategory}">${escapeHTML(category.label)}</button>
+  `).join("");
+
+  const cards = filtered.map((item) => {
+    const owned = ownedCounts.get(item.itemKey) || 0;
+    const status = beanShopCardStatus({
+      price: item.priceBeans,
+      balance,
+      ownedCount: owned,
+      serverReady: beanShopServerReady,
+      preview: beanShopPreviewMode,
+    });
+    const wished = beanShopWishKey === item.itemKey;
+    const statusClass = status.state === "affordable" ? "is-affordable" : status.state === "short" ? "is-short" : "is-pending";
+    const aria = `${item.name}, 숲콩 ${item.priceBeans}개, ${status.label}${owned ? `, 보유 ${owned}개` : ""}${wished ? ", 목표로 찜함" : ""}`;
+    return `
+      <button class="garden-shop-card${wished ? " is-wished" : ""}" type="button" data-shop-item="${escapeAttr(item.itemKey)}" aria-label="${escapeAttr(aria)}">
+        <span class="garden-shop-card-art">
+          <img src="${escapeAttr(item.asset)}" alt="" loading="lazy" decoding="async" />
+          ${wished ? `<span class="garden-shop-wish-badge" aria-hidden="true">🎯</span>` : ""}
+          ${owned ? `<span class="garden-shop-card-owned">보유 ${owned}</span>` : ""}
+        </span>
+        <span class="garden-shop-card-name">${escapeHTML(item.name)}</span>
+        <p class="garden-shop-card-detail">${escapeHTML(item.detail)}</p>
+        <span class="garden-shop-card-foot">
+          <span class="bean-price-badge">🫘 ${item.priceBeans}</span>
+          <span class="garden-shop-status ${statusClass}">${escapeHTML(status.label)}</span>
+        </span>
+      </button>
+    `;
+  }).join("");
+
+  return `
+    ${notice}
+    ${intro}
+    ${beanShopWishStripHTML(items, balance)}
+    <div class="garden-shop-cats" role="group" aria-label="상점 분류">${categoryChips}</div>
+    ${filtered.length ? `<div class="garden-shop-grid">${cards}</div>` : `<p class="garden-shop-empty">이 분류의 장식은 아직 준비 중이에요.</p>`}
+  `;
+}
+
+function renderBeanShopPreviewHTML(item) {
+  if (!item) return renderBeanShopListHTML();
+  const balance = currentBeanBalance();
+  const owned = beanShopOwnedCounts().get(item.itemKey) || 0;
+  const canUseShop = beanShopPreviewMode || beanShopServerReady;
+  const affordable = canUseShop && balance >= item.priceBeans;
+  const shortfall = Math.max(0, item.priceBeans - balance);
+  const locked = performance.now() - beanShopPreviewUnlockedAt < BEAN_SHOP_BUY_UNLOCK_MS;
+  const wishSelected = beanShopWishKey === item.itemKey;
+  const priceLine = canUseShop ? beanShopPreviewPriceLine({ price: item.priceBeans, balance }) : `🫘 ${item.priceBeans}`;
+  const buyDisabled = !affordable || !canUseShop || locked || beanShopBusy;
+  const buyLabel = beanShopBusy
+    ? "사는 중…"
+    : (!canUseShop ? "상점 준비 중이에요" : `🫘 ${item.priceBeans}에 사기`);
+  const modeClass = beanShopPreviewMode ? " is-preview" : (!beanShopServerReady ? " is-pending" : "");
+  const shortNote = !canUseShop
+    ? `<p class="garden-shop-preview-short">상점이 열리면 숲콩 ${item.priceBeans}개로 살 수 있어요</p>`
+    : (!affordable ? `<p class="garden-shop-preview-short">숲콩 ${shortfall}개 더 모으면 살 수 있어요</p>` : "");
+  return `
+    <div class="garden-shop-preview" data-shop-view="preview" data-shop-item-key="${escapeAttr(item.itemKey)}">
+      <button class="garden-shop-back" type="button" data-shop-back>‹ 상점으로</button>
+      <div class="garden-shop-preview-art"><img src="${escapeAttr(item.asset)}" alt="" /></div>
+      <div>
+        <span class="garden-shop-preview-kicker">FOREST WATERCOLOR ${owned ? `· 보유 ${owned}` : ""}</span>
+        <h3>${escapeHTML(item.name)}</h3>
+      </div>
+      <p class="garden-shop-preview-detail">${escapeHTML(item.detail)}</p>
+      <span class="garden-shop-preview-price${affordable ? "" : " is-short"}">${escapeHTML(priceLine)}</span>
+      ${shortNote}
+      <p class="garden-shop-preview-error" id="gardenShopPreviewError"${beanShopPreviewError ? "" : " hidden"}>${escapeHTML(beanShopPreviewError)}</p>
+      <div class="garden-shop-preview-actions${modeClass}">
+        <button class="garden-shop-wish-toggle" type="button" data-shop-wish-toggle="${escapeAttr(item.itemKey)}" aria-pressed="${wishSelected}">${wishSelected ? "🎯 찜 해제" : "🎯 목표로 찜하기"}</button>
+        <button class="garden-shop-buy" type="button" data-shop-buy="${escapeAttr(item.itemKey)}"${buyDisabled ? " disabled" : ""} aria-label="${escapeAttr(`${item.name}, 숲콩 ${item.priceBeans}개에 사기${affordable ? "" : `, ${shortfall}개 더 필요`}`)}">${escapeHTML(buyLabel)}</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderBeanShopConfirmHTML(item) {
+  if (!item) return renderBeanShopListHTML();
+  const balance = currentBeanBalance();
+  const copy = beanShopConfirmCopy({ name: item.name, price: item.priceBeans, balance });
+  const note = beanShopPreviewMode
+    ? "미리보기라 실제로는 결제되지 않아요."
+    : (!beanShopServerReady
+      ? "지금은 상점 준비 중이라 결제할 수 없어요."
+      : "보관함에 도착하고, 꾸미기에서 정원에 놓을 수 있어요.");
+  return `
+    <div class="garden-shop-confirm" data-shop-view="confirm" data-shop-item-key="${escapeAttr(item.itemKey)}">
+      <button class="garden-shop-back" type="button" data-shop-back${beanShopBusy ? " disabled" : ""}>‹ 미리보기로</button>
+      <div class="garden-shop-confirm-art"><img src="${escapeAttr(item.asset)}" alt="" /></div>
+      <div>
+        <small>PURCHASE CONFIRM</small>
+        <h3>${escapeHTML(copy.title)}</h3>
+        <p class="garden-shop-preview-detail">${escapeHTML(item.name)}</p>
+      </div>
+      <p class="garden-shop-confirm-detail">${escapeHTML(copy.detail)}</p>
+      <p class="garden-shop-confirm-note">${escapeHTML(note)}</p>
+      <p class="garden-shop-preview-error" id="gardenShopConfirmError"${beanShopPreviewError ? "" : " hidden"}>${escapeHTML(beanShopPreviewError)}</p>
+      <div class="garden-shop-confirm-actions">
+        <button class="garden-shop-cancel" type="button" data-shop-back${beanShopBusy ? " disabled" : ""}>취소</button>
+        <button class="garden-shop-buy" type="button" data-shop-buy-confirm="${escapeAttr(item.itemKey)}"${beanShopBusy ? " disabled" : ""}>${beanShopBusy ? "사는 중…" : escapeHTML(copy.button)}</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderBeanShopResultHTML() {
+  const result = beanShopResult;
+  if (!result) return renderBeanShopListHTML();
+  const item = beanShopItemByKey(result.itemKey) || foundItemCatalog[result.itemKey] || null;
+  if (!item) return renderBeanShopListHTML();
+  const asset = item.asset || "";
+  if (result.preview) {
+    return `
+      <div class="garden-shop-result is-preview" data-shop-view="result">
+        <div class="garden-shop-result-art"><img src="${escapeAttr(asset)}" alt="" /></div>
+        <h3>미리보기라 실제로는 구매되지 않았어요</h3>
+        <p>상점이 열리면 ${withKoreanSubjectParticle(item.name)} 보관함에 도착해요.</p>
+        <div class="garden-shop-result-actions">
+          <button class="garden-shop-result-continue" type="button" data-shop-continue>상점 계속 보기</button>
+        </div>
+      </div>
+    `;
+  }
+  return `
+    <div class="garden-shop-result" data-shop-view="result">
+      <div class="garden-shop-result-art"><img src="${escapeAttr(asset)}" alt="" /></div>
+      <h3>${withKoreanSubjectParticle(item.name)} 보관함에 도착했어요 ✨</h3>
+      <span class="garden-shop-result-balance">🫘 남은 숲콩 ${Number(result.balance) || 0}</span>
+      <p>꾸미기에서 정원에 바로 놓을 수 있어요.</p>
+      <div class="garden-shop-result-actions">
+        <button class="garden-shop-result-place" type="button" data-shop-place="${escapeAttr(result.foundItemId || "")}" data-shop-place-key="${escapeAttr(result.itemKey)}">바로 정원에 놓기</button>
+        <button class="garden-shop-result-continue" type="button" data-shop-continue>상점 계속 보기</button>
+      </div>
+    </div>
+  `;
+}
+
+function renderGardenBeanShopDialog() {
+  if (!els.gardenBeanShopDialog || els.gardenBeanShopDialog.hidden || !els.gardenShopContent) return;
+  if (els.gardenShopBalancePill) els.gardenShopBalancePill.hidden = !beanShopReady;
+  if (els.gardenShopBalance) els.gardenShopBalance.textContent = String(currentBeanBalance());
+
+  let html = "";
+  if (beanShopView === "preview") {
+    html = renderBeanShopPreviewHTML(currentBeanShopItem());
+  } else if (beanShopView === "confirm") {
+    html = renderBeanShopConfirmHTML(currentBeanShopItem());
+  } else if (beanShopView === "result") {
+    html = renderBeanShopResultHTML();
+  } else {
+    html = renderBeanShopListHTML();
+  }
+  els.gardenShopContent.innerHTML = html;
+
+  if (beanShopUnlockTimer) { window.clearTimeout(beanShopUnlockTimer); beanShopUnlockTimer = 0; }
+  if (beanShopView === "preview") {
+    const remaining = BEAN_SHOP_BUY_UNLOCK_MS - (performance.now() - beanShopPreviewUnlockedAt);
+    if (remaining > 0) {
+      beanShopUnlockTimer = window.setTimeout(() => {
+        beanShopUnlockTimer = 0;
+        if (!els.gardenBeanShopDialog?.hidden && beanShopView === "preview") renderGardenBeanShopDialog();
+      }, remaining + 24);
+    }
+  }
+}
+
+function openBeanShopPreview(itemKey) {
+  if (!currentBeanShopItem(itemKey)) return;
+  beanShopActiveItemKey = itemKey;
+  beanShopView = "preview";
+  beanShopPreviewError = "";
+  beanShopPreviewUnlockedAt = performance.now();
+  renderGardenBeanShopDialog();
+}
+
+async function toggleBeanShopWish(itemKey) {
+  if (beanShopWishBusy) return;
+  const item = currentBeanShopItem(itemKey);
+  if (!item) return;
+  const releasing = beanShopWishKey === itemKey;
+  const nextKey = releasing ? "" : itemKey;
+  if (beanShopPreviewMode || !beanShopServerReady) {
+    beanShopWishKey = nextKey;
+    showToast(releasing ? "🎯 목표 찜을 해제했어요" : `🎯 ${withKoreanObjectParticle(item.name)} 목표로 찜했어요`);
+    renderGardenBeanUI();
+    renderGardenBeanShopDialog();
+    return;
+  }
+  beanShopWishBusy = true;
+  try {
+    const { data, error } = await supabase.rpc("set_my_garden_shop_wish_v1", { p_item_key: nextKey || null });
+    if (error) {
+      console.warn("TodayForest bean shop wish save skipped:", error);
+      showToast("찜을 저장하지 못했어요. 잠시 후 다시 해주세요.");
+      return;
+    }
+    const payload = Array.isArray(data) ? data[0] : data;
+    beanShopWishKey = payload?.item_key || "";
+    showToast(beanShopWishKey ? `🎯 ${withKoreanObjectParticle(item.name)} 목표로 찜했어요` : "🎯 목표 찜을 해제했어요");
+    renderGardenBeanUI();
+    renderGardenBeanShopDialog();
+  } catch (error) {
+    console.warn("TodayForest bean shop wish save failed:", error);
+    showToast("찜을 저장하지 못했어요. 잠시 후 다시 해주세요.");
+  } finally {
+    beanShopWishBusy = false;
+  }
+}
+
+async function confirmBeanShopPurchase(itemKey) {
+  if (beanShopBusy) return;
+  const item = currentBeanShopItem(itemKey);
+  if (!item) return;
+  if (beanShopPreviewMode) {
+    beanShopPreviewError = "미리보기라 실제로는 결제되지 않아요.";
+    renderGardenBeanShopDialog();
+    return;
+  }
+  if (!beanShopServerReady || !currentUser) {
+    beanShopPreviewError = "지금은 상점 준비 중이에요.";
+    renderGardenBeanShopDialog();
+    return;
+  }
+  if (!beanShopPendingRequestId) beanShopPendingRequestId = createBeanShopRequestId();
+  const requestId = beanShopPendingRequestId;
+  beanShopBusy = true;
+  beanShopPreviewError = "";
+  renderGardenBeanShopDialog();
+  try {
+    const { data, error } = await supabase.rpc("buy_garden_shop_item_v1", {
+      p_item_key: itemKey,
+      p_client_request_id: requestId,
+    });
+    if (error) {
+      console.warn("TodayForest bean shop purchase failed:", error);
+      const code = String(error?.code || "");
+      const message = String(error?.message || "");
+      if (code === "PGRST202" || code === "42883" || /buy_garden_shop_item_v1|Could not find the function|schema cache/i.test(message)) {
+        beanShopServerReady = false;
+        beanShopReady = false;
+        beanShopPreviewError = "상점이 아직 준비 중이에요. 잠시 후 다시 열어 주세요.";
+        renderGardenBeanUI();
+      } else if (message.includes("INSUFFICIENT_BEANS")) {
+        const shortfall = Math.max(0, item.priceBeans - currentBeanBalance());
+        beanShopPreviewError = `숲콩이 조금 부족해요${shortfall > 0 ? ` (${shortfall}개 더)` : ""}`;
+      } else if (message.includes("SHOP_ITEM_NOT_AVAILABLE")) {
+        beanShopPreviewError = "지금은 살 수 없는 장식이에요.";
+      } else {
+        beanShopPreviewError = "잠시 문제가 생겼어요. 다시 눌러도 두 번 결제되지 않아요.";
+      }
+      beanShopBusy = false;
+      renderGardenBeanShopDialog();
+      return;
+    }
+    const payload = Array.isArray(data) ? data[0] : data;
+    if (!payload || payload.ok === false) {
+      beanShopPreviewError = "잠시 문제가 생겼어요. 다시 눌러도 두 번 결제되지 않아요.";
+      beanShopBusy = false;
+      renderGardenBeanShopDialog();
+      return;
+    }
+    const nextBalance = Number(payload.balance);
+    if (Number.isFinite(nextBalance)) beanWallet = { ...beanWallet, balance: Math.max(0, Math.round(nextBalance)) };
+    if (payload.found_item_id && foundItemCatalog[itemKey]) {
+      const nextItem = {
+        id: String(payload.found_item_id),
+        recordId: payload.record_id || "",
+        itemKey,
+        placementSlot: payload.placement_slot || "front_bed_left",
+        positionX: null,
+        positionY: null,
+        storageState: normalizedFoundItemStorageState(payload.storage_state || FOUND_ITEM_STORAGE.INVENTORY),
+        foundAt: payload.found_at || new Date().toISOString(),
+        fromShop: true,
+      };
+      const existingIndex = (state.foundItems || []).findIndex((entry) => String(entry.id) === String(nextItem.id));
+      if (existingIndex >= 0) state.foundItems.splice(existingIndex, 1, nextItem);
+      else (state.foundItems || (state.foundItems = [])).push(nextItem);
+    }
+    beanShopResult = {
+      itemKey,
+      foundItemId: payload.found_item_id ? String(payload.found_item_id) : "",
+      balance: Number.isFinite(nextBalance) ? Math.round(nextBalance) : currentBeanBalance(),
+      duplicate: Boolean(payload.duplicate),
+      preview: false,
+    };
+    beanShopPendingRequestId = "";
+    beanShopBusy = false;
+    beanShopPreviewError = "";
+    beanShopView = "result";
+    trackTodayForestOperationalEvent("bean_shop_purchase", { item_key: itemKey, price_beans: item.priceBeans });
+    renderFoundItems();
+    renderGardenBeanShopDialog();
+    showToast(`${withKoreanSubjectParticle(item.name)} 보관함에 도착했어요 ✨`, 3600);
+  } catch (error) {
+    console.warn("TodayForest bean shop purchase failed:", error);
+    beanShopPreviewError = "잠시 문제가 생겼어요. 다시 눌러도 두 번 결제되지 않아요.";
+    beanShopBusy = false;
+    renderGardenBeanShopDialog();
+  }
+}
+
+function placeBeanShopItemOnGarden(foundItemId, itemKey) {
+  const catalogItem = foundItemCatalog[itemKey];
+  const owned = (state.foundItems || []).find((item) => String(item.id) === String(foundItemId));
+  closeGardenBeanShopDialog({ restoreFocus: false });
+  if (!owned || !catalogItem) return;
+  if (!gardenDecorateMode) startGardenDecorateMode();
+  if (!gardenDecorateMode) return;
+  gardenDecorateDraftStorage.set(owned.id, FOUND_ITEM_STORAGE.PLACED);
+  selectedFoundItemId = owned.id;
+  renderFoundItems();
+  els.gardenStage?.scrollIntoView({ block: "center", behavior: "smooth" });
+  showGardenDecorateNotice(`${withKoreanObjectParticle(catalogItem.name)} 정원에 꺼냈어요. 원하는 자리로 옮긴 뒤 배치 저장을 눌러요.`, 4600);
+}
+
+function handleGardenBeanShopClick(event) {
+  if (!els.gardenBeanShopDialog) return;
+  if (event.target === els.gardenBeanShopDialog || event.target.closest("#gardenShopClose")) {
+    if (!beanShopBusy) closeGardenBeanShopDialog();
+    return;
+  }
+  const categoryButton = event.target.closest("[data-shop-category]");
+  if (categoryButton) {
+    beanShopCategory = categoryButton.dataset.shopCategory || "all";
+    beanShopView = "list";
+    beanShopActiveItemKey = "";
+    beanShopPreviewError = "";
+    renderGardenBeanShopDialog();
+    return;
+  }
+  const card = event.target.closest("[data-shop-item]");
+  if (card && !card.dataset.shopCategory) {
+    openBeanShopPreview(card.dataset.shopItem);
+    return;
+  }
+  const wishToggle = event.target.closest("[data-shop-wish-toggle]");
+  if (wishToggle) {
+    void toggleBeanShopWish(wishToggle.dataset.shopWishToggle || beanShopActiveItemKey);
+    return;
+  }
+  const buyButton = event.target.closest("[data-shop-buy]");
+  if (buyButton) {
+    if (buyButton.disabled) return;
+    beanShopPendingRequestId = createBeanShopRequestId();
+    beanShopPreviewError = "";
+    beanShopView = "confirm";
+    renderGardenBeanShopDialog();
+    return;
+  }
+  const confirmButton = event.target.closest("[data-shop-buy-confirm]");
+  if (confirmButton) {
+    if (confirmButton.disabled) return;
+    void confirmBeanShopPurchase(confirmButton.dataset.shopBuyConfirm || beanShopActiveItemKey);
+    return;
+  }
+  const placeButton = event.target.closest("[data-shop-place]");
+  if (placeButton) {
+    placeBeanShopItemOnGarden(placeButton.dataset.shopPlace, placeButton.dataset.shopPlaceKey || beanShopActiveItemKey);
+    return;
+  }
+  if (event.target.closest("[data-shop-continue]")) {
+    beanShopView = "list";
+    beanShopActiveItemKey = "";
+    beanShopResult = null;
+    beanShopPreviewError = "";
+    renderGardenBeanShopDialog();
+    return;
+  }
+  const backButton = event.target.closest("[data-shop-back]");
+  if (backButton) {
+    if (beanShopBusy) return;
+    beanShopPreviewError = "";
+    if (beanShopView === "confirm") {
+      beanShopPendingRequestId = "";
+      beanShopView = "preview";
+      beanShopPreviewUnlockedAt = performance.now();
+    } else {
+      beanShopView = "list";
+      beanShopActiveItemKey = "";
+    }
+    renderGardenBeanShopDialog();
+  }
+}
+
+function startBeanShopPreview() {
+  if (!beanShopPreviewMode) return;
+  applyGardenBeanShopState(beanShopPreviewRuntimeState());
+  beanShopPreviewMode = true;
+  window.setTimeout(() => {
+    if (!beanShopPreviewMode) return;
+    renderGardenBeanUI();
+    if (els.gardenBeanShopDialog?.hidden) openGardenBeanShopDialog();
+  }, 420);
+}
+
+async function claimGardenBeanDaily({ announce = false } = {}) {
+  if (!currentUser || beanShopPreviewMode || guestPreviewActive || isFirstDayQaMode() || isTutorialSandboxPreview()) return null;
+  if (!beanShopServerReady || beanShopDailySyncInFlight) return null;
+  const record = todayGardenRecord();
+  if (!record?.id) return null;
+  beanShopDailySyncInFlight = true;
+  try {
+    const { data, error } = await supabase.rpc("claim_my_garden_bean_daily_v1", { p_record_id: record.id });
+    if (error) {
+      const code = String(error?.code || "");
+      const message = String(error?.message || "");
+      if (code === "PGRST202" || code === "42883" || /claim_my_garden_bean_daily_v1|Could not find the function|schema cache/i.test(message)) {
+        beanShopServerReady = false;
+        beanShopReady = false;
+        renderGardenBeanUI();
+      } else if (!message.includes("TODAY_RECORD_NOT_FOUND")) {
+        console.warn("TodayForest bean daily claim skipped:", error);
+      }
+      return null;
+    }
+    const payload = Array.isArray(data) ? data[0] : data;
+    if (!payload || payload.ok === false) return null;
+    const nextBalance = Number(payload.balance);
+    if (Number.isFinite(nextBalance)) beanWallet = { ...beanWallet, balance: Math.max(0, Math.round(nextBalance)) };
+    beanShopToday = { ...beanShopToday, date: seoulDateKey(), dailyRecordClaimed: true };
+    const daily = Math.max(0, Number(payload.daily_awarded) || 0);
+    const milestones = Array.isArray(payload.milestone_awarded) ? payload.milestone_awarded : [];
+    const awarded = Math.max(0, Number(payload.awarded_total) || 0);
+    if (awarded > 0) {
+      beanShopLastDailyAward = { daily, milestones, total: awarded, balance: currentBeanBalance() };
+    }
+    renderGardenBeanUI();
+    if (els.gardenBeanShopDialog && !els.gardenBeanShopDialog.hidden) renderGardenBeanShopDialog();
+    if (announce && awarded > 0) {
+      const parts = [];
+      if (daily > 0) parts.push(`🫘 숲콩 +${daily} (지금 ${currentBeanBalance()})`);
+      milestones.forEach((entry) => parts.push(`🫘 ${entry.days}일 보너스 숲콩 +${entry.amount}`));
+      if (parts.length) showToast(parts.join(" · "), 4600);
+    }
+    return { awarded, daily, milestones, balance: currentBeanBalance() };
+  } catch (error) {
+    console.warn("TodayForest bean daily claim failed:", error);
+    return null;
+  } finally {
+    beanShopDailySyncInFlight = false;
+  }
+}
+
+async function syncGardenBeanDailyOnLoad() {
+  if (!currentUser || beanShopPreviewMode || guestPreviewActive || isFirstDayQaMode() || isTutorialSandboxPreview()) return null;
+  if (!beanShopServerReady) return null;
+  if (!todayGardenRecord()) return null;
+  if (beanShopToday.dailyRecordClaimed) return null;
+  return claimGardenBeanDaily({ announce: true });
+}
+
+function beanShopAwardToastPart(claim) {
+  if (!claim || !claim.awarded) return "";
+  const parts = [`🫘 숲콩 +${claim.daily} (지금 ${claim.balance})`];
+  (claim.milestones || []).forEach((entry) => parts.push(`🫘 ${entry.days}일 보너스 +${entry.amount}`));
+  return ` · ${parts.join(" · ")}`;
+}
+
+function renderGardenInventoryExchange(group) {
+  if (!els.gardenInventoryExchange || !els.gardenInventoryExchangeBean) return;
+  const basic = Boolean(group) && BASIC_DECORATION_ITEM_KEYS.includes(group.itemKey);
+  const visible = basic && group.inventory.length >= 1;
+  els.gardenInventoryExchange.hidden = !visible;
+  if (!visible) {
+    gardenInventoryExchangeConfirming = false;
+    return;
+  }
+  const exchangeCopy = beanShopExchangeCopy(group.catalogItem.name);
+  const serverReady = beanShopServerReady && !beanShopPreviewMode;
+  const beanButton = els.gardenInventoryExchangeBean;
+  beanButton.dataset.exchangeState = serverReady ? "ready" : "pending";
+  beanButton.textContent = serverReady ? "🫘 숲콩 +3 교환 · 1개를 콩으로 바꾸기" : `🫘 숲콩 +${BEAN_SHOP_EXCHANGE_BEANS} 교환 · 준비 중`;
+  beanButton.setAttribute("aria-label", serverReady ? exchangeCopy.button : "숲콩 교환 · 준비 중");
+  beanButton.hidden = gardenInventoryExchangeConfirming;
+  if (els.gardenInventoryExchangeNote) {
+    els.gardenInventoryExchangeNote.hidden = gardenInventoryExchangeConfirming;
+    els.gardenInventoryExchangeNote.textContent = serverReady
+      ? "조합 재료로 쓰지 않을 기본 장식 1개를 숲콩 3개로 바꿔요. 바꾼 장식은 조합 재료로는 못 써요."
+      : "숲콩 교환은 준비 중이에요. 상점이 열리면 보관함의 기본 장식을 숲콩 3개로 바꿀 수 있어요.";
+  }
+  if (els.gardenInventoryExchangeConfirm) {
+    els.gardenInventoryExchangeConfirm.hidden = !gardenInventoryExchangeConfirming;
+    if (els.gardenInventoryExchangeConfirmText) els.gardenInventoryExchangeConfirmText.textContent = exchangeCopy.confirm;
+    if (els.gardenInventoryExchangeOk) {
+      els.gardenInventoryExchangeOk.disabled = beanShopExchangeBusy;
+      els.gardenInventoryExchangeOk.textContent = beanShopExchangeBusy ? "바꾸는 중…" : `숲콩 ${BEAN_SHOP_EXCHANGE_BEANS}개로 바꾸기`;
+    }
+  }
+}
+
+function openGardenInventoryExchangeConfirm() {
+  const group = gardenInventoryGroup(activeGardenInventoryItemKey);
+  if (!group || !group.inventory.length || !BASIC_DECORATION_ITEM_KEYS.includes(group.itemKey)) return;
+  if (!beanShopServerReady || beanShopPreviewMode) {
+    showToast("숲콩 교환은 준비 중이에요. 상점이 열리면 보관함의 기본 장식을 숲콩 3개로 바꿀 수 있어요.", 3600);
+    return;
+  }
+  gardenInventoryExchangeConfirming = true;
+  renderGardenInventoryManager(state.foundItems || []);
+}
+
+async function confirmGardenInventoryExchange() {
+  if (beanShopExchangeBusy || !beanShopServerReady || beanShopPreviewMode || !currentUser) return;
+  const group = gardenInventoryGroup(activeGardenInventoryItemKey);
+  if (!group || !group.inventory.length || !BASIC_DECORATION_ITEM_KEYS.includes(group.itemKey)) return;
+  const target = group.inventory.slice().sort((a, b) => {
+    const timeA = new Date(a.foundAt || 0).getTime() || 0;
+    const timeB = new Date(b.foundAt || 0).getTime() || 0;
+    return timeA - timeB || String(a.id).localeCompare(String(b.id));
+  })[0];
+  if (!target) return;
+  beanShopExchangeBusy = true;
+  renderGardenInventoryManager(state.foundItems || []);
+  try {
+    const { data, error } = await supabase.rpc("exchange_my_garden_duplicate_for_beans_v1", { p_found_item_id: target.id });
+    if (error) {
+      console.warn("TodayForest duplicate bean exchange skipped:", error);
+      const code = String(error?.code || "");
+      const message = String(error?.message || "");
+      if (code === "PGRST202" || code === "42883" || /exchange_my_garden_duplicate_for_beans_v1|Could not find the function|schema cache/i.test(message)) {
+        beanShopServerReady = false;
+        showToast("숲콩 교환은 준비 중이에요. 곧 열릴 예정이에요.");
+      } else if (message.includes("ITEM_NOT_IN_INVENTORY")) {
+        showToast("정원에 놓인 장식은 먼저 보관함으로 옮겨 주세요.");
+      } else if (message.includes("ITEM_NOT_EXCHANGEABLE")) {
+        showToast("이 장식은 숲콩으로 바꿀 수 없어요.");
+      } else {
+        showToast("콩으로 바꾸지 못했어요. 잠시 후 다시 해주세요.");
+      }
+      return;
+    }
+    const payload = Array.isArray(data) ? data[0] : data;
+    if (!payload || payload.ok === false) {
+      showToast("콩으로 바꾸지 못했어요. 잠시 후 다시 해주세요.");
+      return;
+    }
+    const nextBalance = Number(payload.balance);
+    if (Number.isFinite(nextBalance)) beanWallet = { ...beanWallet, balance: Math.max(0, Math.round(nextBalance)) };
+    state.foundItems = (state.foundItems || []).filter((item) => String(item.id) !== String(target.id));
+    gardenDecorateDraftStorage.delete(target.id);
+    gardenDecorateBaselineStorage.delete(target.id);
+    gardenDecorateDraftPositions.delete(target.id);
+    gardenDecorateBaselinePositions.delete(target.id);
+    if (String(selectedFoundItemId) === String(target.id)) selectedFoundItemId = null;
+    gardenInventoryExchangeConfirming = false;
+    if ((Number(payload.awarded) || 0) > 0) {
+      showToast(`🫘 숲콩 +${payload.awarded} · 보관함의 ${group.catalogItem.name} 1개를 콩으로 바꿨어요 (지금 ${currentBeanBalance()})`, 4600);
+    } else {
+      showToast(`이미 콩으로 바꾼 장식이에요. (지금 ${currentBeanBalance()})`);
+    }
+    renderFoundItems();
+  } catch (error) {
+    console.warn("TodayForest duplicate bean exchange failed:", error);
+    showToast("콩으로 바꾸지 못했어요. 잠시 후 다시 해주세요.");
+  } finally {
+    beanShopExchangeBusy = false;
+    if (els.gardenInventoryManager && !els.gardenInventoryManager.hidden) {
+      renderGardenInventoryManager(state.foundItems || []);
+    }
   }
 }
 
@@ -5690,6 +6650,7 @@ function renderFoundItems() {
   // 편지 선물은 꾸미기·조합 재료 대상이 아니므로 기존 장식 관리에서 제외합니다.
   renderGardenDecorateControls(allFoundItems.filter((item) => !item.isLetterGift));
   renderGardenGoalChip();
+  renderGardenBeanUI();
 
   const canDiscover = !isCleanAnimalPreview && canDiscoverFoundItem();
   const shouldShowDiscoveryGuide = !gardenDecorateMode && canDiscover;
@@ -5957,6 +6918,19 @@ function handleGardenInventoryManagerClick(event) {
   }
   if (event.target.closest("#gardenInventoryPlaceMany")) {
     placeGardenInventoryItems(activeGardenInventoryItemKey, gardenInventoryMultiQuantity);
+    return;
+  }
+  if (event.target.closest("#gardenInventoryExchangeBean")) {
+    openGardenInventoryExchangeConfirm();
+    return;
+  }
+  if (event.target.closest("#gardenInventoryExchangeCancel")) {
+    gardenInventoryExchangeConfirming = false;
+    renderGardenInventoryManager(state.foundItems || []);
+    return;
+  }
+  if (event.target.closest("#gardenInventoryExchangeOk")) {
+    void confirmGardenInventoryExchange();
   }
 }
 
@@ -6239,6 +7213,21 @@ function showFoundItemRewardReveal(item, {
   } else if (recipeHint?.text && els.foundItemRewardRecipeNote) {
     els.foundItemRewardRecipeNote.hidden = false;
     els.foundItemRewardRecipeNote.textContent = `${recipeHint.icon} ${recipeHint.text}`;
+  }
+
+  // 🫘 숲콩: 오늘 첫 기록 보상으로 받은 숲콩을 보상 카드에 한 줄로 붙입니다(한 번만 표시).
+  if (els.foundItemRewardBeanNote) {
+    let beanNote = "";
+    if (!isGuestReward && beanShopLastDailyAward) {
+      const award = beanShopLastDailyAward;
+      const parts = [];
+      if (award.daily > 0) parts.push(`숲콩 +${award.daily}`);
+      (award.milestones || []).forEach((entry) => parts.push(`${entry.days}일 보너스 +${entry.amount}`));
+      if (parts.length) beanNote = `🫘 ${parts.join(" · ")} · 지금 ${award.balance}`;
+      beanShopLastDailyAward = null;
+    }
+    els.foundItemRewardBeanNote.hidden = !beanNote;
+    els.foundItemRewardBeanNote.textContent = beanNote;
   }
 
   // A안: 3·7·14·30일 확정 선물까지 남은 날을 보상 카드 아래에 한 줄로 붙입니다.
@@ -13019,6 +14008,16 @@ async function saveRecord(event) {
     return;
   }
 
+  // 🫘 숲콩: 오늘 첫 기록 +10(과 누적 3·7·14·30일 보너스)을 저장 직후 한 번에 지급합니다.
+  // 상점 서버가 준비되지 않았으면 RPC를 부르지 않고 아무 일도 하지 않습니다(가짜 적립 없음).
+  let beanClaim = null;
+  try {
+    beanClaim = await claimGardenBeanDaily({ announce: false });
+  } catch (beanError) {
+    console.warn("TodayForest bean award skipped after record save:", beanError);
+  }
+  const beanToastPart = beanShopAwardToastPart(beanClaim);
+
   window.dispatchEvent(new CustomEvent("todayforest:garden-record-saved"));
 
   trackTodayForestOperationalEvent("garden_mood_saved", {
@@ -13074,9 +14073,9 @@ async function saveRecord(event) {
         ? "3일차 마음 기록 완료! ✨ 반짝이는 곳을 눌러 오늘의 장식을 받아가세요."
         : "오늘의 마음이 내 정원에 저장됐어요. 풀숲 어딘가가 반짝이고 있어요.";
   showToast(
-    canDiscoverFoundItem()
+    (canDiscoverFoundItem()
       ? discoveryToast
-      : "오늘의 마음이 내 정원에 저장됐어요."
+      : "오늘의 마음이 내 정원에 저장됐어요.") + beanToastPart
   );
 }
 
@@ -13632,7 +14631,8 @@ function bindGuestPreviewControls() {
     "#b1MenuButton", "#livingTreeMenuButton", "#livingTreeSheet", "#livingTreeBackdrop",
   ].join(", ");
   els.gardenApp?.addEventListener("click", (event) => {
-    if (!guestPreviewActive) return;
+    // ?shopPreview=1 미리보기는 로그인·DB 쓰기가 없는 체험 화면이므로 클릭을 막지 않습니다.
+    if (!guestPreviewActive || beanShopPreviewMode) return;
     if (event.target?.closest?.(guestAllowedClick)) return;
     if (event.target?.closest?.("#openRecord")) {
       event.preventDefault();
@@ -14271,6 +15271,7 @@ async function syncSession() {
     dailyMilestoneClaims = [];
     dailyMilestoneSyncPending = false;
     closeGardenMilestoneDialog({ restoreFocus: false });
+    resetGardenBeanShopForSignedOut();
     resetWelcomeOnboardingSurface();
   }
   renderAuthUI();
@@ -14298,6 +15299,7 @@ async function signOut() {
   dailyMilestoneClaims = [];
   dailyMilestoneSyncPending = false;
   closeGardenMilestoneDialog({ restoreFocus: false });
+  resetGardenBeanShopState();
   publicEntryView = "home";
   if (guestPreviewActive) deactivateGuestPreviewSurface();
   stopLettersAutoRefresh();
@@ -14647,8 +15649,20 @@ function bindEvents() {
   els.decorationRecipeDialog?.addEventListener("click", handleDecorationRecipeDialogClick);
   els.gardenMilestoneChip?.addEventListener("click", () => { void handleGardenMilestoneChipClick(); });
   els.gardenMilestoneDialog?.addEventListener("click", handleGardenMilestoneDialogClick);
+  els.gardenBeanShopChip?.addEventListener("click", () => openGardenBeanShopDialog());
+  els.gardenWishChip?.addEventListener("click", () => {
+    const item = beanShopWishItem();
+    openGardenBeanShopDialog(item ? { itemKey: item.itemKey } : {});
+  });
+  els.openBeanShopFromDecorate?.addEventListener("click", () => openGardenBeanShopDialog());
+  els.gardenBeanShopDialog?.addEventListener("click", handleGardenBeanShopClick);
   document.addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
+    if (!els.gardenBeanShopDialog?.hidden) {
+      event.preventDefault();
+      if (!beanShopBusy) closeGardenBeanShopDialog();
+      return;
+    }
     if (!els.gardenMilestoneDialog?.hidden) {
       event.preventDefault();
       closeGardenMilestoneDialog();
@@ -15883,6 +16897,12 @@ async function init() {
   // 손님맞이 장면은 로그인 후, 내 나무가 없는 신규 계정 전용으로 연결할 예정입니다.
   if (!currentUser) {
     renderAuthUI();
+    if (beanShopPreviewMode) {
+      // ?shopPreview=1: DB 쓰기 없이 숲콩 상점 미리보기만 연출합니다(가짜 잔액 28 · 구매/찜은 체험만).
+      startGuestPreview({ openSheet: false });
+      startBeanShopPreview();
+      return;
+    }
     if (guestPreviewRequestedFromUrl()) {
       startGuestPreview({ openSheet: true });
     }

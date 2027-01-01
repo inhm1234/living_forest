@@ -309,6 +309,23 @@
     paper_windmill: { kind: "flower", amp: [2.6, 3.6], dur: [3.2, 4.6] },
     crafted_mossy_path: { kind: "static", dur: [10, 14] },
     crafted_forest_mailbox: { kind: "static", dur: [9, 13] },
+    // 🫘 V4(2027-01-01) 숲콩 상점 1단계 10종
+    // 촛불 — 은은한 호흡과 따뜻한 불빛 점
+    shop_pinecone_candle: { kind: "glow", dur: [4.8, 6.6], motes: 2 },
+    // 물뿌리개·목욕 그릇·그네 벤치·티 테이블·해먹 — 정지 소품(햇빛만 일렁임)
+    shop_watering_can: { kind: "static", dur: [10, 14] },
+    shop_bird_bath: { kind: "glow", dur: [5.4, 7.2], motes: 2 },
+    shop_swing_bench: { kind: "static", dur: [9, 13] },
+    shop_birch_tea_table: { kind: "static", dur: [9, 13] },
+    shop_rope_hammock: { kind: "static", dur: [8, 12] },
+    // 밀짚 파라솔 — 꽃처럼 산들바람에 살랑
+    shop_straw_parasol: { kind: "flower", amp: [1.2, 1.9], dur: [4.8, 6.6] },
+    // 아치문 — 반짝이는 달빛 점
+    shop_moss_arch_gate: { kind: "glow", dur: [5.0, 7.0], motes: 3 },
+    // 작은 연못과 나뭇다리 — 물결 위 반짝임
+    shop_pond_bridge: { kind: "glow", dur: [4.4, 6.2], motes: 3 },
+    // 작은 유리 온실 — 유리 너머 따뜻한 발광
+    shop_glass_greenhouse: { kind: "glow", dur: [4.8, 6.6], motes: 4 },
   };
   var DEFAULT_DECO_SPEC = { kind: "static", dur: [9, 13] };
 
@@ -322,6 +339,11 @@
     mushroom_pair: [[35, 22, 2.8], [68, 38, 2.5]],
     leafy_pile: [[38, 46, 5.2], [62, 40, 4.6]],
     acorn_mug: [[50, 26, 3.0], [58, 36, 2.4]],
+    shop_pinecone_candle: [[50, 24, 3.0], [56, 32, 2.4]],
+    shop_bird_bath: [[46, 34, 2.8], [58, 40, 2.4]],
+    shop_moss_arch_gate: [[30, 40, 3.6], [70, 36, 3.2], [50, 22, 3.4]],
+    shop_pond_bridge: [[35, 52, 3.4], [62, 48, 3.2], [48, 44, 2.8]],
+    shop_glass_greenhouse: [[38, 36, 3.6], [62, 30, 3.2], [50, 48, 3.0]],
     __default: [[24, 30, 3.2], [70, 26, 3.0], [48, 18, 2.8], [60, 60, 2.8]],
   };
 

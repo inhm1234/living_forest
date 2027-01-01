@@ -3,7 +3,9 @@
  * 운영(todayforest.pages.dev)에서는 계정 상태·화면을 꾸미는 QA·미리보기 파라미터를 모두 닫습니다.
  *   - localhost(127.0.0.1·::1·*.localhost·file:)와 Cloudflare 미리보기 배포(dev.todayforest.pages.dev 등
  *     *.pages.dev 중 운영 도메인 제외), 개발 빌드(TODAYFOREST_ENVIRONMENT !== "production")에서는 그대로 동작합니다.
- *   - 운영에서도 공개 기능인 guestPreview · world · world3d(1|0) 는 유지합니다.
+ *   - 운영에서도 공개 기능인 guestPreview · world · world3d(1|0) · shopPreview 는 유지합니다.
+ *     · shopPreview=1 은 DB 쓰기가 없는 숲콩 상점 미리보기(가짜 잔액 28 · 찜 체험 · 구매 확인 모달)로,
+ *       로그인·서버 RPC 없이도 운영 주소에서 화면을 확인할 수 있습니다.
  *     · world3d=debug 는 world3d=1 로 바꾸고 debug 패널은 닫습니다.
  *     · timePreview 는 guestPreview=1 과 함께일 때만 허용합니다(손님이 밤 숲을 구경, 쓰기 없음).
  *   - 운영에서 허용되지 않는 파라미터는 history.replaceState 로 주소에서 지워,
@@ -53,7 +55,7 @@
 
   function read(name) {
     if (api.enabled) return getRaw(name);
-    if (name === "guestPreview" || name === "world") return getRaw(name);
+    if (name === "guestPreview" || name === "world" || name === "shopPreview") return getRaw(name);
     if (name === "world3d") {
       var value = getRaw(name);
       return value === "debug" ? "1" : value;
@@ -77,7 +79,7 @@
     });
     Object.keys(namesToCheck).forEach(function (name) {
       if (!initial.has(name)) return;
-      if (name === "guestPreview" || name === "world") return;
+      if (name === "guestPreview" || name === "world" || name === "shopPreview") return;
       if (name === "world3d") {
         if (initial.get(name) !== "debug") return;
         initial.set(name, "1");
