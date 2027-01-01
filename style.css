@@ -3440,7 +3440,9 @@ body:has(#sheetOverlay:not(.hidden)) .toast {
   }
   .welcome-seed-core,
   .welcome-seed-spark { animation: none; }
-  .welcome-seed-actions {
+  /* 모션을 줄인 환경에서도 '내 나무 심기 → 내 나무 고르기 → 이름 정하기' 순서는 그대로 지킵니다.
+     (씨앗이 자리 잡기 전에 다음 버튼이 내 나무 심기 버튼을 가리지 않도록) */
+  .welcome-preview.is-seed-ready .welcome-seed-actions {
     opacity: 1;
     pointer-events: auto;
     transform: translateX(-50%) translateY(0);
@@ -12103,3 +12105,161 @@ body.animal-letter-open { overflow: hidden; }
 @media (max-width: 470px) {
   .email-auth-actions { grid-template-columns: 1fr; }
 }
+
+/* WELCOME PREVIEW v13 -----------------------------------------------------
+   첫 씨앗 수종 고르기(벚나무·단풍나무·전나무·버드나무).
+   기존 이름 정하기 시트와 같은 글래스/수채화 카드 톤을 그대로 잇고,
+   모바일 390×844에서 2×2 그리드로 가로 넘침 없이 읽히도록 맞춥니다. */
+.welcome-preview.is-choosing-species .welcome-seed-actions {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(-50%) translateY(10px);
+}
+.welcome-species-card {
+  padding-bottom: 22px;
+  overflow: visible;
+}
+.welcome-species-body {
+  max-height: min(76vh, 620px);
+  margin: -4px -6px;
+  padding: 4px 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.welcome-species-copy {
+  margin: 11px 0 15px;
+  color: #72806e;
+  font-size: 12.5px;
+  font-weight: 720;
+  line-height: 1.5;
+  letter-spacing: -.035em;
+  text-align: center;
+  word-break: keep-all;
+}
+.welcome-species-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0 0 14px;
+}
+.welcome-species-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  padding: 9px 7px 11px;
+  border: 1.5px solid rgba(103,136,97,.16);
+  border-radius: 20px;
+  color: #55705a;
+  background: linear-gradient(180deg, rgba(255,255,252,.96), rgba(245,247,235,.9));
+  box-shadow: 0 8px 16px rgba(74,96,72,.08), inset 0 1px 0 rgba(255,255,255,.9);
+  font: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease, background .18s ease;
+}
+.welcome-species-option:active { transform: scale(.985); }
+.welcome-species-option:focus-visible {
+  outline: none;
+  border-color: rgba(105,153,104,.8);
+  box-shadow: 0 0 0 4px rgba(154,201,143,.24), 0 8px 16px rgba(74,96,72,.08);
+}
+.welcome-species-thumb {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 84px;
+  margin-bottom: 4px;
+  border-radius: 15px;
+  background: radial-gradient(ellipse at 50% 64%, rgba(222,240,208,.92) 0%, rgba(239,247,228,.58) 52%, rgba(255,255,250,0) 82%);
+}
+.welcome-species-thumb img {
+  display: block;
+  width: auto;
+  max-width: 86%;
+  height: 82px;
+  object-fit: contain;
+  filter: drop-shadow(0 5px 5px rgba(78,100,70,.16));
+  transition: transform .22s ease;
+  pointer-events: none;
+  user-select: none;
+}
+.welcome-species-name {
+  display: block;
+  color: #45604a;
+  font-size: 14.5px;
+  font-weight: 950;
+  letter-spacing: -.05em;
+  line-height: 1.25;
+}
+.welcome-species-note {
+  display: block;
+  margin-top: 3px;
+  color: #7c8c78;
+  font-size: 10.5px;
+  font-weight: 760;
+  letter-spacing: -.035em;
+  line-height: 1.38;
+  text-align: center;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+.welcome-species-check {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: #fffdf7;
+  background: linear-gradient(135deg, #8fbf85, #5f9872);
+  box-shadow: 0 4px 9px rgba(64,113,77,.28);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  opacity: 0;
+  transform: scale(.6);
+  transition: opacity .18s ease, transform .22s cubic-bezier(.2,.9,.3,1.3);
+  pointer-events: none;
+}
+.welcome-species-option.is-selected {
+  border-color: rgba(97,151,102,.82);
+  background: linear-gradient(180deg, #fffef8, #edf7e3);
+  box-shadow: 0 12px 24px rgba(64,113,77,.18), 0 0 0 3px rgba(126,185,117,.2), inset 0 1px 0 rgba(255,255,255,.95);
+}
+.welcome-species-option.is-selected .welcome-species-thumb img { transform: scale(1.05); }
+.welcome-species-option.is-selected .welcome-species-name { color: #3c7a4c; }
+.welcome-species-option.is-selected .welcome-species-note { color: #5e8a62; }
+.welcome-species-option.is-selected .welcome-species-check { opacity: 1; transform: scale(1); }
+.welcome-species-confirm { margin-top: 0; }
+.welcome-species-confirm:disabled { cursor: wait; opacity: .78; }
+
+@media (max-width: 719px) {
+  /* 한 줄 느낌 설명도 두 줄 자리를 미리 잡아 두어 2×2 카드 높이가 고르게 보이게 합니다. */
+  .welcome-species-note { min-height: 2.76em; }
+}
+
+@media (min-width: 720px) {
+  .welcome-species-card { width: min(calc(100% - 48px), 440px); }
+  .welcome-species-grid { gap: 12px; }
+  .welcome-species-thumb { height: 102px; }
+  .welcome-species-thumb img { height: 100px; }
+  .welcome-species-name { font-size: 15.5px; }
+  .welcome-species-note { font-size: 11.5px; }
+}
+
+@media (max-height: 700px) {
+  /* 높이가 짧은 기기에서는 카드가 스크롤 없이 한 화면에 들어오도록 압축합니다. */
+  .welcome-species-card { padding-top: 22px; padding-bottom: 16px; }
+  .welcome-species-body { max-height: min(80vh, 620px); }
+  .welcome-species-copy { margin: 8px 0 10px; }
+  .welcome-species-grid { gap: 8px; margin-bottom: 10px; }
+  .welcome-species-option { padding: 7px 6px 8px; }
+  .welcome-species-thumb { height: 64px; margin-bottom: 2px; }
+  .welcome-species-thumb img { height: 62px; }
+}
+

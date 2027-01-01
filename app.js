@@ -144,6 +144,7 @@ const TODAYFOREST_SHEETS_EVENT_NAMES = new Set([
   "onboarding_started",
   "onboarding_arrival_advanced",
   "onboarding_seed_planted",
+  "onboarding_seed_species",
   "onboarding_tree_named",
   "onboarding_first_record_saved",
   "onboarding_garden_entered",
@@ -1301,6 +1302,8 @@ const els = {
   welcomePlantButton: $("#welcomePlantButton"),
   welcomeKakaoButton: $("#welcomeKakaoButton"),
   welcomePreviewHandoff: $("#welcomePreviewHandoff"),
+  welcomeSpeciesSheet: $("#welcomeSpeciesSheet"),
+  welcomeSpeciesConfirm: $("#welcomeSpeciesConfirm"),
   welcomeNameSheet: $("#welcomeNameSheet"),
   welcomeNameForm: $("#welcomeNameForm"),
   welcomeNameInput: $("#welcomeNameInput"),
@@ -14688,6 +14691,91 @@ let welcomeHandlersBound = false;
 let welcomeSandboxDiscoveryPending = false;
 let welcomeOnboardingAnalyticsStarted = false;
 
+// 첫 씨앗이 피어날 나무 4종(기존 아틀라스 나무 classic은 고르지 않습니다).
+// 기본 선택은 벚나무(cherry_b)라서 바로 탭해서 이름 정하기로 넘어갈 수 있어요.
+const WELCOME_SPECIES_DEFAULT = "cherry_b";
+const WELCOME_SPECIES = [
+  { id: "cherry_b", label: "벚나무" },
+  { id: "maple_b", label: "단풍나무" },
+  { id: "pine_b", label: "전나무" },
+  { id: "willow_b", label: "버드나무" },
+];
+let welcomeSelectedSpecies = WELCOME_SPECIES_DEFAULT;
+
+function normalizeWelcomeSpecies(speciesId) {
+  return WELCOME_SPECIES.some((item) => item.id === speciesId) ? speciesId : WELCOME_SPECIES_DEFAULT;
+}
+
+function welcomeSpeciesLabel(speciesId) {
+  const found = WELCOME_SPECIES.find((item) => item.id === speciesId);
+  return found ? found.label : WELCOME_SPECIES[0].label;
+}
+
+function selectWelcomeSpecies(speciesId) {
+  const next = normalizeWelcomeSpecies(speciesId);
+  welcomeSelectedSpecies = next;
+  $$("[data-welcome-species]").forEach((option) => {
+    const selected = option.dataset.welcomeSpecies === next;
+    option.classList.toggle("is-selected", selected);
+    option.setAttribute("aria-checked", selected ? "true" : "false");
+  });
+  if (els.welcomeSpeciesConfirm) els.welcomeSpeciesConfirm.textContent = `${welcomeSpeciesLabel(next)}로 시작하기`;
+}
+
+function openWelcomeSpeciesSheet() {
+  const preview = els.welcomePreview;
+  if (!preview) return;
+  preview.classList.add("is-choosing-species");
+  preview.dataset.phase = "species";
+  selectWelcomeSpecies(welcomeSelectedSpecies);
+  els.welcomeSpeciesSheet?.classList.remove("hidden");
+}
+
+function confirmWelcomeSpecies() {
+  const speciesId = normalizeWelcomeSpecies(welcomeSelectedSpecies);
+  welcomeSelectedSpecies = speciesId;
+
+  // 1) 이 기기에 바로 저장합니다. 정원으로 들어갈 때 living-tree-rig가 이 값을 읽습니다.
+  try {
+    window.localStorage.setItem("todayforest_tree_species", speciesId);
+  } catch (error) {
+    console.warn("TodayForest welcome species local save skipped:", error?.message || error);
+  }
+
+  // 2) 실제 로그인 계정이면 DB에도 저장합니다. 응답을 기다리지 않고 보내고,
+  //    실패해도 콘솔 경고만 남긴 채 이름 정하기 → 첫 기록 흐름을 막지 않아요.
+  if (isLiveWelcomeOnboarding()) {
+    trackTodayForestOperationalEvent("onboarding_seed_species", { species: speciesId });
+    try {
+      Promise.resolve(supabase.rpc("set_my_tree_species", { p_species: speciesId }))
+        .then((result) => {
+          if (result?.error) console.warn("TodayForest welcome species save skipped:", result.error.message || result.error);
+        })
+        .catch((error) => console.warn("TodayForest welcome species save skipped:", error?.message || error));
+    } catch (error) {
+      console.warn("TodayForest welcome species save skipped:", error?.message || error);
+    }
+  }
+
+  els.welcomeSpeciesSheet?.classList.add("hidden");
+  els.welcomePreview?.classList.remove("is-choosing-species");
+  openWelcomeNameSheet();
+}
+
+function applyWelcomeSpeciesToGarden() {
+  const speciesId = normalizeWelcomeSpecies(welcomeSelectedSpecies);
+  try {
+    // 부트 시점에는 아직 classic으로 맞춰져 있고(새 계정 기본값) tree-species-from-db 이벤트도
+    // 한 번만 반영되므로, 정원에 들어갈 때 고른 수종을 직접 다시 반영합니다.
+    // (setSpecies가 localStorage 저장 · 정원 캔버스 · 수종 UI를 함께 맞춥니다.)
+    if (typeof window.TodayForestLivingTree?.setSpecies === "function") {
+      window.TodayForestLivingTree.setSpecies(speciesId);
+    }
+  } catch (error) {
+    console.warn("TodayForest welcome species apply skipped:", error?.message || error);
+  }
+}
+
 function clearWelcomePreviewTimers() {
   [
     welcomeSeedTimer,
@@ -14719,10 +14807,11 @@ function resetWelcomeOnboardingSurface() {
     const preview = els.welcomePreview;
     preview?.classList.add("hidden");
     preview?.classList.remove(
-      "is-seeded", "is-seed-ready", "is-handoff", "is-naming", "is-walk",
+      "is-seeded", "is-seed-ready", "is-handoff", "is-choosing-species", "is-naming", "is-walk",
       "is-record-previewed", "is-tree-birth", "is-entering-garden", "is-leaving",
       "is-arrival-action-ready", "is-arrival-fast-forward"
     );
+    els.welcomeSpeciesSheet?.classList.add("hidden");
     els.welcomeNameSheet?.classList.add("hidden");
     els.welcomeWalkLayer?.classList.add("hidden");
     document.body.classList.remove("is-welcome-preview", "is-welcome-live-entry");
@@ -14762,11 +14851,12 @@ function resetWelcomePreview() {
   clearWelcomePreviewTimers();
   welcomeSelectedMood = "";
   welcomeTreeName = "내 나무";
+  welcomeSelectedSpecies = WELCOME_SPECIES_DEFAULT;
   welcomeSandboxDiscoveryPending = false;
   resetWelcomeSandboxGarden();
 
   preview.classList.remove(
-    "is-seeded", "is-seed-ready", "is-handoff", "is-naming", "is-walk",
+    "is-seeded", "is-seed-ready", "is-handoff", "is-choosing-species", "is-naming", "is-walk",
     "is-record-previewed", "is-tree-birth", "is-entering-garden", "is-leaving",
     "is-arrival-action-ready", "is-arrival-fast-forward"
   );
@@ -14776,7 +14866,9 @@ function resetWelcomePreview() {
     els.welcomeArrivalAdvance.disabled = false;
     els.welcomeArrivalAdvance.removeAttribute("aria-hidden");
   }
+  els.welcomeSpeciesSheet?.classList.add("hidden");
   els.welcomeNameSheet?.classList.add("hidden");
+  selectWelcomeSpecies(WELCOME_SPECIES_DEFAULT);
   els.welcomeWalkLayer?.classList.add("hidden");
   els.welcomeWalkIntro?.classList.remove("is-hidden");
   els.welcomeRecordCard?.classList.remove("is-visible");
@@ -14927,6 +15019,8 @@ function prepareWelcomeSandboxGarden() {
   window.requestAnimationFrame(() => {
     syncGardenWorldScale();
     app.classList.add("is-welcome-garden-visible");
+    // 미리보기에서는 로그인 전이라 DB 쓰기 없이, 고른 수종만 정원에 실제로 보이게 합니다.
+    applyWelcomeSpeciesToGarden();
     const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
     welcomeSandboxGuideTimer = window.setTimeout(() => {
       welcomeSandboxGuideTimer = null;
@@ -14949,14 +15043,17 @@ function finishWelcomeOnboarding() {
   renderAuthUI();
   renderAll();
   window.requestAnimationFrame(() => syncGardenWorldScale());
+  // 온보딩에서 고른 첫 씨앗 수종을 실제 정원에 반영합니다.
+  applyWelcomeSpeciesToGarden();
 
   window.setTimeout(async () => {
     if (welcomeFlowMode !== "transitioning") return;
     preview.classList.add("hidden");
     preview.classList.remove(
-      "is-seeded", "is-seed-ready", "is-handoff", "is-naming", "is-walk",
+      "is-seeded", "is-seed-ready", "is-handoff", "is-choosing-species", "is-naming", "is-walk",
       "is-record-previewed", "is-tree-birth", "is-entering-garden", "is-leaving"
     );
+    els.welcomeSpeciesSheet?.classList.add("hidden");
     els.welcomeNameSheet?.classList.add("hidden");
     els.welcomeWalkLayer?.classList.add("hidden");
     document.body.classList.remove("is-welcome-preview", "is-welcome-live-entry");
@@ -15180,12 +15277,12 @@ function initWelcomePreview({ liveEntry = false, onboarding = false } = {}) {
 
   const nameCopy = preview.querySelector(".welcome-sheet-copy");
   if (onboarding) {
-    if (els.welcomeKakaoButton) els.welcomeKakaoButton.textContent = "이름 정하기";
+    if (els.welcomeKakaoButton) els.welcomeKakaoButton.textContent = "내 나무 고르기";
     if (els.welcomePreviewHandoff) els.welcomePreviewHandoff.classList.add("hidden");
     if (nameCopy) nameCopy.textContent = "한 번 정한 나무 이름은 바꿀 수 없어요.";
   } else {
     // welcomePreview는 로그인 버튼에서 멈추지 않고 실제 신규 흐름 전체를 안전하게 검수합니다.
-    if (els.welcomeKakaoButton) els.welcomeKakaoButton.textContent = "이름 정하기";
+    if (els.welcomeKakaoButton) els.welcomeKakaoButton.textContent = "내 나무 고르기";
     els.welcomePreviewHandoff?.classList.add("hidden");
     if (nameCopy) nameCopy.textContent = "한 번 정한 나무 이름은 바꿀 수 없어요.";
   }
@@ -15231,9 +15328,19 @@ function initWelcomePreview({ liveEntry = false, onboarding = false } = {}) {
   });
 
   els.welcomeKakaoButton?.addEventListener("click", () => {
-    // 실제 신규 계정과 welcomePreview 모두 같은 이름 → 첫 마음 흐름으로 이어집니다.
+    // 실제 신규 계정과 welcomePreview 모두 같은 수종 고르기 → 이름 → 첫 마음 흐름으로 이어집니다.
     // preview는 DB를 쓰지 않고, onboarding만 저장 RPC를 사용합니다.
-    openWelcomeNameSheet();
+    openWelcomeSpeciesSheet();
+  });
+
+  els.welcomeSpeciesSheet?.addEventListener("click", (event) => {
+    const option = event.target?.closest?.("[data-welcome-species]");
+    if (!option) return;
+    selectWelcomeSpecies(option.dataset.welcomeSpecies);
+  });
+
+  els.welcomeSpeciesConfirm?.addEventListener("click", () => {
+    confirmWelcomeSpecies();
   });
 
   els.welcomeNameForm?.addEventListener("submit", (event) => {

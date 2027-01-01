@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://xdcsppaptcmgpvnzgoab.supabase.co" crossorigin />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <link rel="dns-prefetch" href="https://www.googletagmanager.com" />
-  <link rel="modulepreload" href="app.js?v=shared-tree-copy-2027-01-01-1" />
+  <link rel="modulepreload" href="app.js?v=seed-species-2027-01-01-1" />
   <link rel="modulepreload" href="decoration-recipes.js?v=decoration-recipes-v1-8" />
   <meta name="theme-color" content="#eef1ff" />
   <meta name="color-scheme" content="light only" />
@@ -42,7 +42,7 @@
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="icon" type="image/png" sizes="192x192" href="assets/pwa/icon-192.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="assets/pwa/apple-touch-icon.png" />
-  <link rel="stylesheet" href="style.css?v=shared-tree-copy-2027-01-01-1" />
+  <link rel="stylesheet" href="style.css?v=seed-species-2027-01-01-1" />
   <link rel="stylesheet" href="decoration-recipes.css?v=decoration-recipes-v1-6" />
   <link rel="stylesheet" href="public-home-phase8-9.css?v=phase8-9-landing-adfit-v1-1" />
   <link rel="stylesheet" href="oot-notifications.css?v=oot-notifications-v1-4" />
@@ -215,6 +215,48 @@
       <button type="button" class="welcome-kakao-button" id="welcomeKakaoButton">카카오로 내 숲 시작하기</button>
     </div>
     <p class="welcome-preview-handoff" id="welcomePreviewHandoff" aria-live="polite">미리보기에서는 여기까지예요.</p>
+
+    <!-- WELCOME PREVIEW v13: 첫 씨앗이 피어날 나무 4종(벚·단풍·전나무·버드나무)을 직접 고릅니다.
+         기본 선택은 벚나무(cherry_b)라서 바로 이어서 시작할 수 있어요.
+         고른 수종은 이름 정하기 → 첫 마음 기록 → 정원 진입까지 그대로 이어집니다. -->
+    <section class="welcome-name-sheet welcome-species-sheet hidden" id="welcomeSpeciesSheet" aria-label="첫 씨앗 나무 종류 고르기">
+      <div class="welcome-sheet-dim" aria-hidden="true"></div>
+      <div class="welcome-sheet-card welcome-species-card">
+        <span class="welcome-sheet-sprout" aria-hidden="true">🌱</span>
+        <div class="welcome-species-body">
+          <p class="welcome-sheet-kicker">첫 씨앗</p>
+          <h2>어떤 나무로<br />피어날까요?</h2>
+          <p class="welcome-species-copy">첫 씨앗이 자랄 나무를 골라주세요.<br />언제든 정원 메뉴에서 바꿀 수 있어요.</p>
+          <div class="welcome-species-grid" role="radiogroup" aria-label="첫 나무 4종">
+            <button type="button" class="welcome-species-option is-selected" data-welcome-species="cherry_b" role="radio" aria-checked="true">
+              <span class="welcome-species-thumb"><img src="assets/living-tree/cherry/thumb.webp" alt="" width="72" height="88" decoding="async" loading="lazy" draggable="false" /></span>
+              <span class="welcome-species-name">벚나무</span>
+              <span class="welcome-species-note">봄빛 꽃구름이 살랑이는 나무</span>
+              <span class="welcome-species-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="welcome-species-option" data-welcome-species="maple_b" role="radio" aria-checked="false">
+              <span class="welcome-species-thumb"><img src="assets/living-tree/maple/thumb.webp" alt="" width="72" height="88" decoding="async" loading="lazy" draggable="false" /></span>
+              <span class="welcome-species-name">단풍나무</span>
+              <span class="welcome-species-note">팔랑이는 단풍잎이 흩날리는 나무</span>
+              <span class="welcome-species-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="welcome-species-option" data-welcome-species="pine_b" role="radio" aria-checked="false">
+              <span class="welcome-species-thumb"><img src="assets/living-tree/pine/thumb.webp" alt="" width="72" height="88" decoding="async" loading="lazy" draggable="false" /></span>
+              <span class="welcome-species-name">전나무</span>
+              <span class="welcome-species-note">층층 가지가 묵직하게 흔들리는 나무</span>
+              <span class="welcome-species-check" aria-hidden="true">✓</span>
+            </button>
+            <button type="button" class="welcome-species-option" data-welcome-species="willow_b" role="radio" aria-checked="false">
+              <span class="welcome-species-thumb"><img src="assets/living-tree/willow/thumb.webp" alt="" width="72" height="88" decoding="async" loading="lazy" draggable="false" /></span>
+              <span class="welcome-species-name">버드나무</span>
+              <span class="welcome-species-note">긴 잎 커튼이 사락이며 쓸리는 나무</span>
+              <span class="welcome-species-check" aria-hidden="true">✓</span>
+            </button>
+          </div>
+          <button type="button" class="welcome-sheet-primary welcome-species-confirm" id="welcomeSpeciesConfirm">벚나무로 시작하기</button>
+        </div>
+      </div>
+    </section>
 
     <!-- WELCOME PREVIEW v9: 이 아래는 실제 로그인·DB를 전혀 사용하지 않는
          신규 방문 흐름 검수 전용 가짜 이름 설정/첫 기록 화면입니다. -->
@@ -1748,7 +1790,7 @@
   <script src="assets/garden/tree_growth_v2/tree-growth-stage-map.js?v=tree-growth-14-v1" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-atlas.js?v=tree-growth-14-v2" defer></script>
   <script src="assets/garden/tree_growth_v2/tree-growth-renderer.js?v=tree-growth-14-v2" defer></script>
-  <script type="module" src="app.js?v=shared-tree-copy-2027-01-01-1"></script>
+  <script type="module" src="app.js?v=seed-species-2027-01-01-1"></script>
   <script src="living-tree-rig.js?v=living-tree-2026-12-28-3" defer></script>
   <script src="pwa-update.js?v=pwa-update-v1" defer></script>
   <script src="blog-points-link.js?v=blog-points-v2" defer></script>
