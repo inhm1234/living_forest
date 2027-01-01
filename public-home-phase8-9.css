@@ -44,17 +44,17 @@
   height: 150px;
   margin-bottom: 12px;
   background-repeat: no-repeat;
-  background-position: right center;
-  background-size: 300% 100%;
+  background-position: center bottom;
+  background-size: contain;
   filter: drop-shadow(0 12px 12px rgba(55, 82, 64, 0.11));
 }
 
 .public-feature-tree-growing {
-  background-image: url("assets/garden/shared_tree_v2/stage3-growth-qa.webp");
+  background-image: url("assets/living-tree/cherry/world.webp");
 }
 
 .public-feature-tree-together {
-  background-image: url("assets/garden/shared_tree_v2/stage5-growth-qa.webp");
+  background-image: url("assets/living-tree/maple/world.webp");
 }
 
 .public-how-visual {
@@ -102,21 +102,24 @@
   max-width: 210px;
   aspect-ratio: 1 / 1;
   background-repeat: no-repeat;
-  background-position: right center;
-  background-size: 300% 100%;
+  background-position: center bottom;
+  background-size: 100% auto;
   filter: drop-shadow(0 14px 13px rgba(53, 78, 61, 0.1));
 }
 
 .public-growth-sprite.is-first {
-  background-image: url("assets/garden/shared_tree_v2/stage2-growth-qa.webp");
+  background-image: url("assets/living-tree/cherry/world.webp");
+  background-size: 54% auto;
 }
 
 .public-growth-sprite.is-growing {
-  background-image: url("assets/garden/shared_tree_v2/stage3-growth-qa.webp");
+  background-image: url("assets/living-tree/cherry/world.webp");
+  background-size: 76% auto;
 }
 
 .public-growth-sprite.is-complete {
-  background-image: url("assets/garden/shared_tree_v2/stage5-growth-qa.webp");
+  background-image: url("assets/living-tree/cherry/world.webp");
+  background-size: 100% auto;
 }
 
 .public-growth-story-card > span {
