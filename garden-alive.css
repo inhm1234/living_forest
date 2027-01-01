@@ -671,6 +671,235 @@ body:has(#toast:not(.hidden)) #gardenStage > .ga-sound-chip {
 .garden-stage.weather-rain .garden-alive-weather { opacity: .4; }
 .garden-stage.weather-rain .garden-alive-weather .ga-fall.is-mote { display: none; }
 
+/* ── 5-b. 사계절 시각 변화 (2027-01-01 · seasons-v1) ─────────────────────────
+ * 봄: 연분홍 햇살 + 흩날리는 벚꽃잎 · 여름: 맑은 초록/하늘빛 + 윤슬·나비·밤 반딧불
+ * 가을: 황금·호박색 온기 + 살랑이는 단풍잎 · 겨울: 차분한 설빛 + 눈송이
+ * 이미지 0 · CSS transform/opacity만. 시간대(data-time-of-day) 빛 위에 은은하게 겹칩니다. */
+/* 계절별 정원 하늘 기본 바탕(낮·아침·노을, 비·밤 제외 — 밤은 달빛 팔레트 유지) */
+.garden-stage[data-season="spring"]:not(.weather-rain):not([data-time-of-day="night"]) {
+  background:
+    radial-gradient(ellipse at 50% 78%, rgba(255, 255, 255, .96) 0 8%, rgba(244, 252, 230, .72) 35%, transparent 60%),
+    linear-gradient(180deg, #f1d3e2 0%, #fbe7e4 46%, #e6f6e6 100%);
+}
+.garden-stage[data-season="summer"]:not(.weather-rain):not([data-time-of-day="night"]) {
+  background:
+    radial-gradient(ellipse at 50% 78%, rgba(255, 255, 255, .96) 0 8%, rgba(226, 252, 226, .74) 35%, transparent 60%),
+    linear-gradient(180deg, #a6dcf4 0%, #d0eff1 46%, #dff6e0 100%);
+}
+.garden-stage[data-season="autumn"]:not(.weather-rain):not([data-time-of-day="night"]) {
+  background:
+    radial-gradient(ellipse at 50% 78%, rgba(255, 253, 246, .96) 0 8%, rgba(250, 246, 214, .72) 35%, transparent 60%),
+    linear-gradient(180deg, #f0c694 0%, #fae2bd 46%, #eef0d0 100%);
+}
+.garden-stage[data-season="winter"]:not(.weather-rain):not([data-time-of-day="night"]) {
+  background:
+    radial-gradient(ellipse at 50% 78%, rgba(255, 255, 255, .96) 0 8%, rgba(238, 246, 252, .72) 35%, transparent 60%),
+    linear-gradient(180deg, #c6d5ee 0%, #e0eaf8 46%, #eaf1f0 100%);
+}
+.garden-stage[data-season="spring"] .garden-alive-ground-veil {
+  background:
+    radial-gradient(ellipse 72% 86% at 50% 104%, rgba(196, 232, 190, .38) 0%, rgba(212, 240, 210, .18) 42%, transparent 72%),
+    linear-gradient(180deg, rgba(224, 242, 216, 0) 0%, rgba(220, 240, 212, .22) 58%, rgba(204, 234, 198, .36) 100%);
+}
+.garden-stage[data-season="summer"] .garden-alive-ground-veil {
+  background:
+    radial-gradient(ellipse 72% 86% at 50% 104%, rgba(160, 220, 168, .4) 0%, rgba(178, 228, 182, .2) 42%, transparent 72%),
+    linear-gradient(180deg, rgba(196, 232, 200, 0) 0%, rgba(188, 230, 192, .24) 58%, rgba(164, 218, 172, .38) 100%);
+}
+.garden-stage[data-season="autumn"] .garden-alive-ground-veil {
+  background:
+    radial-gradient(ellipse 72% 86% at 50% 104%, rgba(232, 220, 154, .4) 0%, rgba(226, 222, 170, .2) 42%, transparent 72%),
+    linear-gradient(180deg, rgba(238, 232, 190, 0) 0%, rgba(232, 226, 178, .22) 58%, rgba(220, 210, 152, .38) 100%);
+}
+.garden-stage[data-season="winter"] .garden-alive-ground-veil {
+  background:
+    radial-gradient(ellipse 72% 86% at 50% 104%, rgba(212, 232, 236, .38) 0%, rgba(226, 240, 242, .18) 42%, transparent 72%),
+    linear-gradient(180deg, rgba(232, 242, 244, 0) 0%, rgba(224, 238, 242, .2) 58%, rgba(208, 228, 236, .36) 100%);
+}
+
+.garden-stage > .garden-alive-season-veil {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .6s ease;
+}
+.garden-stage[data-season="spring"] > .garden-alive-season-veil {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse at 80% 4%, rgba(255, 214, 226, .42) 0%, rgba(255, 220, 230, 0) 46%),
+    linear-gradient(180deg, rgba(255, 222, 230, .34) 0%, rgba(255, 238, 214, .22) 32%, rgba(214, 240, 196, .14) 60%, rgba(255, 255, 255, 0) 88%);
+}
+.garden-stage[data-season="summer"] > .garden-alive-season-veil {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse at 78% 6%, rgba(255, 250, 196, .5) 0%, rgba(255, 250, 196, 0) 40%),
+    linear-gradient(180deg, rgba(170, 224, 255, .3) 0%, rgba(198, 240, 228, .2) 36%, rgba(170, 230, 176, .14) 62%, rgba(255, 255, 255, 0) 88%);
+}
+.garden-stage[data-season="autumn"] > .garden-alive-season-veil {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse at 20% 6%, rgba(255, 206, 128, .5) 0%, rgba(255, 206, 128, 0) 46%),
+    linear-gradient(180deg, rgba(255, 190, 120, .3) 0%, rgba(255, 214, 150, .22) 34%, rgba(240, 190, 120, .11) 60%, rgba(255, 255, 255, 0) 88%);
+}
+.garden-stage[data-season="winter"] > .garden-alive-season-veil {
+  opacity: 1;
+  background:
+    radial-gradient(ellipse at 70% 4%, rgba(226, 240, 255, .46) 0%, rgba(226, 240, 255, 0) 46%),
+    linear-gradient(180deg, rgba(206, 230, 255, .28) 0%, rgba(236, 244, 255, .18) 40%, rgba(255, 255, 255, 0) 85%);
+}
+/* 밤에는 달빛·별을 가리지 않도록 계절 빛결을 옅게 */
+.garden-stage[data-time-of-day="night"][data-season="spring"] > .garden-alive-season-veil { opacity: .26; }
+.garden-stage[data-time-of-day="night"][data-season="summer"] > .garden-alive-season-veil { opacity: .28; }
+.garden-stage[data-time-of-day="night"][data-season="autumn"] > .garden-alive-season-veil { opacity: .26; }
+.garden-stage[data-time-of-day="night"][data-season="winter"] > .garden-alive-season-veil { opacity: .4; }
+
+/* 계절별 빛내림 색조 (기존 시간대 색 위에 계절 톤만 미세 조정) */
+#gardenStage[data-season="spring"] #gardenWorld .garden-alive-sunbeams[data-life-period="morning"] { --ga-beam: rgba(255, 228, 232, .42); }
+#gardenStage[data-season="spring"] #gardenWorld .garden-alive-sunbeams[data-life-period="day"] { --ga-beam: rgba(255, 232, 232, .42); }
+#gardenStage[data-season="spring"] #gardenWorld .garden-alive-sunbeams[data-life-period="sunset"] { --ga-beam: rgba(255, 196, 182, .42); }
+#gardenStage[data-season="summer"] #gardenWorld .garden-alive-sunbeams[data-life-period="morning"] { --ga-beam: rgba(255, 248, 196, .44); }
+#gardenStage[data-season="summer"] #gardenWorld .garden-alive-sunbeams[data-life-period="day"] { --ga-beam: rgba(246, 255, 222, .42); }
+#gardenStage[data-season="summer"] #gardenWorld .garden-alive-sunbeams[data-life-period="sunset"] { --ga-beam: rgba(255, 206, 138, .44); }
+#gardenStage[data-season="autumn"] #gardenWorld .garden-alive-sunbeams[data-life-period="morning"] { --ga-beam: rgba(255, 222, 170, .44); }
+#gardenStage[data-season="autumn"] #gardenWorld .garden-alive-sunbeams[data-life-period="day"] { --ga-beam: rgba(255, 232, 178, .42); }
+#gardenStage[data-season="autumn"] #gardenWorld .garden-alive-sunbeams[data-life-period="sunset"] { --ga-beam: rgba(255, 168, 96, .46); }
+
+/* 떨어지는 계절 파티클 — is-snow(겨울)는 위에서 정의, 아래는 봄·여름·가을 */
+.ga-fall.is-petal {
+  border-radius: 62% 30% 58% 34% / 58% 42% 58% 42%;
+  background: radial-gradient(ellipse at 32% 28%, #fff3f7 0 18%, #ffd0de 46%, #ffb0c8 78%, #f79bbb 100%);
+  box-shadow: 0 0 4px rgba(255, 205, 220, .55);
+  animation-name: gaFallPetal;
+}
+.ga-fall.is-leaf {
+  border-radius: 4% 74% 4% 74%;
+  background: linear-gradient(135deg, #ffd76a 0 20%, #f6a23c 55%, #e4702f 100%);
+  box-shadow: 0 0 4px rgba(240, 150, 60, .4);
+  animation-name: gaFallLeaf;
+}
+.ga-fall.is-glint {
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 255, 240, .98) 0 22%, rgba(255, 240, 170, .7) 48%, rgba(255, 232, 140, 0) 76%);
+  box-shadow: 0 0 8px 2px rgba(255, 240, 170, .5);
+  animation-name: gaFallGlint;
+}
+@keyframes gaFallPetal {
+  0% { transform: translate3d(0, -40px, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: var(--ga-opacity, .78); }
+  50% { transform: translate3d(calc(var(--ga-drift, 40px) * .5), 270px, 0) rotate(calc(var(--ga-spin, 220deg) * .5)); }
+  80% { opacity: var(--ga-opacity, .78); }
+  100% { transform: translate3d(var(--ga-drift, 40px), 590px, 0) rotate(var(--ga-spin, 220deg)); opacity: 0; }
+}
+@keyframes gaFallLeaf {
+  0% { transform: translate3d(0, -40px, 0) rotate(0deg); opacity: 0; }
+  12% { opacity: var(--ga-opacity, .82); }
+  45% { transform: translate3d(calc(var(--ga-drift, 50px) * .62), 250px, 0) rotate(calc(var(--ga-spin, 260deg) * .45)); }
+  80% { opacity: var(--ga-opacity, .82); }
+  100% { transform: translate3d(var(--ga-drift, 50px), 590px, 0) rotate(var(--ga-spin, 260deg)); opacity: 0; }
+}
+@keyframes gaFallGlint {
+  0% { transform: translate3d(0, -30px, 0) scale(.7); opacity: 0; }
+  14% { opacity: var(--ga-opacity, .6); }
+  48% { transform: translate3d(calc(var(--ga-drift, 20px) * .5), 240px, 0) scale(1.15); opacity: .2; }
+  60% { opacity: var(--ga-opacity, .6); }
+  100% { transform: translate3d(var(--ga-drift, 20px), 590px, 0) scale(.85); opacity: 0; }
+}
+
+/* 여름 윤슬(반짝임) 레이어 */
+#gardenWorld .garden-alive-shimmers { z-index: 1108; }
+.ga-shimmer {
+  position: absolute;
+  left: var(--gs-x, 50%);
+  top: var(--gs-y, 30%);
+  width: var(--gs-size, 9px);
+  height: var(--gs-size, 9px);
+  opacity: 0;
+  background: radial-gradient(circle, rgba(255, 255, 246, .98) 0 12%, rgba(255, 248, 200, .85) 30%, rgba(255, 240, 170, 0) 68%);
+  animation: gaShimmerPulse var(--gs-dur, 3s) ease-in-out var(--gs-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+.ga-shimmer::before,
+.ga-shimmer::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  background: linear-gradient(90deg, rgba(255, 255, 240, 0), rgba(255, 255, 240, .9), rgba(255, 255, 240, 0));
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+}
+.ga-shimmer::before { width: 180%; height: 1.5px; }
+.ga-shimmer::after { width: 1.5px; height: 180%; background: linear-gradient(180deg, rgba(255, 255, 240, 0), rgba(255, 255, 240, .9), rgba(255, 255, 240, 0)); }
+@keyframes gaShimmerPulse {
+  0%, 100% { opacity: 0; transform: scale(.55) rotate(0deg); }
+  45% { opacity: .95; transform: scale(1.1) rotate(18deg); }
+  65% { opacity: .35; transform: scale(.85) rotate(28deg); }
+}
+
+/* 여름 밤 반딧불 레이어 — 여름 밤에만 보입니다 */
+#gardenWorld .garden-alive-fireflies { z-index: 1106; opacity: 0; transition: opacity .8s ease; }
+.garden-stage[data-season="summer"][data-time-of-day="night"] #gardenWorld .garden-alive-fireflies { opacity: 1; }
+#gardenWorld .garden-alive-fireflies i {
+  position: absolute;
+  left: var(--gf-x, 50%);
+  top: var(--gf-y, 60%);
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffbb8 0 36%, rgba(255, 242, 150, 0) 72%);
+  box-shadow: 0 0 10px 3px rgba(250, 240, 150, .55);
+  opacity: 0;
+  animation: gaSeasonFirefly var(--gf-dur, 6s) ease-in-out var(--gf-delay, 0s) infinite alternate;
+  will-change: transform, opacity;
+}
+@keyframes gaSeasonFirefly {
+  0% { transform: translate3d(0, 0, 0) scale(.8); opacity: .2; }
+  40% { opacity: .95; }
+  75% { transform: translate3d(12px, -14px, 0) scale(1.15); opacity: .65; }
+  100% { transform: translate3d(-8px, -24px, 0) scale(.9); opacity: .3; }
+}
+
+/* 여름 낮 나비 레이어 — 밤에는 사라집니다 */
+#gardenWorld .garden-alive-butterflies { z-index: 1107; opacity: 0; transition: opacity .8s ease; }
+.garden-stage[data-season="summer"]:not([data-time-of-day="night"]) #gardenWorld .garden-alive-butterflies { opacity: 1; }
+.ga-butterfly {
+  position: absolute;
+  left: var(--gb-x, 30%);
+  top: var(--gb-y, 45%);
+  width: 2px;
+  height: 8px;
+  border-radius: 2px;
+  background: #6b5340;
+  animation: gaButterflyRoam var(--gb-dur, 14s) ease-in-out var(--gb-delay, 0s) infinite alternate;
+  will-change: transform;
+}
+.ga-butterfly::before,
+.ga-butterfly::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 10px;
+  height: 8px;
+  border-radius: 72% 72% 42% 42%;
+  background: radial-gradient(circle at 60% 45%, #fff3c2 0 18%, #ffd27e 45%, #ff9a86 86%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35);
+}
+.ga-butterfly::before { right: 1px; transform-origin: 100% 55%; animation: gaButterflyWing .5s ease-in-out infinite alternate; }
+.ga-butterfly::after { left: 1px; transform-origin: 0% 55%; animation: gaButterflyWing .5s ease-in-out infinite alternate-reverse; }
+@keyframes gaButterflyRoam {
+  0% { transform: translate3d(-18px, 8px, 0) rotate(-8deg); }
+  35% { transform: translate3d(10px, -14px, 0) rotate(6deg); }
+  70% { transform: translate3d(24px, 6px, 0) rotate(-4deg); }
+  100% { transform: translate3d(-6px, -10px, 0) rotate(8deg); }
+}
+@keyframes gaButterflyWing {
+  from { transform: scaleX(.4); }
+  to { transform: scaleX(1); }
+}
+
 /* ── 6. 감소된 동작 설정 ─────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   #gardenStage #gardenWorld .found-items-layer .found-item.ga-deco img,
@@ -683,10 +912,20 @@ body:has(#toast:not(.hidden)) #gardenStage > .ga-sound-chip {
   #gardenStage #gardenWorld .ga-beam,
   #gardenStage #gardenWorld .ga-pollen,
   #gardenStage #gardenWorld .ga-fall,
+  #gardenStage #gardenWorld .ga-shimmer,
+  #gardenStage #gardenWorld .ga-butterfly,
+  #gardenStage #gardenWorld .ga-butterfly::before,
+  #gardenStage #gardenWorld .ga-butterfly::after,
+  #gardenStage #gardenWorld .garden-alive-fireflies i,
   #gardenStage .ga-soft-glow,
   #gardenStage > .ga-sound-chip {
     animation: none !important;
   }
+  #gardenStage #gardenWorld .garden-alive-butterflies,
+  #gardenStage #gardenWorld .ga-shimmer { display: none !important; }
+  #gardenStage[data-season="summer"][data-time-of-day="night"] #gardenWorld .garden-alive-fireflies { opacity: 1; }
+  #gardenStage[data-season="summer"][data-time-of-day="night"] #gardenWorld .garden-alive-fireflies i { opacity: .7; }
+  #gardenStage .garden-alive-season-veil { transition: none !important; }
   #gardenStage .ga-deco-motes,
   #gardenStage .ga-deco-burst { display: none !important; }
   /* 감소된 동작에서는 스프라이트도 1번 기본 프레임에서 정지합니다. */

@@ -295,6 +295,78 @@ test("매일 기본 장식 4종과 A안 3·7·14·30일 확정 선물이 열린�
   verify();
 });
 
+test("사계절 판정과 ?season= 미리보기, 2D·3D 계절 효과 설정이 준비되어 있다", async ({ page }) => {
+  const verify = observePage(page);
+
+  // 1) 공용 계절 판정(forest-seasons.js): 한국 시간 달 → 4계절, ?season= 미리보기
+  await page.goto("/app.html?welcomePreview=1&season=autumn", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.TodayForestSeason), null, { timeout: 15000 });
+  const season = await page.evaluate(() => ({
+    keys: window.TodayForestSeason.KEYS,
+    months: [1, 4, 7, 10, 12].map((m) => window.TodayForestSeason.fromMonth(m)),
+    current: window.TodayForestSeason.current(),
+  }));
+  expect(season.keys).toEqual(["spring", "summer", "autumn", "winter"]);
+  expect(season.months).toEqual(["winter", "spring", "summer", "autumn", "winter"]);
+  expect(season.current.key).toBe("autumn");
+  expect(season.current.preview).toBe(true);
+  expect(season.current.meta.label).toBe("가을");
+
+  // 2) 2D 정원: 가을 미리보기 → 단풍잎 파티클 9개 + 계절 빛결 레이어 + data-season
+  await page.waitForFunction(
+    () => window.TodayForestGardenAlive && window.TodayForestGardenAlive.debugState().ready === true,
+    null,
+    { timeout: 20000 }
+  );
+  const garden = await page.evaluate(() => {
+    const d = window.TodayForestGardenAlive.debugState();
+    return {
+      season: d.season,
+      kinds: d.atmosphere.kinds,
+      veil: d.atmosphere.seasonVeil,
+      attr: document.getElementById("gardenStage").dataset.season,
+    };
+  });
+  expect(garden.season).toBe("autumn");
+  expect(garden.attr).toBe("autumn");
+  expect(garden.kinds).toHaveLength(9);
+  expect(Array.from(new Set(garden.kinds))).toEqual(["leaf"]);
+  expect(garden.veil).toBe(true);
+
+  // 다른 계절 미리보기 값도 같은 판정을 따릅니다.
+  await page.goto("/app.html?welcomePreview=1&season=summer", { waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.TodayForestSeason), null, { timeout: 15000 });
+  const summer = await page.evaluate(() => window.TodayForestSeason.current());
+  expect(summer.key).toBe("summer");
+  expect(summer.preview).toBe(true);
+
+  // 3) 2D 모두의 숲·3D 숲 계절 설정과 ?v= 캐시 갱신 확인
+  const appHtml = await (await page.request.get("/app.html")).text();
+  expect(appHtml).toContain("forest-seasons.js?v=seasons-v1-2027-01-01-1");
+  expect(appHtml).toContain("world3d-boot.js?v=world3d-v16");
+  expect(appHtml).toContain("forest-world.js?v=forest-world-v6-12");
+  expect(appHtml).toContain("garden-alive.js?v=garden-alive-v7");
+  const seasonsJs = await (await page.request.get("/forest-seasons.js?v=seasons-v1-2027-01-01-1")).text();
+  for (const key of ["spring", "summer", "autumn", "winter"]) expect(seasonsJs).toContain(`key: "${key}"`);
+  const worldJs = await (await page.request.get("/forest-world.js?v=forest-world-v6-12")).text();
+  for (const token of ["dataset.season", "fx.petals", "fx.leaves", "fx.glints", "SEASON_KEYS"]) expect(worldJs).toContain(token);
+  const world3dJs = await (await page.request.get("/forest-world-3d.js?v=world3d-v16")).text();
+  expect(world3dJs).toContain("SEASON_FX_DEFS");
+  expect(world3dJs).toContain("SEASON_TINTS");
+  for (const token of ["name: \"petal\"", "name: \"glint\"", "name: \"leaf\"", "name: \"snow\""]) expect(world3dJs).toContain(token);
+  const boot = await (await page.request.get("/world3d-boot.js?v=world3d-v16")).text();
+  expect(boot).toContain("world3d-v16");
+
+  // 4) 공개 문서가 실제 4계절 시각 효과 기준으로 갱신되어 있습니다.
+  const doc = await (await page.request.get("/seasons-and-world.html")).text();
+  expect(doc).toContain("벚꽃잎");
+  expect(doc).toContain("단풍잎");
+  expect(doc).toContain("눈송이");
+  expect(doc).not.toContain("아직 도감의 계절 문구와 빛깔로 알려 주는 정도입니다");
+
+  verify();
+});
+
 test("원오브텐 혼자 연습 화면으로 진입한다", async ({ page }) => {
   const verify = observePage(page);
 

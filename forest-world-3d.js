@@ -1,5 +1,8 @@
 /* =========================================================
- * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v15)
+ * 오늘의숲 · 「모두의 숲」 3D 빌보드 숲 — forest-world-3d.js (world3d-v16)
+ *  사계절 시각 효과(2027-01-01 · world3d-v16): 3D 숲에 봄 벚꽃잎 · 여름 빛가루/밤 반딧불 · 가을 낙엽 · 겨울 눈송이
+ *  파티클 1레이어(Points 1드로우콜, 셰이더 애니메이션 · JS 후처리 0)와 계절별 안개·햇살 색조를 더했습니다.
+ *  계절 판정은 forest-seasons.js(TodayForestSeason · 한국 시간 달 · ?season= 미리보기)를 따릅니다.
  *  배경 나무 교체(2027-01-01 · world3d-v15): 구버전 클래식 배경 나무 tree_01~14(v1)을 새 수채화 4수종 기반
  *  배경 나무 14장(assets/world3d/v2/tree_01~14.webp)으로 교체했습니다. /assets/* immutable 캐시라 새 경로(v2)에 올렸습니다.
  *
@@ -40,7 +43,7 @@ import {
   resolveDecoForest, decoBlocksView, DECO_LIMITS, DECO_LAYOUT,
 } from "./forest-world-3d-anchors.js";
 
-export const VERSION = "world3d-v15";
+export const VERSION = "world3d-v16";
 const ASSET = "./assets/world3d/v1/";
 /* 나무 컷아웃(배경 나무·classic 사람 나무 폴백)은 2027-01-01 교체분 v2 경로를 씁니다 — /assets/* 1년 immutable 캐시라 새 경로로 올립니다. */
 const TREE_ASSET = "./assets/world3d/v2/";
@@ -301,6 +304,17 @@ export async function create({ host, api, flags = {} }) {
   const MOODS = buildMoods(THREE);
   const cur = cloneMood(MOODS.day);   // 현재 보간된 팔레트
   let moodTarget = MOODS.day;
+  /* 2027-01-01 사계절 효과 설정 — 계절 판정은 forest-seasons.js(TodayForestSeason) 하나를 따릅니다. */
+  const seasonKey = resolveSeasonKey3();
+  const seasonFxDef = SEASON_FX_DEFS[seasonKey] || SEASON_FX_DEFS.winter;
+  const seasonTintDef = SEASON_TINTS[seasonKey] || null;
+  const seasonTint = seasonTintDef ? { strength: seasonTintDef.strength, densityMul: seasonTintDef.densityMul } : null;
+  if (seasonTintDef) {
+    for (const k of ["fog", "sun", "hemiSky", "hemiGround", "skyTop", "skyMid", "skyHorizon", "warm", "pollen"]) {
+      seasonTint[k] = new THREE.Color(seasonTintDef[k]);
+    }
+  }
+  const _seasonMix = new THREE.Color();
   scene.fog = new THREE.FogExp2(MOODS.day.fog, MOODS.day.fogDensity);
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 700);
   const hemi = new THREE.HemisphereLight(MOODS.day.hemiSky, MOODS.day.hemiGround, MOODS.day.hemiI);
@@ -1137,6 +1151,125 @@ export async function create({ host, api, flags = {} }) {
     pts.frustumCulled = false; pts.renderOrder = 9;
     scene.add(pts);
     pollen = { mat, geo: g, pts };
+  }
+  /* 2027-01-01 사계절 파티클 1레이어 — Points 1메시(드로우콜 +1) · 모든 움직임은 버텍스 셰이더에서 계산합니다.
+     mode 0=봄 꽃잎 · 1=여름 빛가루 · 2=가을 낙엽 · 3=겨울 눈송이 · 4=여름 밤 반딧불 */
+  let seasonFx = null;
+  function buildSeasonFx() {
+    const def = seasonFxDef;
+    const N = tier === "low" ? def.low : def.high;
+    const base = new Float32Array(N * 3), seed = new Float32Array(N), size = new Float32Array(N);
+    const R = mulberry32(20270101);
+    for (let i = 0; i < N; i++) {
+      const x = (R() * 2 - 1) * 21, z = (R() * 2 - 1) * 21;
+      base[i * 3] = x; base[i * 3 + 1] = 0.8 + R() * 12.6; base[i * 3 + 2] = z;
+      seed[i] = R(); size[i] = def.size[0] + R() * (def.size[1] - def.size[0]);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(base, 3));
+    g.setAttribute("aSeed", new THREE.BufferAttribute(seed, 1));
+    g.setAttribute("aSize", new THREE.BufferAttribute(size, 1));
+    const mat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: true,
+      blending: def.additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: false,
+      uniforms: {
+        uTime: { value: 0 }, uPR: { value: Math.min(window.devicePixelRatio || 1, dprCap) },
+        uMode: { value: def.mode }, uFall: { value: def.fall || 0.7 },
+        uColorA: { value: new THREE.Color(def.colors[0]) }, uColorB: { value: new THREE.Color(def.colors[1]) },
+        uOpacity: { value: reducedMotion ? (def.op || 0.9) * 0.55 : (def.op || 0.9) },
+      },
+      vertexShader: `
+        attribute float aSeed; attribute float aSize;
+        uniform float uTime, uPR, uMode, uFall;
+        varying float vA, vSeed, vRot;
+        void main(){
+          vec3 p = position;
+          float s = aSeed;
+          vSeed = s; vRot = 0.0; vA = 1.0;
+          if (uMode < 0.5 || (uMode > 1.5 && uMode < 3.5)) {
+            /* 떨어지는 꽃잎(0)·낙엽(2)·눈송이(3) — 13m 높이를 순환하며 천천히 하강 */
+            float speed = uFall * (0.55 + s * 0.9);
+            float y = mod(position.y - uTime * speed, 13.0);
+            p.y = 0.7 + y;
+            p.x += sin(uTime * 0.45 + s * 21.0) * 1.25 + sin(uTime * 0.17 + s * 7.0) * 0.85;
+            p.z += cos(uTime * 0.38 + s * 17.0) * 1.05;
+            vRot = uMode > 2.5 ? 0.0 : (s * 6.2831 + uTime * (0.7 + s * 1.1));
+            vA = (0.62 + 0.38 * sin(uTime * 1.1 + s * 23.0)) * smoothstep(0.0, 0.5, y) * (1.0 - smoothstep(11.5, 13.0, y));
+          } else if (uMode < 1.5) {
+            /* 여름 낮 빛가루 — 공중에 머물며 반짝 */
+            p.x += sin(uTime * 0.21 + s * 6.2831) * 1.5 + sin(uTime * 0.07 + s * 21.0) * 1.9;
+            p.z += cos(uTime * 0.18 + s * 9.0) * 1.5 + cos(uTime * 0.05 + s * 13.0) * 1.3;
+            p.y = 1.1 + mod(position.y, 7.5) + sin(uTime * 0.5 + s * 12.0) * 0.5;
+            vA = 0.28 + 0.72 * pow(0.5 + 0.5 * sin(uTime * (0.9 + s * 1.6) + s * 31.0), 2.0);
+          } else {
+            /* 여름 밤 반딧불 — 낮게 떠다니며 깜박 */
+            p.x += sin(uTime * 0.45 + s * 18.0) * 0.9 + sin(uTime * 0.17 + s * 5.0) * 0.4;
+            p.z += cos(uTime * 0.40 + s * 13.0) * 0.9;
+            p.y = 1.0 + mod(position.y, 3.4) + sin(uTime * 0.7 + s * 9.0) * 0.35;
+            vA = pow(0.5 + 0.5 * sin(uTime * (1.1 + s) + s * 24.0), 2.0);
+          }
+          vec4 mv = viewMatrix * vec4(p, 1.0);
+          float dist = -mv.z;
+          float boost = (uMode > 0.5 && uMode < 1.5) || uMode > 3.5 ? 1.55 : 1.0;
+          gl_PointSize = clamp(aSize * boost * uPR * (105.0 / max(dist, 1.0)), 1.0, 42.0);
+          vA *= (1.0 - smoothstep(34.0, 62.0, dist)) * smoothstep(0.6, 2.6, dist);
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: `
+        precision highp float;
+        uniform vec3 uColorA, uColorB; uniform float uMode, uOpacity;
+        varying float vA, vSeed, vRot;
+        void main(){
+          vec2 d = gl_PointCoord - 0.5;
+          vec3 col = mix(uColorA, uColorB, vSeed);
+          float a;
+          if (uMode < 0.5 || (uMode > 1.5 && uMode < 2.5)) {
+            /* 꽃잎·낙엽: 회전한 잎 모양 */
+            float c = cos(vRot), s = sin(vRot);
+            vec2 q = vec2(c * d.x - s * d.y, s * d.x + c * d.y);
+            float e = length(vec2(q.x / 0.20, q.y / 0.46));
+            a = smoothstep(1.0, 0.70, e);
+            col = mix(col, vec3(1.0), smoothstep(0.07, 0.0, abs(q.x)) * 0.22);
+          } else if (uMode > 2.5 && uMode < 3.5) {
+            /* 눈송이: 부드러운 원 */
+            float r = length(d);
+            a = smoothstep(0.5, 0.10, r);
+            col = mix(col, vec3(1.0), smoothstep(0.24, 0.0, r) * 0.5);
+          } else {
+            /* 빛가루·반딧불: 둥근 발광 + 밝은 중심 */
+            float r = length(d);
+            a = smoothstep(0.5, 0.0, r);
+            a = a * a;
+            col *= 0.82 + 0.55 * (1.0 - smoothstep(0.0, 0.24, r));
+          }
+          gl_FragColor = vec4(col, a * vA * uOpacity);
+        }`,
+    });
+    const pts = new THREE.Points(g, mat);
+    pts.frustumCulled = false; pts.renderOrder = 9; pts.name = "seasonFx";
+    scene.add(pts);
+    seasonFx = { def, mat, geo: g, pts, count: N, key: seasonKey };
+    updateSeasonFxMode();
+  }
+  function updateSeasonFxMode() {
+    if (!seasonFx) return;
+    const def = seasonFx.def;
+    const night = timeSlot === "night";
+    seasonFx.mat.uniforms.uMode.value = (night && typeof def.modeNight === "number") ? def.modeNight : def.mode;
+    seasonFx.pts.visible = true;
+  }
+  function seasonStat() {
+    const hex = (c) => "#" + c.getHexString();
+    return {
+      key: seasonKey,
+      fx: seasonFx ? seasonFx.def.name : null,
+      mode: seasonFx ? Math.round(seasonFx.mat.uniforms.uMode.value) : null,
+      points: seasonFx ? seasonFx.count : 0,
+      drawCalls: seasonFx ? 1 : 0,
+      fog: hex(scene.fog.color), fogDensity: Math.round(scene.fog.density * 100000) / 100000,
+      sun: hex(sun.color), hemiSky: hex(hemi.color),
+      calls: renderer.info.render.calls,
+    };
   }
   let butterflies = [];
   function buildButterflies() {
@@ -3634,6 +3767,7 @@ export async function create({ host, api, flags = {} }) {
     camera.updateProjectionMatrix();
     if (pollen) pollen.mat.uniforms.uPR.value = Math.min(window.devicePixelRatio || 1, dprCap);
     if (fireflies) fireflies.mat.uniforms.uPR.value = Math.min(window.devicePixelRatio || 1, dprCap);
+    if (seasonFx) seasonFx.mat.uniforms.uPR.value = Math.min(window.devicePixelRatio || 1, dprCap);
   }
   function narrowInfo() {
     const aspect = camera.aspect || 1.6;
@@ -4174,6 +4308,7 @@ export async function create({ host, api, flags = {} }) {
     timeSlot = key;
     moodTarget = MOODS[key] || MOODS.day;
     moodAnimating = true;
+    updateSeasonFxMode();                  // 여름: 낮 빛가루 ↔ 밤 반딧불
     if (changed) refreshLabelTheme();      // 라벨(캔버스)도 밤 팔레트로 다시 그림
     if (reducedMotion) snapMood();
   }
@@ -4198,13 +4333,22 @@ export async function create({ host, api, flags = {} }) {
     applyMood();
   }
   function applyMood() {
-    scene.fog.color.copy(cur.c_fog);
-    scene.fog.density = cur.fogDensity;
+    /* 2027-01-01 계절 색조: 시간대 팔레트(cur)를 기준으로 계절 색을 은은하게 섞습니다.
+       밤에는 달빛을 해치지 않도록 아주 약하게만 섞습니다. */
+    const seasonK = seasonTint ? seasonTint.strength * (timeSlot === "night" ? 0.22 : timeSlot === "sunset" ? 0.68 : 1) : 0;
+    const mix = (key, dst) => {
+      dst.copy(cur["c_" + key]);
+      if (seasonK > 0 && seasonTint[key]) dst.lerp(seasonTint[key], seasonK);
+      return dst;
+    };
+    mix("fog", _seasonMix);
+    scene.fog.color.copy(_seasonMix);
+    scene.fog.density = cur.fogDensity * (seasonTint ? seasonTint.densityMul : 1);
     renderer.setClearColor(scene.fog.color, 1);
-    hemi.color.copy(cur.c_hemiSky); hemi.groundColor.copy(cur.c_hemiGround); hemi.intensity = cur.hemiI;
-    sun.color.copy(cur.c_sun); sun.intensity = cur.sunI;
+    mix("hemiSky", hemi.color); mix("hemiGround", hemi.groundColor); hemi.intensity = cur.hemiI;
+    mix("sun", sun.color); sun.intensity = cur.sunI;
     sun.position.copy(cur.vSunDir).multiplyScalar(45);
-    skyMat.uniforms.uTop.value.copy(cur.c_skyTop); skyMat.uniforms.uMid.value.copy(cur.c_skyMid); skyMat.uniforms.uHorizon.value.copy(cur.c_skyHorizon);
+    mix("skyTop", skyMat.uniforms.uTop.value); mix("skyMid", skyMat.uniforms.uMid.value); mix("skyHorizon", skyMat.uniforms.uHorizon.value);
     skyMat.uniforms.uFog.value.copy(scene.fog.color);
     skyMat.uniforms.uSunColor.value.copy(sun.color);
     skyMat.uniforms.uSunDir.value.copy(cur.vSunDir);
@@ -4214,21 +4358,21 @@ export async function create({ host, api, flags = {} }) {
     waterUniforms.uDeep.value.copy(cur.c_waterDeep); waterUniforms.uShallow.value.copy(cur.c_waterShallow);
     waterUniforms.uFoamC.value.copy(cur.c_foam); waterUniforms.uSunC.value.copy(cur.c_waterSun);
     waterUniforms.uSunDir.value.copy(cur.vSunDir); waterUniforms.uFogColor.value.copy(scene.fog.color); waterUniforms.uFogDensity.value = scene.fog.density;
-    groundUniforms.uWarm.value.copy(cur.c_warm); groundUniforms.uWarmAmt.value = cur.warmAmt; groundUniforms.uDusk.value = timeSlot === "sunset" ? 1 : 0;
+    mix("warm", groundUniforms.uWarm.value); groundUniforms.uWarmAmt.value = cur.warmAmt; groundUniforms.uDusk.value = timeSlot === "sunset" ? 1 : 0;
     for (const m of billMaterials) {
-      m.uniforms.uTint.value.copy(cur.c_tint); m.uniforms.uWarm.value.copy(cur.c_warm); m.uniforms.uWarmAmt.value = cur.warmAmt;
+      m.uniforms.uTint.value.copy(cur.c_tint); mix("warm", m.uniforms.uWarm.value); m.uniforms.uWarmAmt.value = cur.warmAmt;
       m.uniforms.uFogColor.value.copy(scene.fog.color); m.uniforms.uFogDensity.value = scene.fog.density;
     }
     for (const m of treeMaterials) {
-      m.uniforms.uTint.value.copy(cur.c_tint); m.uniforms.uWarm.value.copy(cur.c_warm); m.uniforms.uWarmAmt.value = cur.warmAmt;
+      m.uniforms.uTint.value.copy(cur.c_tint); mix("warm", m.uniforms.uWarm.value); m.uniforms.uWarmAmt.value = cur.warmAmt;
       m.uniforms.uFogColor.value.copy(scene.fog.color); m.uniforms.uFogDensity.value = scene.fog.density;
     }
-    charMat.uniforms.uTint.value.copy(cur.c_tint); charMat.uniforms.uWarm.value.copy(cur.c_warm); charMat.uniforms.uWarmAmt.value = cur.warmAmt;
+    charMat.uniforms.uTint.value.copy(cur.c_tint); mix("warm", charMat.uniforms.uWarm.value); charMat.uniforms.uWarmAmt.value = cur.warmAmt;
     charMat.uniforms.uFogColor.value.copy(scene.fog.color); charMat.uniforms.uFogDensity.value = scene.fog.density;
-    visitMesh.mat.uniforms.uTint.value.copy(cur.c_tint); visitMesh.mat.uniforms.uWarm.value.copy(cur.c_warm); visitMesh.mat.uniforms.uWarmAmt.value = cur.warmAmt;
+    visitMesh.mat.uniforms.uTint.value.copy(cur.c_tint); mix("warm", visitMesh.mat.uniforms.uWarm.value); visitMesh.mat.uniforms.uWarmAmt.value = cur.warmAmt;
     visitMesh.mat.uniforms.uFogColor.value.copy(scene.fog.color); visitMesh.mat.uniforms.uFogDensity.value = scene.fog.density;
     if (godRayMat) { godRayMat.uniforms.uColor.value.copy(cur.c_god); godRayMat.uniforms.uGodOp.value = cur.godOp; }
-    if (pollen) { pollen.mat.uniforms.uColor.value.copy(cur.c_pollen); pollen.mat.uniforms.uFogColor.value.copy(scene.fog.color); pollen.mat.uniforms.uFogDensity.value = scene.fog.density; }
+    if (pollen) { mix("pollen", pollen.mat.uniforms.uColor.value); pollen.mat.uniforms.uFogColor.value.copy(scene.fog.color); pollen.mat.uniforms.uFogDensity.value = scene.fog.density; }
   }
 
   /* ============================================================
@@ -4274,6 +4418,7 @@ export async function create({ host, api, flags = {} }) {
     waterUniforms.uTime.value = t; waterUniforms.uCam.value.copy(camera.position);
     groundUniforms.uTime.value = t;
     if (pollen) pollen.mat.uniforms.uTime.value = t;
+    if (seasonFx) seasonFx.mat.uniforms.uTime.value = reducedMotion ? 0 : t;
     skyMat.uniforms.uTime.value = t;
     for (const k2 in propPools) { const u = propPools[k2].mat.uniforms; u.uTime.value = t; u.uCam.value.copy(camera.position); }
     for (const s in decoPools) { const u = decoPools[s].mat.uniforms; u.uTime.value = t; u.uCam.value.copy(camera.position); }
@@ -4581,6 +4726,7 @@ export async function create({ host, api, flags = {} }) {
       buildStones();
       buildGodRays();
       buildPollen();
+      buildSeasonFx();
       buildButterflies();
       buildDebugPanel();
       applySize();
@@ -4616,6 +4762,7 @@ export async function create({ host, api, flags = {} }) {
       const yawOff = wrapAngle(cam.yaw - headingAt(tN));
       return {
         version: VERSION, tier, softwareGL, sector: currentSector, time: timeSlot,
+        season: seasonStat(),
         trees: realTrees.length, speciesTexReady: Object.keys(speciesTexReady), speciesTex: Object.keys(speciesTextures), emptySlots: emptySlots.length, built: lastBuilt,
         deco: lastBuilt.deco, decoLayers: lastBuilt.decoLayers,
         calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
@@ -4646,6 +4793,7 @@ export async function create({ host, api, flags = {} }) {
     },
     /* 테스트·캡처용 제어(숨김 모드 검증 전용, 화면 UI 없음) */
     debug: {
+      season() { return seasonStat(); },
       listTrees() {
         return realTrees.map((t) => {
           _pr.set(t.x, t.y + t.h * 0.5, t.z).project(camera);
@@ -4953,6 +5101,37 @@ export async function create({ host, api, flags = {} }) {
 /* ============================================================
    Palettes (아침·낮·노을·밤) — 3D 데모의 day/dusk + 설계서의 morning/night
    ============================================================ */
+/* 2027-01-01 사계절 효과 정의 — 파티클 1레이어(봄 꽃잎 · 여름 빛가루/밤 반딧불 · 가을 낙엽 · 겨울 눈송이)와
+   안개·햇살 색조. 점 개수는 모바일(low) 60~64 · 데스크톱(high) 80~96으로 100개를 넘지 않습니다. */
+const SEASON_FX_DEFS = {
+  spring: { name: "petal", mode: 0, modeNight: 0, low: 60, high: 90, colors: [0xffe0ea, 0xffb0c8], size: [10, 18], fall: 0.75, op: 0.92, additive: false },
+  summer: { name: "glint", mode: 1, modeNight: 4, low: 60, high: 80, colors: [0xfff6cc, 0xffe28a], size: [7, 15], fall: 0, op: 0.95, additive: true },
+  autumn: { name: "leaf", mode: 2, modeNight: 2, low: 60, high: 90, colors: [0xf7b24a, 0xe2672a], size: [12, 22], fall: 0.6, op: 0.95, additive: false },
+  winter: { name: "snow", mode: 3, modeNight: 3, low: 64, high: 96, colors: [0xffffff, 0xdcebff], size: [8, 17], fall: 0.85, op: 0.92, additive: false },
+};
+const SEASON_TINTS = {
+  spring: { strength: 0.42, densityMul: 1.0, fog: 0xf6e2e8, sun: 0xfff0e2, hemiSky: 0xfff1f4, hemiGround: 0x94b684, skyTop: 0x84b8e6, skyMid: 0xf0d4e0, skyHorizon: 0xffe6ea, warm: 0xffe0e8, pollen: 0xffd6e4 },
+  summer: { strength: 0.40, densityMul: 0.92, fog: 0xcdeee6, sun: 0xfff6d2, hemiSky: 0xeafcee, hemiGround: 0x7fb27b, skyTop: 0x3f9fe0, skyMid: 0x9fe0ea, skyHorizon: 0xf2f6cf, warm: 0xfff0a8, pollen: 0xfff2a8 },
+  autumn: { strength: 0.46, densityMul: 1.06, fog: 0xf4dcc2, sun: 0xffd29a, hemiSky: 0xffe8cf, hemiGround: 0x9c8a68, skyTop: 0x7694c8, skyMid: 0xe9c4a6, skyHorizon: 0xffd1a0, warm: 0xffb566, pollen: 0xffc27a },
+  winter: { strength: 0.46, densityMul: 1.14, fog: 0xdbe7f4, sun: 0xeef4ff, hemiSky: 0xeef4ff, hemiGround: 0x9fb4c4, skyTop: 0x6d92c4, skyMid: 0xc6daee, skyHorizon: 0xf0f4fa, warm: 0xffe6c8, pollen: 0xffffff },
+};
+function resolveSeasonKey3() {
+  try {
+    const api = window.TodayForestSeason;
+    if (api && typeof api.current === "function") {
+      const info = api.current();
+      if (info && ["spring", "summer", "autumn", "winter"].includes(info.key)) return info.key;
+    }
+  } catch (e) { /* 아래 직접 판정 */ }
+  let param = "";
+  try { param = String(new URL(window.location.href).searchParams.get("season") || "").toLowerCase(); } catch (e) { param = ""; }
+  if (["spring", "summer", "autumn", "winter"].includes(param)) return param;
+  const m = new Date().getMonth() + 1;
+  if (m === 12 || m <= 2) return "winter";
+  if (m <= 5) return "spring";
+  if (m <= 8) return "summer";
+  return "autumn";
+}
 function buildMoods(THREE) {
   const defs = {
     day: {

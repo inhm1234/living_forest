@@ -354,7 +354,7 @@ const state = {
   festivalNotified: false,
   milestoneToastShown: "",
   weather: { key: "clear", preview: false, period: "day", winter: false },
-  season: { winter: false, on: false },
+  season: { key: "winter", winter: false, on: false, preview: false },
   weatherBuilt: "",
   wishes: { loaded: false, wishDate: "", wishCount: 0, myWish: "", myWishAt: "", busy: false },
   myProps: { loaded: false, items: new Map() },
@@ -867,9 +867,9 @@ const scene = {
   cw: 0, ch: 0,
   skyCtx: null, weatherCtx: null, artCtx: null, fgCtx: null,
   palFrom: null, palTo: null, palT0: -1e9,
-  stars: [], fireflies: [],
+  stars: [], fireflies: [], petals: [], leaves: [], glints: [],
   cloudSprites: new Map(),
-  weather: { mode: "clear", heavy: false, narrow: false, snow: [], rain: [], meteors: [], meteorStars: [] },
+  weather: { mode: "clear", heavy: false, narrow: false, snow: [], rain: [], meteors: [], meteorStars: [], petals: [], leaves: [], glints: [] },
   artDirty: true,
   art: { slot: "", pendingSlot: "", busy: false, token: 0, off: null, offSlot: "", assetPromises: new Map() },
   /* 강제 다크 이미지 감쇠 표본(흰 SVG → 캔버스 픽셀). gain 이 1 보다 크면 캔버스에 그리는 이미지에 보정 배율을 겁니다. */
@@ -1665,12 +1665,25 @@ function drawWeatherScene(t) {
     ctx.fillRect(0, 0, w, h);
   }
 
-  /* .world-weather-frost (겨울 시즌 켜짐) */
-  if (state.season?.on) {
+  /* 겨울 서리 (.world-weather-frost, 겨울 시즌 켜짐) */
+  if (state.season?.key === "winter" && state.season?.on) {
     const g = ctx.createLinearGradient(0, 0, 0, h);
     g.addColorStop(0, "rgba(206, 230, 255, 0.2)");
     g.addColorStop(0.52, "rgba(255, 246, 232, 0.1)");
     g.addColorStop(1, "rgba(200, 226, 255, 0.16)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
+  }
+  /* 계절 빛결 — 봄 연분홍 · 여름 맑은 초록/하늘빛 · 가을 호박빛 (아주 옅게) */
+  if (state.season?.key && state.season.key !== "winter") {
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    if (state.season.key === "spring") {
+      g.addColorStop(0, "rgba(255, 206, 222, 0.16)"); g.addColorStop(0.6, "rgba(255, 234, 226, 0.06)"); g.addColorStop(1, "rgba(214, 240, 200, 0.08)");
+    } else if (state.season.key === "summer") {
+      g.addColorStop(0, "rgba(170, 224, 255, 0.14)"); g.addColorStop(0.6, "rgba(206, 244, 226, 0.06)"); g.addColorStop(1, "rgba(170, 232, 170, 0.08)");
+    } else {
+      g.addColorStop(0, "rgba(255, 190, 116, 0.16)"); g.addColorStop(0.6, "rgba(255, 214, 150, 0.07)"); g.addColorStop(1, "rgba(232, 180, 110, 0.09)");
+    }
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
   }
@@ -1697,6 +1710,96 @@ function drawWeatherScene(t) {
     ctx.arc(x, y, r, 0, TAU);
     ctx.fill();
     ctx.restore();
+  }
+
+  /* 봄 벚꽃잎 — 천천히 흩날리며 회전 */
+  if (fx.petals && fx.petals.length && !reduced) {
+    for (const f of fx.petals) {
+      const prog = (((t - f.delay) / f.dur) % 1 + 1) % 1;
+      const sway = Math.sin(t * f.sway + f.phase) * f.amp;
+      const x = f.left * w + f.drift * prog + sway;
+      const y = (1.24 * prog - 0.2) * h + Math.cos(t * f.sway * 0.8 + f.phase) * 5;
+      if (y < -20 || y > h + 20) continue;
+      const edge = Math.min(1, prog / 0.08) * Math.min(1, (1 - prog) / 0.12);
+      const r = f.size / 2;
+      ctx.save();
+      ctx.globalAlpha = clamp(f.op * edge, 0, 1);
+      ctx.translate(x, y);
+      ctx.rotate(f.rot + prog * f.spin);
+      ctx.scale(1, 0.55 + 0.45 * Math.abs(Math.cos(t * f.sway * 1.4 + f.phase)));
+      ctx.fillStyle = f.tone;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.15);
+      ctx.quadraticCurveTo(r * 1.05, -r * 0.25, 0, r * 1.15);
+      ctx.quadraticCurveTo(-r * 1.05, -r * 0.25, 0, -r * 1.15);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /* 가을 단풍잎 — 살랑살랑 천천히 낙하 */
+  if (fx.leaves && fx.leaves.length && !reduced) {
+    for (const f of fx.leaves) {
+      const prog = (((t - f.delay) / f.dur) % 1 + 1) % 1;
+      const sway = Math.sin(t * f.sway + f.phase) * f.amp;
+      const x = f.left * w + f.drift * prog + sway;
+      const y = (1.24 * prog - 0.2) * h + Math.cos(t * f.sway * 0.6 + f.phase) * 6;
+      if (y < -20 || y > h + 20) continue;
+      const edge = Math.min(1, prog / 0.08) * Math.min(1, (1 - prog) / 0.12);
+      const r = f.size / 2;
+      ctx.save();
+      ctx.globalAlpha = clamp(f.op * edge, 0, 1);
+      ctx.translate(x, y);
+      ctx.rotate(f.rot + prog * f.spin);
+      ctx.scale(1, 0.5 + 0.5 * Math.abs(Math.cos(t * f.sway * 1.2 + f.phase)));
+      ctx.fillStyle = f.tone;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.2);
+      ctx.quadraticCurveTo(r * 1.15, -r * 0.35, r * 0.35, r * 0.5);
+      ctx.quadraticCurveTo(r * 0.1, r * 0.9, 0, r * 1.15);
+      ctx.quadraticCurveTo(-r * 0.1, r * 0.9, -r * 0.35, r * 0.5);
+      ctx.quadraticCurveTo(-r * 1.15, -r * 0.35, 0, -r * 1.2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /* 여름 윤슬(낮) · 반딧불(밤) — 화면에 머물며 반짝 */
+  if (fx.glints && fx.glints.length && !reduced) {
+    const night = (state.time || "day") === "night";
+    for (const f of fx.glints) {
+      const tw = Math.max(0, Math.sin(t * f.speed + f.phase));
+      const pulse = night ? 0.35 + 0.65 * tw * tw : 0.25 + 0.75 * tw * tw;
+      if (pulse < 0.06) continue;
+      const x = f.x * w + Math.sin(t * 0.19 + f.phase) * 16 + f.driftX;
+      const y = f.y * h + Math.cos(t * 0.15 + f.phase * 1.4) * 12 + f.driftY;
+      const rr = night ? f.size * 1.55 : f.size;
+      ctx.save();
+      ctx.globalAlpha = clamp(pulse * f.op, 0, 1);
+      if (night) {
+        ctx.shadowColor = "rgba(255, 236, 150, 0.85)";
+        ctx.shadowBlur = narrow ? 0 : 10;
+      }
+      const g = ctx.createRadialGradient(x, y, 0, x, y, rr * 2.4);
+      if (night) {
+        g.addColorStop(0, "#fffce0"); g.addColorStop(0.42, "rgba(255, 233, 138, 0.85)"); g.addColorStop(1, "rgba(255, 233, 138, 0)");
+      } else {
+        g.addColorStop(0, "rgba(255, 255, 246, 0.98)"); g.addColorStop(0.45, "rgba(255, 246, 200, 0.62)"); g.addColorStop(1, "rgba(255, 244, 190, 0)");
+      }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, rr * 2.4, 0, TAU);
+      ctx.fill();
+      if (!night && f.big) {
+        ctx.strokeStyle = "rgba(255, 255, 240, 0.85)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x - rr * 3.2, y); ctx.lineTo(x + rr * 3.2, y);
+        ctx.moveTo(x, y - rr * 3.2); ctx.lineTo(x, y + rr * 3.2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
   }
 
   /* 보슬비 (.world-rain i) */
@@ -3242,6 +3345,10 @@ function isWinterMonth(month) {
   return month === 12 || month === 1 || month === 2;
 }
 
+const SEASON_KEYS = ["spring", "summer", "autumn", "winter"];
+const PETAL_TONES = ["rgba(255, 205, 222, 0.94)", "rgba(255, 186, 210, 0.92)", "rgba(255, 228, 236, 0.95)", "rgba(255, 214, 228, 0.92)"];
+const LEAF_TONES = ["#f6a23c", "#e8702f", "#f4c24c", "#d95f2b", "#f2b04a"];
+
 function winterOffStored() {
   try { return window.localStorage.getItem("tf_world_winter_off") === "1"; } catch (e) { return false; }
 }
@@ -3253,11 +3360,37 @@ function setWinterOffStored(off) {
   } catch (e) { /* 저장이 안 돼도 이번 화면에는 적용 */ }
 }
 
-/* KST 날짜 + 시간대 기반 결정적 날씨. ?weather=meteor|rain|snow|clear 로 프리뷰(쓰기 없음) */
+/* ?season=spring|summer|autumn|winter 미리보기 + 기존 ?season=on/off(겨울 토글) 호환 */
+function urlSeasonParam() {
+  try { return String(new URL(window.location.href).searchParams.get("season") || "").toLowerCase(); } catch (e) { return ""; }
+}
+
+function resolveSeasonKey(now = new Date()) {
+  const param = urlSeasonParam();
+  if (param === "on") return "winter";
+  if (SEASON_KEYS.includes(param)) return param;
+  try {
+    const api = window.TodayForestSeason;
+    if (api && typeof api.current === "function") {
+      const info = api.current(now);
+      if (info && SEASON_KEYS.includes(info.key)) return info.key;
+    }
+  } catch (e) { /* 아래 직접 계산 */ }
+  return seasonKeyFromMonth(kstParts(now).m);
+}
+
+function seasonKeyFromMonth(month) {
+  if (month === 12 || month === 1 || month === 2) return "winter";
+  if (month >= 3 && month <= 5) return "spring";
+  if (month >= 6 && month <= 8) return "summer";
+  return "autumn";
+}
+
 function computeWeather(now = new Date()) {
   const p = kstParts(now);
   const period = weatherPeriodFor(p.h);
-  const winter = isWinterMonth(p.m);
+  /* ?season= 미리보기까지 반영한 계절 — 봄 미리보기에서 겨울 함박눈이 내리지 않도록 */
+  const winter = resolveSeasonKey(now) === "winter" && urlSeasonParam() !== "off";
   let previewKey = "";
   try { previewKey = String(new URL(window.location.href).searchParams.get("weather") || "").toLowerCase(); } catch (e) { previewKey = ""; }
   if (previewKey && WEATHER_META[previewKey]) {
@@ -3272,25 +3405,32 @@ function computeWeather(now = new Date()) {
   return { key, preview: false, period, winter, month: p.m };
 }
 
-function resolveSeason(winter) {
-  let seasonParam = "";
-  try { seasonParam = String(new URL(window.location.href).searchParams.get("season") || "").toLowerCase(); } catch (e) { seasonParam = ""; }
-  if (seasonParam === "winter" || seasonParam === "on") return { winter: true, on: true };
-  if (seasonParam === "off") return { winter: true, on: false };
-  return { winter: Boolean(winter), on: Boolean(winter) && !winterOffStored() };
+function resolveSeason(now = new Date()) {
+  const param = urlSeasonParam();
+  /* 기존 겨울 토글 호환: ?season=off 이면 겨울 연출만 끔 */
+  if (param === "off") return { key: "winter", winter: true, on: false, preview: true };
+  const key = resolveSeasonKey(now);
+  const winter = key === "winter";
+  const preview = param === "on" || SEASON_KEYS.includes(param);
+  return { key, winter, on: winter ? !winterOffStored() : true, preview };
 }
 
 function applyWeatherAndSeason({ rebuild = true } = {}) {
+  const prevSeasonKey = state.season?.key || "";
   const weather = computeWeather();
-  const season = resolveSeason(weather.winter);
+  const season = resolveSeason();
   state.weather = { key: weather.key, preview: weather.preview, period: weather.period, winter: weather.winter };
   state.season = season;
   const meta = WEATHER_META[weather.key] || WEATHER_META.clear;
   if (els.shell) {
     els.shell.dataset.weather = weather.key;
-    els.shell.classList.toggle("is-winter", Boolean(season.on));
+    els.shell.dataset.season = season.key;
+    els.shell.classList.toggle("is-winter", Boolean(season.on && season.key === "winter"));
   }
-  if (els.weatherLayer) els.weatherLayer.dataset.weather = weather.key;
+  if (els.weatherLayer) {
+    els.weatherLayer.dataset.weather = weather.key;
+    els.weatherLayer.dataset.season = season.key;
+  }
   if (els.seasonButton) {
     els.seasonButton.hidden = !season.winter;
     els.seasonButton.classList.toggle("is-off", !season.on);
@@ -3307,16 +3447,24 @@ function applyWeatherAndSeason({ rebuild = true } = {}) {
   if (els.weatherLabel) els.weatherLabel.textContent = meta.label;
   if (rebuild) buildWeatherLayers();
   if (state.modal === "weather") renderWeatherModal();
+  /* 계절이 바뀌면 배경 CSS 팔레트(--sky-*·--wf-*)를 다시 읽어 0.6s 크로스페이드 */
+  if (state.open && prevSeasonKey !== season.key) {
+    syncBackdropPalette();
+    refreshSectorArt();
+    ensureSceneLoop();
+  }
 }
 
 function buildWeatherLayers() {
   const weather = state.weather.key;
-  const seasonOn = Boolean(state.season.on);
+  const seasonKey = state.season?.key || "none";
+  const winterOn = seasonKey === "winter" && Boolean(state.season.on);
   const heavySnow = weather === "snow";
   /* 비·유성우 날에는 겨울 눈송이를 잠시 거둬 날씨가 섞여 보이지 않게 합니다. */
-  const snowOn = heavySnow || (seasonOn && weather !== "rain" && weather !== "meteor");
+  const snowOn = heavySnow || (winterOn && weather !== "rain" && weather !== "meteor");
+  const seasonClear = weather !== "rain" && weather !== "meteor";
   const narrow = (state.vw || window.innerWidth || 1280) <= 760;
-  const sig = `${snowOn ? (heavySnow ? "snow" : "winter") : "none"}|${weather}|${narrow ? "m" : "d"}`;
+  const sig = `${snowOn ? (heavySnow ? "snow" : "winter") : "none"}|${weather}|${seasonKey}|${narrow ? "m" : "d"}`;
   if (state.weatherBuilt === sig) return;
   state.weatherBuilt = sig;
 
@@ -3330,6 +3478,9 @@ function buildWeatherLayers() {
   fx.rain = [];
   fx.meteors = [];
   fx.meteorStars = [];
+  fx.petals = [];
+  fx.leaves = [];
+  fx.glints = [];
 
   if (snowOn) {
     const count = narrow ? 16 : 28;
@@ -3343,6 +3494,46 @@ function buildWeatherLayers() {
       const spin = Math.round(rnd() * 360);
       const op = 0.45 + rnd() * 0.45;
       fx.snow.push({ left, size, dur, delay, drift, spin, op });
+    }
+  }
+
+  /* 2027-01-01 사계절 파티클 (캔버스 1장 · 드로우 추가 0): 봄 꽃잎 · 가을 단풍잎 · 여름 빛가루 */
+  if (seasonClear && seasonKey === "spring") {
+    const count = narrow ? 12 : 20;
+    const rnd = seeded(20270101);
+    for (let i = 0; i < count; i += 1) {
+      const dur = 9 + rnd() * 8;
+      fx.petals.push({
+        left: rnd(), size: 5 + rnd() * 5, dur, delay: -(rnd() * dur),
+        drift: Math.round(rnd() * 170 - 80), amp: 10 + rnd() * 16, sway: 0.7 + rnd() * 0.7,
+        spin: (rnd() < 0.5 ? -1 : 1) * (1.2 + rnd() * 2.2), rot: rnd() * TAU, phase: rnd() * TAU,
+        op: 0.55 + rnd() * 0.35, tone: PETAL_TONES[Math.floor(rnd() * PETAL_TONES.length)],
+      });
+    }
+  }
+  if (seasonClear && seasonKey === "autumn") {
+    const count = narrow ? 12 : 20;
+    const rnd = seeded(20270102);
+    for (let i = 0; i < count; i += 1) {
+      const dur = 10 + rnd() * 9;
+      fx.leaves.push({
+        left: rnd(), size: 6.5 + rnd() * 6, dur, delay: -(rnd() * dur),
+        drift: Math.round(rnd() * 180 - 90), amp: 12 + rnd() * 18, sway: 0.55 + rnd() * 0.55,
+        spin: (rnd() < 0.5 ? -1 : 1) * (0.8 + rnd() * 1.8), rot: rnd() * TAU, phase: rnd() * TAU,
+        op: 0.6 + rnd() * 0.32, tone: LEAF_TONES[Math.floor(rnd() * LEAF_TONES.length)],
+      });
+    }
+  }
+  if (seasonKey === "summer") {
+    /* 여름 윤슬·밤 반딧불: 떨어지지 않고 화면에 머물며 반짝입니다(밤에는 노란 반딧불빛). */
+    const count = narrow ? 10 : 16;
+    const rnd = seeded(20270103);
+    for (let i = 0; i < count; i += 1) {
+      fx.glints.push({
+        x: 0.04 + rnd() * 0.92, y: 0.06 + rnd() * 0.7, size: 1.4 + rnd() * 2.0,
+        phase: rnd() * TAU, speed: 0.7 + rnd() * 1.5, op: 0.5 + rnd() * 0.45, big: rnd() < 0.3,
+        driftX: Math.round(rnd() * 30 - 15), driftY: Math.round(rnd() * 22 - 11),
+      });
     }
   }
 
@@ -3396,7 +3587,15 @@ function renderWeatherModal() {
   if (els.weatherModalName) els.weatherModalName.textContent = `오늘의 숲 날씨 · ${meta.label}`;
   const periodLabel = WEATHER_PERIOD_LABELS[state.weather.period] || "";
   const previewTag = state.weather.preview ? '<span class="world-weather-preview-tag">미리보기</span>' : "";
-  const seasonNote = state.season.winter ? (state.season.on ? " · 겨울 시즌 ❄️" : " · 겨울 시즌 꺼짐") : "";
+  const seasonNote = state.season.key === "winter"
+    ? (state.season.on ? " · 겨울 시즌 ❄️" : " · 겨울 시즌 꺼짐")
+    : (() => {
+        try {
+          const sm = window.TodayForestSeason && window.TodayForestSeason.meta(state.season.key);
+          if (sm) return ` · ${sm.label} 시즌 ${sm.icon}`;
+        } catch (e) { /* 기본 문구 없음 */ }
+        return "";
+      })();
   const w = state.wishes;
   const countLine = w.loaded ? `<p class="world-wish-count">오늘 <b>${w.wishCount}명</b>이 별똥별에 소원을 빌었어요 🌠</p>` : "";
   let wishBlock = "";
@@ -5895,6 +6094,15 @@ window.TodayForestWorld = {
     weatherPeriod: state.weather.period,
     winter: state.season.winter,
     winterOn: state.season.on,
+    season: state.season.key,
+    seasonOn: state.season.on,
+    seasonPreview: state.season.preview,
+    seasonFx: {
+      petals: scene.weather.petals ? scene.weather.petals.length : 0,
+      leaves: scene.weather.leaves ? scene.weather.leaves.length : 0,
+      glints: scene.weather.glints ? scene.weather.glints.length : 0,
+      snow: scene.weather.snow ? scene.weather.snow.length : 0,
+    },
     wishCount: state.wishes.wishCount,
     myWish: state.wishes.myWish,
     replyComposer: state.replyComposer.cheerId,

@@ -2342,6 +2342,37 @@ svg.svg-as-img > * { display: none !important; }
 .world-overlay[data-time="night"] .world-weather-chip[data-weather="meteor"] b { color: #ffffff; }
 
 /* ---------- 🌦️ 날씨 레이어 (뷰포트 고정 · GPU transform만 사용) ---------- */
+/* 2027-01-01 사계절 팔레트 — 낮·아침·노을의 하늘·언덕·들꽃 색에 계절 톤을 은은하게 입힙니다.
+   (밤은 달빛·별 팔레트를 그대로 둡니다. 캔버스 하늘도 이 변수를 읽어 함께 바뀝니다.) */
+.world-shell[data-season="spring"]:not([data-time="night"]) {
+  --sky-1: #9fcdec; --sky-2: #f2dbe6; --sky-3: #fdeae6; --sky-4: #e4f0d0;
+  --sky-glow: rgba(255, 226, 232, 0.62);
+  --tint: rgba(255, 214, 224, 0.08);
+  --wf-hill-soft: #d3e4bd; --wf-ground-1: #e4f0cd; --wf-ground-2: #d4ebbb;
+  --wf-hill-crown: #f6f2d6; --wf-flower-2: #ffc9db;
+}
+.world-shell[data-season="summer"]:not([data-time="night"]) {
+  --sky-1: #6fc0ef; --sky-2: #b6e7f4; --sky-3: #e6f8ea; --sky-4: #cdeecb;
+  --sky-glow: rgba(255, 252, 200, 0.68);
+  --tint: rgba(120, 220, 210, 0.05);
+  --wf-hill-soft: #b4e2a2; --wf-ground-1: #d2f0ba; --wf-ground-2: #bfe8a2;
+  --wf-hill-crown: #f2fbd2; --wf-flower-2: #ffe0ee;
+}
+.world-shell[data-season="autumn"]:not([data-time="night"]) {
+  --sky-1: #d8a486; --sky-2: #f3ccaa; --sky-3: #f8dcc0; --sky-4: #e8cf9c;
+  --sky-glow: rgba(255, 206, 132, 0.68);
+  --tint: rgba(255, 170, 90, 0.09);
+  --wf-hill-soft: #d8cc96; --wf-ground-1: #e6d8a2; --wf-ground-2: #d8c78c;
+  --wf-hill-crown: #f4e0ac; --wf-flower-2: #ffcca0; --wf-flower-3: #ffe0a8;
+}
+.world-shell[data-season="winter"]:not([data-time="night"]) {
+  --sky-1: #a9c4e0; --sky-2: #d2e2f2; --sky-3: #eef4fb; --sky-4: #e2ecf4;
+  --sky-glow: rgba(228, 240, 255, 0.6);
+  --tint: rgba(200, 226, 255, 0.08);
+  --wf-hill-soft: #d0ded8; --wf-ground-1: #e4eef0; --wf-ground-2: #d6e4e6;
+  --wf-hill-crown: #f4f8fb;
+}
+
 .world-weather { position: absolute; inset: 0; z-index: 15; pointer-events: none; overflow: hidden; contain: layout style paint; }
 .world-weather > * { position: absolute; inset: 0; }
 .world-weather-sky { opacity: 0; transition: opacity 0.6s ease; }

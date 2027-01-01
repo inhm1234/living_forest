@@ -25,6 +25,8 @@
     reduced: false,
     lite: false,
     winter: false,
+    season: "winter",
+    seasonPreview: false,
     layoutScheduled: false,
     chipFlash: false,
   };
@@ -40,6 +42,10 @@
     weather: null,
     groundVeil: null,
     soundChip: null,
+    seasonVeil: null,
+    shimmers: null,
+    fireflies: null,
+    butterflies: null,
   };
 
   function $(id) { return document.getElementById(id); }
@@ -70,15 +76,27 @@
     return h >>> 0;
   }
 
-  function isWinterSeason() {
+  /* 사계절 판정 — forest-seasons.js(TodayForestSeason)가 있으면 그 값을 따르고,
+     없으면 같은 규칙(한국 시간 달)으로 직접 계산합니다. ?season= 미리보기 포함. */
+  function currentSeason() {
+    var api = window.TodayForestSeason;
+    if (api && typeof api.current === "function") {
+      try {
+        var info = api.current();
+        if (info && info.key) return info;
+      } catch (e) { /* 아래 직접 계산으로 */ }
+    }
+    var m = new Date().getMonth() + 1;
     try {
       var parts = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Seoul", month: "numeric" }).formatToParts(new Date());
-      var month = Number((parts.find(function (p) { return p.type === "month"; }) || {}).value || new Date().getMonth() + 1);
-      return month === 12 || month === 1 || month === 2;
-    } catch (e) {
-      var m = new Date().getMonth() + 1;
-      return m === 12 || m === 1 || m === 2;
-    }
+      m = Number((parts.find(function (p) { return p.type === "month"; }) || {}).value || m);
+    } catch (e2) { /* 기기 달 사용 */ }
+    var key = (m === 12 || m === 1 || m === 2) ? "winter" : (m <= 5 ? "spring" : (m <= 8 ? "summer" : "autumn"));
+    return { key: key, preview: false, month: m };
+  }
+
+  function isWinterSeason() {
+    return currentSeason().key === "winter";
   }
 
   function isGardenVisible() {
@@ -138,22 +156,95 @@
     var weather = document.createElement("div");
     weather.className = "garden-alive-layer garden-alive-weather";
     weather.setAttribute("aria-hidden", "true");
+    /* 2027-01-01 사계절 파티클: 봄 벚꽃잎 · 여름 윤슬 가루 · 가을 단풍잎 · 겨울 눈송이 (CSS transform/opacity만) */
+    var SEASON_FALL = {
+      spring: { cls: "is-petal", count: state.lite ? 5 : 9, size: [6, 10.5], dur: [13, 24], drift: [-72, 66], opacity: [0.55, 0.85] },
+      summer: { cls: "is-glint", count: state.lite ? 4 : 7, size: [3, 5.5], dur: [9, 16], drift: [-40, 40], opacity: [0.35, 0.7] },
+      autumn: { cls: "is-leaf", count: state.lite ? 5 : 9, size: [7, 11.5], dur: [14, 26], drift: [-80, 80], opacity: [0.6, 0.88] },
+      winter: { cls: "is-snow", count: state.lite ? 6 : 10, size: [4, 8], dur: [14, 24], drift: [-30, 60], opacity: [0.6, 0.9] },
+    };
+    var spec = SEASON_FALL[state.season] || SEASON_FALL.winter;
     var wRng = seeded(31415);
-    var total = state.lite ? 6 : (state.winter ? 10 : 8);
-    for (var j = 0; j < total; j += 1) {
+    for (var j = 0; j < spec.count; j += 1) {
       var item = document.createElement("i");
-      var snow = state.winter;
-      item.className = "ga-fall " + (snow ? "is-snow" : "is-mote");
+      item.className = "ga-fall " + spec.cls;
       item.style.setProperty("--ga-x", (4 + wRng() * 92).toFixed(1) + "%");
-      item.style.setProperty("--ga-size", (snow ? 4 + wRng() * 4 : 2.6 + wRng() * 2.6).toFixed(1) + "px");
-      item.style.setProperty("--ga-dur", (snow ? 14 + wRng() * 10 : 18 + wRng() * 10).toFixed(2) + "s");
-      item.style.setProperty("--ga-delay", (-wRng() * 22).toFixed(2) + "s");
-      item.style.setProperty("--ga-drift", (wRng() * 90 - 30).toFixed(1) + "px");
-      item.style.setProperty("--ga-opacity", snow ? (0.6 + wRng() * 0.3).toFixed(2) : (0.42 + wRng() * 0.25).toFixed(2));
+      item.style.setProperty("--ga-size", (spec.size[0] + wRng() * (spec.size[1] - spec.size[0])).toFixed(1) + "px");
+      item.style.setProperty("--ga-dur", (spec.dur[0] + wRng() * (spec.dur[1] - spec.dur[0])).toFixed(2) + "s");
+      item.style.setProperty("--ga-delay", (-wRng() * 24).toFixed(2) + "s");
+      item.style.setProperty("--ga-drift", (spec.drift[0] + wRng() * (spec.drift[1] - spec.drift[0])).toFixed(1) + "px");
+      item.style.setProperty("--ga-opacity", (spec.opacity[0] + wRng() * (spec.opacity[1] - spec.opacity[0])).toFixed(2));
+      item.style.setProperty("--ga-spin", ((wRng() < 0.5 ? -1 : 1) * (180 + wRng() * 240)).toFixed(0) + "deg");
       weather.appendChild(item);
     }
     els.world.appendChild(weather);
     els.weather = weather;
+
+    /* 계절 빛결 안개(정원 배경 위, z-index 1 — 시간대 빛 위에 은은하게 깔립니다) */
+    if (els.stage && !els.seasonVeil) {
+      var veil = document.createElement("div");
+      veil.className = "garden-alive-season-veil";
+      veil.setAttribute("aria-hidden", "true");
+      var timeAtmo = els.stage.querySelector(".time-atmosphere");
+      if (timeAtmo && timeAtmo.parentNode === els.stage) els.stage.insertBefore(veil, timeAtmo);
+      else els.stage.appendChild(veil);
+      els.seasonVeil = veil;
+    }
+    if (state.season === "summer") buildSummerExtras();
+  }
+
+  /* 여름 전용 가벼운 장식: 햇살 윤슬(반짝임) · 낮 나비 · 밤 반딧불 (이미지 0, CSS만) */
+  function buildSummerExtras() {
+    if (!els.world) return;
+    var shimmers = document.createElement("div");
+    shimmers.className = "garden-alive-layer garden-alive-shimmers";
+    shimmers.setAttribute("aria-hidden", "true");
+    var rng = seeded(52026);
+    var n = state.lite ? 5 : 8;
+    for (var i = 0; i < n; i += 1) {
+      var s = document.createElement("i");
+      s.className = "ga-shimmer";
+      s.style.setProperty("--gs-x", (6 + rng() * 88).toFixed(1) + "%");
+      s.style.setProperty("--gs-y", (10 + rng() * 52).toFixed(1) + "%");
+      s.style.setProperty("--gs-size", (6 + rng() * 7).toFixed(1) + "px");
+      s.style.setProperty("--gs-dur", (2.6 + rng() * 2.8).toFixed(2) + "s");
+      s.style.setProperty("--gs-delay", (-rng() * 5).toFixed(2) + "s");
+      shimmers.appendChild(s);
+    }
+    els.world.appendChild(shimmers);
+    els.shimmers = shimmers;
+
+    var flies = document.createElement("div");
+    flies.className = "garden-alive-layer garden-alive-fireflies";
+    flies.setAttribute("aria-hidden", "true");
+    var frng = seeded(52027);
+    for (var f = 0; f < (state.lite ? 4 : 6); f += 1) {
+      var fly = document.createElement("i");
+      fly.style.setProperty("--gf-x", (12 + frng() * 76).toFixed(1) + "%");
+      fly.style.setProperty("--gf-y", (46 + frng() * 38).toFixed(1) + "%");
+      fly.style.setProperty("--gf-dur", (5.5 + frng() * 4).toFixed(2) + "s");
+      fly.style.setProperty("--gf-delay", (-frng() * 6).toFixed(2) + "s");
+      flies.appendChild(fly);
+    }
+    els.world.appendChild(flies);
+    els.fireflies = flies;
+
+    var butterflies = document.createElement("div");
+    butterflies.className = "garden-alive-layer garden-alive-butterflies";
+    butterflies.setAttribute("aria-hidden", "true");
+    var brng = seeded(52028);
+    var bCount = state.lite ? 1 : 2;
+    for (var b = 0; b < bCount; b += 1) {
+      var bf = document.createElement("span");
+      bf.className = "ga-butterfly" + (b === 1 ? " is-two" : "");
+      bf.style.setProperty("--gb-x", (b === 0 ? 24 : 66) + "%");
+      bf.style.setProperty("--gb-y", (b === 0 ? 40 : 56) + "%");
+      bf.style.setProperty("--gb-dur", (11 + brng() * 6).toFixed(2) + "s");
+      bf.style.setProperty("--gb-delay", (-brng() * 6).toFixed(2) + "s");
+      butterflies.appendChild(bf);
+    }
+    els.world.appendChild(butterflies);
+    els.butterflies = butterflies;
   }
 
   // 정원 좌표계 아래 남는 민트 바닥: 굵은 풀 SVG 없이 아주 은은한 풀빛 그라데이션과
@@ -667,7 +758,11 @@
       var cores = Number(navigator.hardwareConcurrency || 0);
       return (memory > 0 && memory <= 2) || (cores > 0 && cores <= 2);
     })();
-    state.winter = isWinterSeason();
+    var seasonInfo = currentSeason();
+    state.season = seasonInfo.key;
+    state.seasonPreview = Boolean(seasonInfo.preview);
+    state.winter = state.season === "winter";
+    if (els.stage) els.stage.dataset.season = state.season;
     try {
       var mq = window.matchMedia("(prefers-reduced-motion: reduce)");
       state.reduced = mq.matches;
@@ -737,6 +832,8 @@
       return {
         ready: state.ready,
         winter: state.winter,
+        season: state.season,
+        seasonPreview: state.seasonPreview,
         reduced: state.reduced,
         lite: state.lite,
         decorating: isDecorating(),
@@ -753,6 +850,15 @@
           pollen: els.pollen ? els.pollen.children.length : 0,
           weather: els.weather ? els.weather.children.length : 0,
           winter: state.winter,
+          season: state.season,
+          kinds: els.weather ? Array.prototype.map.call(els.weather.children, function (el) {
+            var m = String(el.className).match(/is-(petal|glint|leaf|snow|mote)/);
+            return m ? m[1] : "none";
+          }) : [],
+          shimmers: els.shimmers ? els.shimmers.children.length : 0,
+          fireflies: els.fireflies ? els.fireflies.children.length : 0,
+          butterflies: els.butterflies ? els.butterflies.children.length : 0,
+          seasonVeil: Boolean(els.seasonVeil),
           groundVeil: Boolean(els.groundVeil),
         },
         period: els.sunbeams ? els.sunbeams.dataset.lifePeriod : null,
