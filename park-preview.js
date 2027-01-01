@@ -107,11 +107,11 @@
   var FURN_BY_KEY = {};
   FURNITURE.forEach(function (f) { FURN_BY_KEY[f.key] = f; });
 
-  /* 가구별 상호작용 (퍼피레드 감성: 걷기 → 진짜 올라앉기/타기/쉬기 + 가구 같이 흔들기 + 말풍선 + 하트) */
+  /* 가구별 상호작용 (퍼피레드 감성: 걷기 → 진짜 앉은 위치 맞춤 + 말풍선 + 하트) */
   var FURN_INTERACT = {
-    swing_bench: { label: "그네 타기", ox: 0, oz: 0.10, seatY: 0.24, sit: true, sway: true, swayAmp: 0.14, lines: ["그네 바람 너무 시원해~", "살랑살랑 기분 좋다!"] },
-    birch_tea_table: { label: "차 마시기", ox: -0.44, oz: 0.08, seatY: 0.02, sit: true, sway: false, lines: ["따뜻한 차 한 잔 어때?", "향긋해서 좋다~"] },
-    rope_hammock: { label: "누워 쉬기", ox: 0, oz: 0.10, seatY: 0.20, sit: true, sway: true, swayAmp: 0.08, lines: ["여기서 낮잠 자야지~", "구름이 둥실둥실"] },
+    swing_bench: { label: "그네 타기", ox: 0.06, oz: 0.14, seatY: -0.02, sit: true, sway: true, swayAmp: 0.03, lines: ["그네 바람 너무 시원해~", "살랑살랑 기분 좋다!"] },
+    birch_tea_table: { label: "차 마시기", ox: -0.44, oz: 0.08, seatY: -0.08, sit: true, sway: false, lines: ["따뜻한 차 한 잔 어때?", "향긋해서 좋다~"] },
+    rope_hammock: { label: "누워 쉬기", ox: 0, oz: 0.12, seatY: -0.06, sit: true, sway: true, swayAmp: 0.025, lines: ["여기서 낮잠 자야지~", "구름이 둥실둥실"] },
     glass_greenhouse: { label: "온실 구경", ox: 0, oz: 0.72, sway: false, lines: ["유리 온실 안이 포근해!", "꽃향기 가득하다~"] },
     moss_arch_gate: { label: "지나가기", ox: 0, oz: 0.52, sway: false, lines: ["달빛 아치문 너무 예쁘다", "소원 하나 빌어 볼까?"] },
     pond_bridge: { label: "다리 건너기", ox: 0, oz: 0.42, sway: false, lines: ["연못 물이 반짝반짝!", "개구리도 있나?"] },
@@ -1943,16 +1943,12 @@
       bob = Math.abs(Math.sin(sp)) * 0.024;
       tilt = Math.sin(sp) * 0.010;
     } else if (restingMode && restingMode.sway && restingItem) {
-      /* 진짜 그네/해먹 위에 올라앉아서 가구와 함께 좌우 진자 운동! */
-      var sw = Math.sin(timeNow * 2.5);
-      var amp = restingMode.swayAmp || 0.12;
-      renderX = cs.x + sw * amp;
-      bob = (restingMode.seatY || 0.22) + (sw * sw) * 0.09;
-      tilt = -sw * 0.075;
-      if (restingItem._mesh) {
-        restingItem._mesh.position.x = restingItem.x + sw * (amp * 0.55);
-        restingItem._mesh.rotation.z = -sw * 0.055;
-      }
+      /* 가구 프레임(나무 가지)은 고정! 캐릭터만 의자 위에서 부드럽게 들썩/살랑 */
+      var sw = Math.sin(timeNow * 2.2);
+      var amp = restingMode.swayAmp || 0.03;
+      bob = (restingMode.seatY || -0.02) + (sw * sw) * 0.045;
+      tilt = -sw * amp * 1.1;
+      sq = 1 + sw * 0.012;
     } else if (restingMode && restingMode.sit) {
       bob = (restingMode.seatY || 0.02) + Math.sin(timeNow * 2.0) * 0.008;
     } else {
