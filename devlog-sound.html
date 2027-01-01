@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>숲 사운드와 밤 반딧불, 조용한 시간대 연출 | 오늘의숲 개발 일지 4편</title>
+  <meta name="description" content="오디오 파일 없이 Web Audio API로 만든 숲 환경음(시간대별 새소리·이슬·목금·귀뚜라미), 나무 쓰다듬기 효과음, 그리고 커밋 620aae0·6f7e0e1으로 밤·노을 색조와 숲 유니콘 틴트를 맞춘 기록." />
+  <meta name="theme-color" content="#eef1ff" />
+  <meta name="color-scheme" content="light only" />
+  <meta name="supported-color-schemes" content="light" />
+  <link rel="canonical" href="https://todayforest.pages.dev/devlog-sound" />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="오늘의숲" />
+  <meta property="og:title" content="숲 사운드와 밤 반딧불, 조용한 시간대 연출 | 오늘의숲 개발 일지 4편" />
+  <meta property="og:description" content="오디오 파일 없이 Web Audio API로 만든 숲 환경음(시간대별 새소리·이슬·목금·귀뚜라미), 나무 쓰다듬기 효과음, 그리고 커밋 620aae0·6f7e0e1으로 밤·노을 색조와 숲 유니콘 틴트를 맞춘 기록." />
+  <meta property="og:url" content="https://todayforest.pages.dev/devlog-sound" />
+  <meta property="og:image" content="https://todayforest.pages.dev/assets/share/todayforest-og-v2.png" />
+  <meta property="og:image:secure_url" content="https://todayforest.pages.dev/assets/share/todayforest-og-v2.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="꽃이 핀 큰 나무와 편지, 우체통이 있는 수채화 풍경. &#x27;오늘의 마음이 나무로 자라는 곳, 오늘의숲&#x27; 문구가 함께 있습니다." />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="숲 사운드와 밤 반딧불, 조용한 시간대 연출 | 오늘의숲 개발 일지 4편" />
+  <meta name="twitter:description" content="오디오 파일 없이 Web Audio API로 만든 숲 환경음(시간대별 새소리·이슬·목금·귀뚜라미), 나무 쓰다듬기 효과음, 그리고 커밋 620aae0·6f7e0e1으로 밤·노을 색조와 숲 유니콘 틴트를 맞춘 기록." />
+  <meta name="twitter:image" content="https://todayforest.pages.dev/assets/share/todayforest-og-v2.png" />
+  <meta name="twitter:image:alt" content="꽃이 핀 큰 나무와 편지, 우체통이 있는 수채화 풍경. &#x27;오늘의 마음이 나무로 자라는 곳, 오늘의숲&#x27; 문구가 함께 있습니다." />
+  <meta name="google-adsense-account" content="ca-pub-2394251223563817" />
+  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-2394251223563817" crossorigin="anonymous"></script>
+  <style>
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:linear-gradient(180deg,#f4f7ff,#fbfaf4);color:#435663;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;line-height:1.75;word-break:keep-all}.wrap{width:min(100% - 28px,920px);margin:0 auto;padding:24px 0 64px}.top{display:flex;justify-content:space-between;gap:16px;align-items:center;margin-bottom:18px}.brand{font-weight:950;color:#4f6c5e;text-decoration:none}.nav{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}.nav a{padding:8px 12px;border:1px solid rgba(82,116,97,.14);border-radius:999px;background:rgba(255,255,255,.78);color:#60766b;text-decoration:none;font-size:12px;font-weight:850}.nav a[aria-current="page"]{background:#6f9e82;color:#fff}.card{overflow:hidden;border:1px solid rgba(100,125,145,.15);border-radius:30px;background:#fff;box-shadow:0 18px 48px rgba(76,99,115,.10)}.hero{padding:clamp(34px,7vw,62px);background:radial-gradient(circle at 12% 10%,rgba(255,224,232,.82),transparent 34%),radial-gradient(circle at 88% 8%,rgba(211,241,218,.86),transparent 34%),#f7f9ff}.kicker{margin:0;color:#789283;font-size:12px;font-weight:950;letter-spacing:.08em}.hero h1{margin:8px 0 0;font-size:clamp(34px,7vw,58px);line-height:1.08;letter-spacing:-.065em}.hero p{max-width:680px;margin:18px 0 0;color:#617684}.body{padding:6px clamp(22px,5vw,44px) 38px}section{padding:26px 0;border-bottom:1px solid rgba(100,125,145,.12)}section:last-child{border-bottom:0}h2{margin:0 0 11px;font-size:23px;letter-spacing:-.045em;color:#3f5c4e}h3{margin:18px 0 6px;font-size:17px;color:#526b5f}p,li{font-size:15px;color:#526876}.lead{font-size:17px;color:#4e665a}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:16px}.mini{padding:18px;border:1px solid rgba(101,133,113,.14);border-radius:20px;background:#f8fbf7}.mini b{display:block;margin-bottom:6px;color:#476353}.note{padding:15px 17px;border-radius:18px;background:#fff6df;color:#74613d}.quote{padding:17px 19px;border-radius:19px;background:#f1f7ef;color:#536e61;font-weight:850}.meta{font-size:12px;color:#8a9a91}.footer{padding:24px 4px 0;text-align:center;color:#8a9991;font-size:12px}.footer a{color:#647a6f}@media(max-width:680px){.top{align-items:flex-start;flex-direction:column}.nav{justify-content:flex-start}.card{border-radius:23px}.grid{grid-template-columns:1fr}.hero{padding-left:23px;padding-right:23px}.body{padding-left:20px;padding-right:20px}}
+
+    /* 강제 다크모드 가드 (2026-12-28): Android Chrome Auto Dark·WebView 는 color-scheme: only light 를 존중하고, Samsung Internet 강제 다크는 color-scheme 까지 무시하므로 명시적인 밝은 배경·글자·테두리 색을 함께 선언합니다. */
+    html{color-scheme:only light}body,.wrap,.top,.brand,.nav a,.card,.hero,.mini,.note,.quote,.footer,.footer a{color-scheme:only light}
+    body{background:linear-gradient(180deg,#f4f7ff,#fbfaf4);color:#435663}.brand{color:#4f6c5e}.nav a{background:rgba(255,255,255,.78);border-color:rgba(82,116,97,.14);color:#60766b}.nav a[aria-current="page"]{background:#6f9e82;color:#fff}.card{background:#fff;border-color:rgba(100,125,145,.15)}.hero{background:radial-gradient(circle at 12% 10%,rgba(255,224,232,.82),transparent 34%),radial-gradient(circle at 88% 8%,rgba(211,241,218,.86),transparent 34%),#f7f9ff}.hero h1,.hero p{color:#435663}.kicker{color:#789283}.hero p{color:#617684}h2{color:#3f5c4e}h3{color:#526b5f}p,li{color:#526876}.lead{color:#4e665a}.mini{background:#f8fbf7;border-color:rgba(101,133,113,.14)}.mini b{color:#476353}.note{background:#fff6df;color:#74613d}.quote{background:#f1f7ef;color:#536e61}.meta{color:#8a9a91}.footer{color:#8a9991}.footer a{color:#647a6f}section{border-bottom-color:rgba(100,125,145,.12)}
+
+    .trees{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:16px}
+    .tree{margin:0;padding:12px 10px;border:1px solid rgba(101,133,113,.14);border-radius:20px;background:#f8fbf7;text-align:center}
+    .tree img{display:block;width:100%;height:170px;object-fit:contain}
+    .tree figcaption b{display:block;margin-top:8px;color:#476353;font-size:15px}
+    .tree figcaption span{display:block;font-size:12px;line-height:1.55;color:#5b7166;word-break:keep-all}
+    .mini a{color:#476353}
+    @media(max-width:680px){.trees{grid-template-columns:repeat(2,minmax(0,1fr))}.tree img{height:150px}}
+
+    .devlog p{margin:0 0 18px;font-size:16px;line-height:1.9}
+    .devlog p:first-child{font-size:17px;color:#4e665a}
+    .devlog-end{margin-top:8px}
+
+    .devlog p{margin:0 0 18px;font-size:16px;line-height:1.9}
+    .devlog p:first-child{font-size:17px;color:#4e665a}
+    .devlog h3{margin:24px 0 8px}
+    .devlog ul,.devlog ol{margin:0 0 18px;padding-left:22px}
+    .devlog li{margin:0 0 6px}
+    .devlog-end{margin-top:8px}
+    .devlog .mini a{color:#476353}
+    code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;background:#eef3ee;border-radius:6px;padding:1px 5px;color:#3f5c4e;word-break:break-all}
+
+</style>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "BlogPosting", "headline": "소리와 밤의 숲을 조용히 다듬은 기록", "description": "오디오 파일 없이 Web Audio API로 만든 숲 환경음(시간대별 새소리·이슬·목금·귀뚜라미), 나무 쓰다듬기 효과음, 그리고 커밋 620aae0·6f7e0e1으로 밤·노을 색조와 숲 유니콘 틴트를 맞춘 기록.", "url": "https://todayforest.pages.dev/devlog-sound", "mainEntityOfPage": {"@type": "WebPage", "@id": "https://todayforest.pages.dev/devlog-sound"}, "datePublished": "2027-01-01", "dateModified": "2027-01-01", "inLanguage": "ko-KR", "author": {"@type": "Organization", "name": "오늘의숲", "url": "https://todayforest.pages.dev/"}, "publisher": {"@type": "Organization", "name": "오늘의숲", "logo": {"@type": "ImageObject", "url": "https://todayforest.pages.dev/assets/share/favicon.svg"}}, "image": "https://todayforest.pages.dev/assets/share/todayforest-og-v2.png", "isPartOf": {"@type": "WebSite", "name": "오늘의숲", "url": "https://todayforest.pages.dev/"}}</script>
+  <script src="qa-access.js?v=qa-access-v1"></script>
+  <script>
+    // DEV 주소에서는 실제 GA4로 전송하지 않아 운영 통계를 섞지 않습니다.
+    // 운영 루트(/)에 같은 파일을 반영하면 G-YC872G7MH1로 자동 전송됩니다.
+    (function () {
+      const isDevPath = /\/dev(?:\/|$)/.test(window.location.pathname);
+      const query = new URLSearchParams(window.location.search);
+      // 운영에서는 qa-access.js 가 QA·미리보기 파라미터를 주소에서 먼저 지웁니다.
+      // 로컬·개발 빌드·미리보기 배포와 자동화(webdriver) 환경은 내부 트래픽으로 보고 GA4·시트에서 제외합니다.
+      const qaAccess = window.TODAYFOREST_QA_ACCESS || null;
+      const isInternalTraffic = qaAccess
+        ? Boolean(qaAccess.internalTraffic)
+        : (window.navigator.webdriver === true || /^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname));
+      const isQaPage = query.get("qa") === "1" || query.has("firstDayQa") || query.has("welcomePreview") || query.has("tutorialPreview") || query.has("adPreview");
+      window.TODAYFOREST_ANALYTICS = {
+        measurementId: "G-YC872G7MH1",
+        enabled: !isDevPath && !isQaPage && !isInternalTraffic,
+        debug: query.get("analyticsDebug") === "1",
+        build: isDevPath ? "dev" : "operation",
+      };
+
+      // Google Sheets 운영 통계도 DEV와 운영을 분리합니다.
+      // DEV에서는 ?sheetsDebug=1일 때 콘솔에만 보이고, 운영 루트에서만 실제 전송합니다.
+      window.TODAYFOREST_SHEETS = {
+        endpointUrl: "https://script.google.com/macros/s/AKfycbyeqnUwroduXytKBFMs9Tpl2gngoJ0f6JmF9oKbEA-QAoJY0aFJ-bvOUWS15SFeErgkiA/exec",
+        projectKey: "living_forest_v1",
+        enabled: !isDevPath && !isQaPage && !isInternalTraffic,
+        debug: query.get("sheetsDebug") === "1",
+        environment: isDevPath ? "dev" : "production",
+        build: isDevPath ? "dev-v16" : "operation-v16",
+      };
+
+      if (!window.TODAYFOREST_ANALYTICS.enabled) return;
+
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+      window.gtag("js", new Date());
+      window.gtag("config", window.TODAYFOREST_ANALYTICS.measurementId, {
+        send_page_view: true,
+      });
+
+      const tag = document.createElement("script");
+      tag.async = true;
+      tag.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(window.TODAYFOREST_ANALYTICS.measurementId);
+      document.head.appendChild(tag);
+    })();
+  </script>
+</head>
+<body>
+  <main class="wrap">
+    <header class="top"><a class="brand" href="/">🌳 오늘의숲</a><nav class="nav" aria-label="공개 문서"><a href="/">첫 화면</a><a href="/whitepaper">소개</a><a href="/guide">이용 가이드</a><a href="/daily-note-guide">기록 가이드</a><a href="/trees-and-world">나무와 숲</a><a href="/one-of-ten-guide">원오브텐</a><a href="/faq">자주 묻는 질문</a><a href="/updates">운영 기록</a><a href="/privacy">개인정보</a></nav></header>
+    <article class="card">
+      <header class="hero"><p class="kicker">DEV LOG · 04</p><h1>소리와 밤의 숲을<br>조용히 다듬은 기록</h1><p>오디오 파일 0KB로 만든 숲 환경음과 나무 쓰다듬기, 그리고 밤·노을 색조를 두 번에 걸쳐 맞춘 작업 일지 — 2026년 12월 28~29일</p></header>
+      <div class="body">
+
+<div class="devlog-body">
+<p>정원에 소리를 넣을 때 오디오 파일을 하나도 쓰지 않았다. 바람, 새소리, 귀뚜라미, 목금 소리를 모두 브라우저의 Web Audio API로 그때그때 만들어 낸다. 내려받는 오디오 에셋은 0KB다. 소리는 정원 오른쪽 위의 작은 🔇 버튼으로 켜고 끄고, 기본값은 꺼짐이다. 켜 두면 그 브라우저에 기억되어 다음에 들어와도 켜진 채로 시작한다.</p>
+<p>소리는 크게 두 겹이다. 아래에는 낮은 여과음을 통과한 노이즈로 만든 바람이 아주 느린 숨결처럼 오르내린다. 밤에는 거르는 주파수를 520Hz에서 360Hz로 낮추고 볼륨도 조금 줄여, 같은 바람이 더 낮고 조용하게 들리게 했다. 그 위에 다음 소리가 언제 올지 모르게 5.2~9.4초 사이 불규칙한 간격으로 작은 소리들이 하나씩 얹힌다.</p>
+<p>시간대마다 얹히는 소리가 다르다. 아침에는 1.9~2.6kHz에서 짧게 올라가는 지저귐이 두어 번 이어지고 이슬이 떨어지는 소리와 목금 한 음이 섞인다. 낮에는 이슬 방울과 지저귐이 번갈아 오고, 노을에는 따뜻한 목금 한 음이 중심이 된다. 밤에는 3.7~4.4kHz의 귀뚜라미 울림을 여섯에서 아홉 번 잘게 나누어 낸다. 겨울(12~2월)에는 어느 시간대든 바람 한 줄기가 2.5초쯤 천천히 지나가고, 별이 반짝이는 밤에는 아주 여린 종소리가 더해진다. 모두의 숲에서는 같은 소리가 넓은 공기처럼 바뀌어 조금 더 자주(3.8~7.6초) 오간다.</p>
+<p>효과음도 음원 파일 없이 만든다. 목금·마림바 느낌의 펜타토닉 여섯 음(523.25~1046.5Hz)을 기본으로 두고 누를 때마다 다음 음으로 넘어가게 해서, 여러 번 눌러도 음이 겹치지 않고 이어진다. 정원의 나무를 톡 누르면 나무가 살랑 흔들리고 작은 하트와 잎사귀 파티클이 떠오르며, 여덟 줄 가운데 한마디가 말풍선으로 나온다. 마음을 남기거나 열매가 도착할 때는 따뜻한 세 음이 이어진다.</p>
+<p>소리를 기본으로 꺼 둔 건 브라우저가 사용자 동작 없이 소리를 내는 걸 막기도 하고, 더 조용히 숲을 보고 싶은 사람에게 소리가 먼저 들리면 안 됐기 때문이다. 정원에는 소리를 한 번에 켤 수 있는 작은 안내 칩을 함께 두었다.</p>
+<p>같은 주에 밤과 노을의 색조도 두 번 손봤다. 12월 28일 커밋 <code>620aae0</code>에서는 시간대 분위기가 하늘과 바닥, B 수종 캔버스에만 걸려 있어 장식·동물·바구니·편지·나무는 밤에도 낮 색감으로 떠 있었다. 그래서 장식 그림, 다람쥐·고슴도치의 6프레임 스프라이트, 동물 방문자와 흔적, 마음 열매 바구니, 편지 봉투, 클래식 나무까지 같은 밤·노을 필터를 입혔다. 반딧불 병과 달빛 버섯등처럼 스스로 빛나는 소품은 어둡게 하지 않고 후광만 은은하게 더했다. 달은 오른쪽 위 도구 바에 가리던 자리에서 아래 빈 하늘로 옮겼다. 이 커밋은 스타일 규칙만 바꿨고 JS는 한 줄도 건드리지 않았다.</p>
+<p>다음 날 새벽 5시 44분, 실폰 스크린샷을 보니 반대 문제가 남아 있었다. 밤 틴트 0.80이 배경 풀밭보다 밝아 장식과 꽃이 여전히 낮처럼 보였고, 정원에 서는 숲 유니콘만 필터 규칙이 아예 없어 흰 유니콘이 그대로 노출됐다. 커밋 <code>6f7e0e1</code>에서 밤 장식을 0.64까지 내리고 버섯·낙엽 더미는 0.72, 발광 장식은 0.92와 0.86으로 두어 빛만 남겼다. 클래식 나무는 0.73, B 수종 캔버스는 0.78에서 0.73으로 맞췄고 노을은 0.92로 통일했다. 숲 유니콘에도 같은 시간대 필터를 넣었다. 낮과 아침의 값은 그대로 두어 밝은 시간의 정원은 변하지 않았다.</p>
+<p>밤 정원에는 배경에 작은 반딧불 여덟 개가 따로 떠다닌다. 밤(20~06시)에만 보이고, 별은 5.4초 주기로 천천히 반짝인다. 3D 모두의 숲에서는 실제 사람 나무 주변에만 금빛 반딧불을 띄워, 누구의 자리가 살아 있는지가 멀리서도 은은하게 보이게 했다.</p>
+</div>
+<section class="devlog-end">
+  <h2>개발 일지 더 보기</h2>
+  <div class="grid">
+    <div class="mini"><b><a href="/devlog-trees">1편 · 스티커 같던 나무가 숨 쉬기까지</a></b><span>수채화 4종과 물속 어지러움을 줄인 흔들림 방식, 밤·노을 색조의 시작.</span></div>
+    <div class="mini"><b><a href="/devlog-3d-forest">2편 · 2.5D를 엎고 3D 오솔길을 만든 이유</a></b><span>90×90m·12자리·1,000섹터 구조와 모바일 경량화 기록.</span></div>
+    <div class="mini"><b><a href="/devlog-why-forest">3편 · 왜 물 주기 대신 '마음을 남기는 숲'을 만들었을까</a></b><span>하루 한 줄 기록이 빛과 장식으로 이어지는 구조, 비공개 원칙.</span></div>
+    <div class="mini"><b><a href="/devlog-album">5편 · 회고 앨범 카드와 동물 친구 안부 편지</a></b><span>한 장의 회고 카드, 하루 한 통 안부 편지, 숲 유니콘 첫 만남.</span></div>
+    <div class="mini"><b><a href="/seasons-and-world">겨울 숲과 사계절 도감</a></b><span>계절·시간대·날씨·도감을 사실대로 정리한 문서입니다.</span></div>
+    <div class="mini"><b><a href="/gallery">미리보기 갤러리</a></b><span>15초 영상과 실제 숲 풍경을 모았습니다.</span></div>
+  </div>
+  <p class="meta">개발 일지 4편 · 2027년 1월 1일</p>
+</section>
+
+      </div>
+    </article>
+    <footer class="footer">© 2026 TodayForest · <a href="/">오늘의숲으로 돌아가기</a> · <a href="/gallery">미리보기 갤러리</a> · <a href="/trees-and-world">나무와 숲</a> · <a href="/updates">운영 기록</a></footer>
+  </main>
+  
+</body>
+</html>
