@@ -1285,7 +1285,7 @@ body:has(#sheetOverlay:not(.hidden)) .toast {
   content: "";
   position: absolute;
   inset: 0;
-  background: url("assets/login-bg-clear.webp") center center / cover no-repeat;
+  background: url("assets/login-bg-garden-cherry-v1.webp") center center / cover no-repeat;
   transform: scale(1.0);
   filter: saturate(1.01);
 }
@@ -2851,7 +2851,7 @@ body:has(#sheetOverlay:not(.hidden)) .toast {
   overflow: hidden;
 }
 .welcome-still-art {
-  background: url("assets/welcome/welcome-forest-v1.webp") center 51% / cover no-repeat;
+  background: url("assets/welcome/welcome-forest-garden-v2.webp") center 68% / cover no-repeat;
   filter: saturate(.92) brightness(1.01);
   /* 숲 전체에서 시작해, 가운데 공터를 향해 한 번만 아주 천천히 가까워집니다. */
   transform-origin: 50% 66%;
@@ -2861,6 +2861,12 @@ body:has(#sheetOverlay:not(.hidden)) .toast {
 @keyframes welcome-camera-arrival {
   from { transform: scale(1.015) translate3d(0, 0, 0); }
   to { transform: scale(1.075) translate3d(0, -0.7%, 0); }
+}
+/* 가로 화면(태블릿·데스크톱)에서는 공터를 가운데 둔 가로 버전 정원 배경을 사용합니다. */
+@media (min-aspect-ratio: 1/1) {
+  .welcome-still-art {
+    background: url("assets/welcome/welcome-forest-garden-v2-landscape.webp") center center / cover no-repeat;
+  }
 }
 .welcome-scene::before {
   content: "";

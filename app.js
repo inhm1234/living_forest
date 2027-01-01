@@ -9125,7 +9125,7 @@ function sharedTreeV2GrowthQaVisual(tree) {
   };
 
   return {
-    src: `assets/garden/shared_tree_v2/stage${stage}-growth-qa.webp`,
+    src: `assets/garden/shared_tree_v2/stage${stage}-cherry.webp`,
     imageStage: stage,
     kind: kindByStage[stage] || "leafing",
     growthQaStage: stage,
@@ -9291,7 +9291,7 @@ function sharedTreeV2SceneVisual(tree) {
   // 완성 나무는 안정화가 끝난 5단계 마지막 프레임을 고정해 오래 남는 풍경으로 보여줍니다.
   if (tree?.completedAt) {
     return {
-      src: "assets/garden/shared_tree_v2/stage5-growth-qa.webp",
+      src: "assets/garden/shared_tree_v2/stage5-cherry.webp",
       imageStage: 5,
       kind: "complete",
       visualFrame: 2,
@@ -9307,7 +9307,7 @@ function sharedTreeV2SceneVisual(tree) {
   };
 
   return {
-    src: `assets/garden/shared_tree_v2/stage${stage}-growth-qa.webp`,
+    src: `assets/garden/shared_tree_v2/stage${stage}-cherry.webp`,
     imageStage: stage,
     kind: kindByStage[stage] || "leafing",
     visualFrame: frame,
@@ -9378,7 +9378,7 @@ function sharedTreeV2ThumbnailVisual(tree) {
     : Math.min(4, Math.max(1, Number(tree?.currentStage || tree?.v2Detail?.currentStage || 1)));
   const count = Number(tree?.stageEventCount ?? tree?.v2Detail?.stageEventCount ?? 0);
   return {
-    src: `assets/garden/shared_tree_v2/stage${stage}-growth-qa.webp`,
+    src: `assets/garden/shared_tree_v2/stage${stage}-cherry.webp`,
     stage,
     frame: completed ? 2 : sharedTreeV2FrameForCount(count),
   };
@@ -9425,7 +9425,7 @@ function togetherForestTreeCardMarkup(tree, { current = false, index = 0, archiv
       usesApprovedSprite = true;
       thumbnail = `
         <span class="together-forest-v2-sprite" data-v2-thumb-frame="2" aria-hidden="true">
-          <img src="assets/garden/shared_tree_v2/stage5-growth-qa.webp" alt="" />
+          <img src="assets/garden/shared_tree_v2/stage5-cherry.webp" alt="" />
         </span>`;
     } else {
       thumbnail = `<img src="${escapeAttr(sharedTreeImagePath(stage))}" alt="" />`;
@@ -9541,7 +9541,7 @@ function togetherForestPathTreeVisual(tree) {
   if (isV2 || complete) {
     const visual = isV2
       ? sharedTreeV2ThumbnailVisual(tree)
-      : { src: "assets/garden/shared_tree_v2/stage5-growth-qa.webp", frame: 2 };
+      : { src: "assets/garden/shared_tree_v2/stage5-cherry.webp", frame: 2 };
     return { ...visual, triptych: true };
   }
 
@@ -10350,7 +10350,7 @@ let sharedTreeKeepsakeCache = {
 function sharedTreeKeepsakeVisual(tree) {
   if (Number(tree?.growthVersion || 1) === 2) {
     return {
-      src: "assets/garden/shared_tree_v2/stage5-growth-qa.webp",
+      src: "assets/garden/shared_tree_v2/stage5-cherry.webp",
       sx: 1280,
       sy: 0,
       sw: 640,
