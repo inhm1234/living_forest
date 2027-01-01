@@ -817,3 +817,44 @@ test("🪆 정원 마네킹 전시대 2단계(미리보기 ?mannequinPreview=1)�
   expect(await page.locator("#gardenDisplayStand").isHidden()).toBe(true);
   verify();
 });
+
+test("🌳 ?parkPreview=1 미니파크 미리보기 — 별도 페이지로 열리고 라이브 화면·DB에 손대지 않는다", async ({ page }) => {
+  const verify = observePage(page);
+
+  // 1) park-preview.html: 200 · noindex · GA4/Supabase 없음 · 4탭(걷기/가구/옷장/마네킹) · 로컬 저장 키
+  const res = await page.request.get("/park-preview.html");
+  expect(res.ok()).toBeTruthy();
+  const html = await res.text();
+  expect(html).toContain('name="robots" content="noindex, nofollow, noarchive"');
+  expect(html).toContain("park-preview.css?v=park-preview-v1-2027-01-01-1");
+  expect(html).toContain("park-preview.js?v=park-preview-v1-2027-01-01-1");
+  expect(html).toContain("assets/world3d/v1/three.min.js");
+  for (const tab of ["walk", "furniture", "wardrobe", "mannequin"]) expect(html).toContain('data-park-tab="' + tab + '"');
+  expect(html).not.toContain("googletagmanager");
+  expect(html).not.toContain("supabase");
+
+  const js = await (await page.request.get("/park-preview.js?v=park-preview-v1-2027-01-01-1")).text();
+  for (const token of [
+    "todayforest_park_preview_v1",
+    "assets/world3d/v1/character_traveler.webp",
+    "assets/world3d/v2/",
+    "shop-glass-greenhouse-wc.webp",
+    "shop-moss-arch-gate-wc.webp",
+    "park-preview-v1-2027-01-01-1",
+  ]) expect(js).toContain(token);
+  expect(js).not.toContain("supabase");
+
+  // 2) ?parkPreview=1 이 붙으면 app.html 이 미니파크 페이지로 바로 넘깁니다(라이브 경로는 그대로).
+  await page.goto("/app.html?parkPreview=1", { waitUntil: "domcontentloaded" });
+  await expect(page).toHaveURL(/\/park-preview\.html\?parkPreview=1$/);
+  await expect(page.locator("#parkCanvas")).toBeAttached();
+  await expect(page.locator("#parkApp")).toBeVisible();
+  await expect(page.locator('[data-park-tab="wardrobe"]')).toBeVisible();
+  expect(await page.evaluate(() => typeof (window.TodayForestParkPreview && window.TodayForestParkPreview.getState))).toBe("function");
+
+  // 3) 파라미터가 없으면 리다이렉트 없이 기존 앱 화면 그대로입니다.
+  await page.goto("/app.html", { waitUntil: "domcontentloaded" });
+  await expect(page).not.toHaveURL(/park-preview/);
+
+  verify();
+});

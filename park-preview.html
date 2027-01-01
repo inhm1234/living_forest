@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow, noarchive" />
+  <meta name="color-scheme" content="light only" />
+  <meta name="theme-color" content="#eaf6ff" />
+  <title>오늘의숲 · 미니파크 미리보기</title>
+  <meta name="description" content="걷고, 수채화 가구를 놓고, 옷을 갈아입고, 마네킹에 세우는 작은 미니파크 미리보기" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="stylesheet" href="park-preview.css?v=park-preview-v1-2027-01-01-1" />
+</head>
+<body>
+  <div id="parkApp" class="park-app" data-tab="walk">
+    <!-- 파스텔 하늘 배경 (WebGL 캔버스가 투명하게 얹힘) -->
+    <div class="park-sky" aria-hidden="true">
+      <span class="park-sun"></span>
+      <span class="park-cloud is-one"></span>
+      <span class="park-cloud is-two"></span>
+      <span class="park-cloud is-three"></span>
+      <span class="park-cloud is-four"></span>
+    </div>
+
+    <canvas id="parkCanvas" class="park-canvas" aria-label="무지개 미니파크 — 잔디를 탭하면 여행자가 걸어가요"></canvas>
+
+    <header class="park-top">
+      <div class="park-brand"><span aria-hidden="true">🌳</span><strong>오늘의숲</strong><span class="park-brand-sub">미니파크</span></div>
+      <span class="park-badge">미리보기</span>
+    </header>
+
+    <div class="park-hint" id="parkHint" role="status">
+      <span class="park-hint-text" id="parkHintText">잔디를 톡 누르면 걸어가요</span>
+      <button type="button" class="park-hint-cancel" id="parkHintCancel" hidden>취소</button>
+    </div>
+
+    <div class="park-toast" id="parkToast" role="status" hidden></div>
+
+    <!-- 마네킹 말풍선 (3D 좌표를 화면 좌표로 변환해 위치) -->
+    <div class="park-bubble" id="parkBubble" role="status" hidden>
+      <strong class="park-bubble-title" id="parkBubbleTitle">오늘의 코디</strong>
+      <span class="park-bubble-line" id="parkBubbleLine">💛 응원 +1</span>
+      <span class="park-bubble-hearts" id="parkBubbleHearts" aria-hidden="true"></span>
+    </div>
+
+    <!-- 놓인 가구 선택 시 뜨는 작은 조작 바 -->
+    <div class="park-selbar" id="parkSelBar" hidden>
+      <span class="park-selbar-name" id="parkSelName"></span>
+      <button type="button" class="park-selbar-btn" id="parkSelMove">옮기기</button>
+      <button type="button" class="park-selbar-btn is-remove" id="parkSelRemove">치우기</button>
+      <button type="button" class="park-selbar-btn is-close" id="parkSelClose" aria-label="선택 닫기">✕</button>
+    </div>
+
+    <!-- 하단 탭별 시트 -->
+    <section class="park-sheet" id="parkSheet" aria-live="polite" hidden>
+      <div class="park-sheet-inner" id="parkSheetInner"></div>
+    </section>
+
+    <nav class="park-tabs" aria-label="미니파크 꾸미기">
+      <button type="button" class="park-tab is-active" data-park-tab="walk" role="tab" aria-selected="true">
+        <span class="park-tab-ico" aria-hidden="true">🚶</span><span class="park-tab-label">걷기</span>
+      </button>
+      <button type="button" class="park-tab" data-park-tab="furniture" role="tab" aria-selected="false">
+        <span class="park-tab-ico" aria-hidden="true">🪑</span><span class="park-tab-label">가구</span>
+      </button>
+      <button type="button" class="park-tab" data-park-tab="wardrobe" role="tab" aria-selected="false">
+        <span class="park-tab-ico" aria-hidden="true">👒</span><span class="park-tab-label">옷장</span>
+      </button>
+      <button type="button" class="park-tab" data-park-tab="mannequin" role="tab" aria-selected="false">
+        <span class="park-tab-ico" aria-hidden="true">🪆</span><span class="park-tab-label">마네킹</span>
+      </button>
+    </nav>
+
+    <!-- WebGL을 쓸 수 없을 때만 보이는 안내 -->
+    <div class="park-fallback" id="parkFallback" hidden>
+      <strong>지금은 3D 미니파크를 띄울 수 없어요.</strong>
+      <span>WebGL을 지원하는 브라우저에서 다시 열어 주세요.</span>
+    </div>
+  </div>
+
+  <script src="assets/world3d/v1/three.min.js"></script>
+  <script src="park-preview.js?v=park-preview-v1-2027-01-01-1" defer></script>
+</body>
+</html>

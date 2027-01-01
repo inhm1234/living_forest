@@ -71,6 +71,22 @@ EOF
 if grep -q '/app' "$DIST_DIR/sitemap.xml"; then
   fail "noindex /app must not be listed in sitemap.xml"
 fi
+
+# ?parkPreview=1 미니파크 미리보기(2027-01-01): 별도 체험 페이지 — noindex · sitemap 미포함 · GA4/Supabase 없음.
+for parkAsset in park-preview.html park-preview.css park-preview.js assets/world3d/v1/character_traveler.webp assets/world3d/v1/three.min.js; do
+  [[ -f "$DIST_DIR/$parkAsset" ]] || fail "park preview asset is missing: $parkAsset"
+done
+grep -q 'name="robots" content="noindex, nofollow, noarchive"' "$DIST_DIR/park-preview.html" || fail "park-preview.html must carry a noindex robots meta"
+if grep -q '/park-preview' "$DIST_DIR/sitemap.xml"; then
+  fail "noindex park-preview must not be listed in sitemap.xml"
+fi
+grep -q 'park-preview.html' "$DIST_DIR/app.html" || fail "app.html must route ?parkPreview=1 to park-preview.html"
+if grep -q 'googletagmanager\|supabase' "$DIST_DIR/park-preview.html"; then
+  fail "park-preview.html must not load GA4 or Supabase"
+fi
+if grep -q 'supabase' "$DIST_DIR/park-preview.js"; then
+  fail "park-preview.js must not call Supabase"
+fi
 python3 - "$DIST_DIR/sitemap.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET
 ns = {'s': 'http://www.sitemaps.org/schemas/sitemap/0.9'}
@@ -139,6 +155,11 @@ PY
 # 모두의 숲 3D 빌보드(1단계 ?world3d=1 숨김 모드) 번들이 배포 산출물에 함께 실렸는지 확인합니다.
 for f in world3d-boot.js forest-world-3d.js forest-world-3d-anchors.js forest-world-3d.css assets/world3d/v1/three.min.js assets/world3d/v2/tree_01.webp assets/world3d/v2/tree_14.webp assets/world3d/v2/tree_meta.json; do
   [[ -f "$DIST_DIR/$f" ]] || fail "world3d bundle missing: $f"
+done
+
+# ?parkPreview=1 미니파크가 재활용하는 수채화 가구 10종과 여행자 캐릭터가 함께 실렸는지 확인합니다.
+for f in assets/world3d/v1/character_traveler.webp assets/decorations/shop-pinecone-candle-wc.webp assets/decorations/shop-watering-can-wc.webp assets/decorations/shop-bird-bath-wc.webp assets/decorations/shop-swing-bench-wc.webp assets/decorations/shop-birch-tea-table-wc.webp assets/decorations/shop-straw-parasol-wc.webp assets/decorations/shop-rope-hammock-wc.webp assets/decorations/shop-moss-arch-gate-wc.webp assets/decorations/shop-pond-bridge-wc.webp assets/decorations/shop-glass-greenhouse-wc.webp; do
+  [[ -f "$DIST_DIR/$f" ]] || fail "park preview source asset missing: $f"
 done
 
 printf 'Production artifact verification passed.\n'

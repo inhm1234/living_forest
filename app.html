@@ -1,6 +1,18 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+  <script>
+    // ?parkPreview=1 미니파크 융합 프로토타입(2027-01-01): DB 쓰기·통계 없는 별도 체험 페이지로만 바로 넘깁니다.
+    // 이 파라미터가 없으면 아무 일도 하지 않아 일반 방문자 경로는 그대로입니다.
+    (function () {
+      try {
+        var q = new URLSearchParams(window.location.search);
+        if (q.get("parkPreview") === "1" && !/park-preview\.html$/.test(window.location.pathname)) {
+          window.location.replace("park-preview.html" + window.location.search + window.location.hash);
+        }
+      } catch (e) { /* 주소 해석이 막히면 기존 화면 그대로 */ }
+    })();
+  </script>
   <script src="todayforest-error-monitor.js?v=sentry-errors-v1" defer></script>
   <script src="qa-access.js?v=qa-access-v3"></script>
   <!-- Production mirror of dev/garden-login-test v19 (v20 release) -->

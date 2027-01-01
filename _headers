@@ -38,6 +38,10 @@
   X-Robots-Tag: noindex, nofollow, noarchive
 /app.html
   X-Robots-Tag: noindex, nofollow, noarchive
+/park-preview
+  X-Robots-Tag: noindex, nofollow, noarchive
+/park-preview.html
+  X-Robots-Tag: noindex, nofollow, noarchive
 
 # --- Cache policy ----------------------------------------------------------
 # HTML entry points (/, /app, /guide, ...), root CSS/JS referenced with ?v=
