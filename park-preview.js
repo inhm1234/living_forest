@@ -107,11 +107,11 @@
   var FURN_BY_KEY = {};
   FURNITURE.forEach(function (f) { FURN_BY_KEY[f.key] = f; });
 
-  /* 가구별 상호작용 (퍼피레드 감성: 걷기 → 앉기/타기/쉬기 + 말풍선 + 하트) */
+  /* 가구별 상호작용 (퍼피레드 감성: 걷기 → 진짜 올라앉기/타기/쉬기 + 가구 같이 흔들기 + 말풍선 + 하트) */
   var FURN_INTERACT = {
-    swing_bench: { label: "그네 타기", ox: 0, oz: 0.34, sway: true, lines: ["그네 바람 너무 시원해~", "살랑살랑 기분 좋다!"] },
-    birch_tea_table: { label: "차 마시기", ox: -0.45, oz: 0.32, sway: false, lines: ["따뜻한 차 한 잔 어때?", "향긋해서 좋다~"] },
-    rope_hammock: { label: "누워 쉬기", ox: 0, oz: 0.32, sway: true, lines: ["여기서 낮잠 자야지~", "구름이 둥실둥실"] },
+    swing_bench: { label: "그네 타기", ox: 0, oz: 0.10, seatY: 0.24, sit: true, sway: true, swayAmp: 0.14, lines: ["그네 바람 너무 시원해~", "살랑살랑 기분 좋다!"] },
+    birch_tea_table: { label: "차 마시기", ox: -0.44, oz: 0.08, seatY: 0.02, sit: true, sway: false, lines: ["따뜻한 차 한 잔 어때?", "향긋해서 좋다~"] },
+    rope_hammock: { label: "누워 쉬기", ox: 0, oz: 0.10, seatY: 0.20, sit: true, sway: true, swayAmp: 0.08, lines: ["여기서 낮잠 자야지~", "구름이 둥실둥실"] },
     glass_greenhouse: { label: "온실 구경", ox: 0, oz: 0.72, sway: false, lines: ["유리 온실 안이 포근해!", "꽃향기 가득하다~"] },
     moss_arch_gate: { label: "지나가기", ox: 0, oz: 0.52, sway: false, lines: ["달빛 아치문 너무 예쁘다", "소원 하나 빌어 볼까?"] },
     pond_bridge: { label: "다리 건너기", ox: 0, oz: 0.42, sway: false, lines: ["연못 물이 반짝반짝!", "개구리도 있나?"] },
@@ -187,7 +187,7 @@
   /* 4.8등신 스무스 로우폴리 아바타 2종(v7 확정본 + v3 방향·보행 프레임)
    *  frames: front(기존 v7 정면 WebP) · back(v7 턴어라운드 뒷면) · side(측면) · side_walk_a(스트라이드) · side_walk_b(패싱)
    *  모든 좌표는 300×768 합성 캔버스 기준(발바닥 y=763 · 머리끝 y=4~7 · 좌우 중심 x=150). 측면 프레임은 모두 오른쪽을 향합니다(왼쪽 이동은 flip=-1). */
-  var FRAME_IDS = ["front", "front_walk_a", "front_walk_b", "back", "back_walk_a", "back_walk_b", "side", "side_walk_a", "side_walk_b"];
+  var FRAME_IDS = ["front", "front_walk_a", "front_walk_b", "back", "back_walk_a", "back_walk_b", "side", "side_walk_a", "side_walk_b", "sit"];
   var AVATARS = {
     girl: {
       name: "여아",
@@ -241,6 +241,13 @@
           hand: { x: 256, y: 440 },
           hat: { wreath: { x: 150, y: 47, s: 0.95 }, beret: { x: 150, y: 81, s: 1.0 }, straw: { x: 150, y: 61, s: 0.9 } },
           top: [[25, 205], [275, 205], [275, 418], [25, 418]],
+          collar: []
+        },
+        sit: {
+          src: "assets/park-preview/park-avatar-girl-v7-sit.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 252, y: 390 },
+          hat: { wreath: { x: 150, y: 215, s: 0.92 }, beret: { x: 150, y: 245, s: 0.96 }, straw: { x: 150, y: 228, s: 0.88 } },
+          top: [[20, 320], [280, 320], [280, 505], [20, 505]],
           collar: []
         },
         side: {
@@ -318,6 +325,13 @@
           hand: { x: 258, y: 450 },
           hat: { wreath: { x: 150, y: 53, s: 0.95 }, beret: { x: 150, y: 82, s: 1.0 }, straw: { x: 150, y: 61, s: 0.9 } },
           top: [[20, 140], [280, 140], [280, 418], [215, 418], [215, 432], [85, 432], [85, 418], [20, 418]],
+          collar: []
+        },
+        sit: {
+          src: "assets/park-preview/park-avatar-boy-v7-sit.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 250, y: 405 },
+          hat: { wreath: { x: 150, y: 218, s: 0.92 }, beret: { x: 150, y: 245, s: 0.96 }, straw: { x: 150, y: 228, s: 0.88 } },
+          top: [[20, 325], [280, 325], [280, 520], [20, 520]],
           collar: []
         },
         side: {
@@ -1134,7 +1148,7 @@
   var petBubbleEl, petBubbleTextEl, petBubbleVisible = false, petBubbleTimer = 0;
   var charBubbleEl, charBubbleTextEl, charHeartsEl, charBubbleVisible = false, charBubbleTimer = 0;
   var brandSubEl, selBarEl, selNameEl, selActBtn, selMoveBtn, selRemoveBtn, selCloseBtn, sheetEl, sheetInnerEl, tabsEl, mqBtnBound = false;
-  var pendingInteract = null, restingMode = null;
+  var pendingInteract = null, restingMode = null, restingItem = null;
 
   function updateBrandName() {
     if (brandSubEl) brandSubEl.textContent = state.parkName || "미니파크";
@@ -1372,8 +1386,13 @@
   function interactWithItem(item) {
     var def = FURN_INTERACT[item.k] || { label: "구경하기", ox: 0, oz: 0.45, sway: false, lines: ["여기 좋다~"] };
     var tp = clampPark(item.x + def.ox, item.z + def.oz, WALK_R);
+    if (restingItem && restingItem._mesh) {
+      restingItem._mesh.rotation.z = 0;
+      restingItem._mesh.position.x = restingItem.x;
+    }
     pendingInteract = { def: def, item: item };
     restingMode = null;
+    restingItem = null;
     setSelected(null);
     charState.tx = tp.x; charState.tz = tp.z; charState.moving = true;
     spawnRing(tp.x, tp.z, "#ffadc4", false);
@@ -1667,8 +1686,13 @@
   }
 
   function walkTo(x, z) {
+    if (restingItem && restingItem._mesh) {
+      restingItem._mesh.rotation.z = 0;
+      restingItem._mesh.position.x = restingItem.x;
+    }
     pendingInteract = null;
     restingMode = null;
+    restingItem = null;
     charState.tx = x; charState.tz = z;
     charState.moving = true;
     spawnRing(x, z, "#ffc94d", false);
@@ -1859,6 +1883,7 @@
         if (pendingInteract) {
           var pi = pendingInteract; pendingInteract = null;
           restingMode = pi.def;
+          restingItem = pi.item;
           cs.hop = 1;
           var line = pi.def.lines[Math.floor(Math.random() * pi.def.lines.length)];
           showCharBubble(line, true);
@@ -1894,27 +1919,42 @@
       }
     }
     if (!cs.moving) {
-      /* 정지: 0.3초 동안 보던 방향(측면 idle·뒷모습)을 유지한 뒤 부드럽게 정면 미소로 */
-      cs.idleT += dt;
-      if (cs.dir === "side") {
-        if (cs.idleT < 0.3) frame = "side";
-        else { frame = "front"; cs.dir = "front"; cs.flip = 1; cs.stepPhase = 0; cs.stepIdx = 0; }
-      } else if (cs.dir === "back") {
-        if (cs.idleT < 0.3) frame = "back";
-        else { frame = "front"; cs.dir = "front"; }
-      } else frame = "front";
+      if (restingMode && restingMode.sit) {
+        frame = "sit";
+        cs.dir = "front";
+        cs.flip = 1;
+      } else {
+        /* 정지: 0.3초 동안 보던 방향(측면 idle·뒷모습)을 유지한 뒤 부드럽게 정면 미소로 */
+        cs.idleT += dt;
+        if (cs.dir === "side") {
+          if (cs.idleT < 0.3) frame = "side";
+          else { frame = "front"; cs.dir = "front"; cs.flip = 1; cs.stepPhase = 0; cs.stepIdx = 0; }
+        } else if (cs.dir === "back") {
+          if (cs.idleT < 0.3) frame = "back";
+          else { frame = "front"; cs.dir = "front"; }
+        } else frame = "front";
+      }
       cs.stepAcc = Math.min(cs.stepAcc, 0.2);
     }
     /* 종이인형 오뚜기 tilt 제거 — 앞/옆/뒤 전부 진짜 두 다리로 걷는 느낌만 살짝 */
-    var bob = 0, tilt = 0, sq = 1;
+    var bob = 0, tilt = 0, sq = 1, renderX = cs.x, renderZ = cs.z;
     if (cs.moving) {
       var sp = cs.stepPhase * Math.PI;
       bob = Math.abs(Math.sin(sp)) * 0.024;
       tilt = Math.sin(sp) * 0.010;
-    } else if (restingMode && restingMode.sway) {
-      /* 그네·해먹에서 살랑살랑 쉬는 모션 */
-      bob = 0.03 + Math.abs(Math.sin(timeNow * 2.4)) * 0.025;
-      tilt = Math.sin(timeNow * 2.4) * 0.055;
+    } else if (restingMode && restingMode.sway && restingItem) {
+      /* 진짜 그네/해먹 위에 올라앉아서 가구와 함께 좌우 진자 운동! */
+      var sw = Math.sin(timeNow * 2.5);
+      var amp = restingMode.swayAmp || 0.12;
+      renderX = cs.x + sw * amp;
+      bob = (restingMode.seatY || 0.22) + (sw * sw) * 0.09;
+      tilt = -sw * 0.075;
+      if (restingItem._mesh) {
+        restingItem._mesh.position.x = restingItem.x + sw * (amp * 0.55);
+        restingItem._mesh.rotation.z = -sw * 0.055;
+      }
+    } else if (restingMode && restingMode.sit) {
+      bob = (restingMode.seatY || 0.02) + Math.sin(timeNow * 2.0) * 0.008;
     } else {
       bob = 0.010 + Math.sin(timeNow * 2.1) * 0.012;
     }
@@ -1928,7 +1968,7 @@
       cs.frameCur = frame;
     }
     if (charMesh) {
-      charMesh.position.set(cs.x, bob, cs.z);
+      charMesh.position.set(renderX, bob, renderZ);
       charMesh.scale.set(charBaseW * cs.flip, charBaseH * sq, 1);
       charMesh.rotation.z = tilt;
     }
