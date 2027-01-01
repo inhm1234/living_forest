@@ -173,7 +173,7 @@
   /* 4.8등신 스무스 로우폴리 아바타 2종(v7 확정본 + v3 방향·보행 프레임)
    *  frames: front(기존 v7 정면 WebP) · back(v7 턴어라운드 뒷면) · side(측면) · side_walk_a(스트라이드) · side_walk_b(패싱)
    *  모든 좌표는 300×768 합성 캔버스 기준(발바닥 y=763 · 머리끝 y=4~7 · 좌우 중심 x=150). 측면 프레임은 모두 오른쪽을 향합니다(왼쪽 이동은 flip=-1). */
-  var FRAME_IDS = ["front", "back", "side", "side_walk_a", "side_walk_b"];
+  var FRAME_IDS = ["front", "front_walk_a", "front_walk_b", "back", "back_walk_a", "back_walk_b", "side", "side_walk_a", "side_walk_b"];
   var AVATARS = {
     girl: {
       name: "여아",
@@ -194,8 +194,36 @@
           top: [[28.5, 170], [271.5, 170], [271.5, 404], [218.5, 404], [216.5, 426], [88.5, 426], [86.5, 404], [28.5, 404]],
           collar: []
         },
+        front_walk_a: {
+          src: "assets/park-preview/park-avatar-girl-v7-front-walk-a.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 250, y: 430 },
+          hat: { wreath: { x: 150.5, y: 44, s: 0.95 }, beret: { x: 150.5, y: 78, s: 1.0 }, straw: { x: 150.5, y: 58, s: 0.9 } },
+          top: [[25, 170], [275, 170], [275, 410], [25, 410]],
+          collar: []
+        },
+        front_walk_b: {
+          src: "assets/park-preview/park-avatar-girl-v7-front-walk-b.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 250, y: 430 },
+          hat: { wreath: { x: 150.5, y: 44, s: 0.95 }, beret: { x: 150.5, y: 78, s: 1.0 }, straw: { x: 150.5, y: 58, s: 0.9 } },
+          top: [[25, 170], [275, 170], [275, 410], [25, 410]],
+          collar: []
+        },
         back: {
           src: "assets/park-preview/park-avatar-girl-v7-back.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 256, y: 440 },
+          hat: { wreath: { x: 150, y: 47, s: 0.95 }, beret: { x: 150, y: 81, s: 1.0 }, straw: { x: 150, y: 61, s: 0.9 } },
+          top: [[25, 205], [275, 205], [275, 418], [25, 418]],
+          collar: []
+        },
+        back_walk_a: {
+          src: "assets/park-preview/park-avatar-girl-v7-back-walk-a.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 256, y: 440 },
+          hat: { wreath: { x: 150, y: 47, s: 0.95 }, beret: { x: 150, y: 81, s: 1.0 }, straw: { x: 150, y: 61, s: 0.9 } },
+          top: [[25, 205], [275, 205], [275, 418], [25, 418]],
+          collar: []
+        },
+        back_walk_b: {
+          src: "assets/park-preview/park-avatar-girl-v7-back-walk-b.webp", w: 300, h: 768, ox: 0,
           hand: { x: 256, y: 440 },
           hat: { wreath: { x: 150, y: 47, s: 0.95 }, beret: { x: 150, y: 81, s: 1.0 }, straw: { x: 150, y: 61, s: 0.9 } },
           top: [[25, 205], [275, 205], [275, 418], [25, 418]],
@@ -243,8 +271,36 @@
           top: [[32.5, 172], [267.5, 172], [267.5, 440], [222.5, 440], [220.5, 420], [84.5, 420], [82.5, 438], [32.5, 438]],
           collar: [[128.5, 164], [178.5, 164], [180.5, 206], [168.5, 236], [156.5, 250], [148.5, 250], [138.5, 236], [126.5, 206]]
         },
+        front_walk_a: {
+          src: "assets/park-preview/park-avatar-boy-v7-front-walk-a.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 245, y: 425 },
+          hat: { wreath: { x: 149.5, y: 50, s: 0.95 }, beret: { x: 149.5, y: 79, s: 1.0 }, straw: { x: 149.5, y: 58, s: 0.9 } },
+          top: [[25, 172], [275, 172], [275, 430], [25, 430]],
+          collar: [[128.5, 164], [178.5, 164], [180.5, 206], [168.5, 236], [156.5, 250], [148.5, 250], [138.5, 236], [126.5, 206]]
+        },
+        front_walk_b: {
+          src: "assets/park-preview/park-avatar-boy-v7-front-walk-b.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 245, y: 425 },
+          hat: { wreath: { x: 149.5, y: 50, s: 0.95 }, beret: { x: 149.5, y: 79, s: 1.0 }, straw: { x: 149.5, y: 58, s: 0.9 } },
+          top: [[25, 172], [275, 172], [275, 430], [25, 430]],
+          collar: [[128.5, 164], [178.5, 164], [180.5, 206], [168.5, 236], [156.5, 250], [148.5, 250], [138.5, 236], [126.5, 206]]
+        },
         back: {
           src: "assets/park-preview/park-avatar-boy-v7-back.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 258, y: 450 },
+          hat: { wreath: { x: 150, y: 53, s: 0.95 }, beret: { x: 150, y: 82, s: 1.0 }, straw: { x: 150, y: 61, s: 0.9 } },
+          top: [[20, 140], [280, 140], [280, 418], [215, 418], [215, 432], [85, 432], [85, 418], [20, 418]],
+          collar: []
+        },
+        back_walk_a: {
+          src: "assets/park-preview/park-avatar-boy-v7-back-walk-a.webp", w: 300, h: 768, ox: 0,
+          hand: { x: 258, y: 450 },
+          hat: { wreath: { x: 150, y: 53, s: 0.95 }, beret: { x: 150, y: 82, s: 1.0 }, straw: { x: 150, y: 61, s: 0.9 } },
+          top: [[20, 140], [280, 140], [280, 418], [215, 418], [215, 432], [85, 432], [85, 418], [20, 418]],
+          collar: []
+        },
+        back_walk_b: {
+          src: "assets/park-preview/park-avatar-boy-v7-back-walk-b.webp", w: 300, h: 768, ox: 0,
           hand: { x: 258, y: 450 },
           hat: { wreath: { x: 150, y: 53, s: 0.95 }, beret: { x: 150, y: 82, s: 1.0 }, straw: { x: 150, y: 61, s: 0.9 } },
           top: [[20, 140], [280, 140], [280, 418], [215, 418], [215, 432], [85, 432], [85, 418], [20, 418]],
@@ -1646,37 +1702,27 @@
         cs.z += uz * step;
         cs.idleT = 0;
         var adx = Math.abs(ux), adz = Math.abs(uz);
+        cs.stepPhase += step / SIDE_STEP_LEN;
+        var si = Math.floor(cs.stepPhase);
+        if (si !== cs.stepIdx) {
+          cs.stepIdx = si;
+          spawnFoot(cs.x - (si % 2 ? 0.10 : -0.10) * cs.flip, cs.z + 0.05, cs.flip);
+        }
         if (adx >= adz * 0.55) {
           /* 좌/우 이동: 측면 2프레임(스트라이드 ↔ 패싱)으로 두 다리가 교차하며 걷기 */
           cs.dir = "side";
           cs.flip = ux < 0 ? -1 : 1;
-          cs.stepPhase += step / SIDE_STEP_LEN;
-          var si = Math.floor(cs.stepPhase);
-          if (si !== cs.stepIdx) {
-            cs.stepIdx = si;
-            spawnFoot(cs.x - (si % 2 ? 0.10 : -0.10) * cs.flip, cs.z + 0.05, cs.flip);
-          }
           frame = (si % 2 === 0) ? "side_walk_a" : "side_walk_b";
         } else if (uz < 0) {
-          /* 위로(멀어짐): 뒷모습으로 걸어가기 */
+          /* 위로(멀어짐): 뒷모습 왼발/오른발 교차 걷기 */
           cs.dir = "back";
           cs.flip = 1;
-          cs.phase += dt * 10.2;
-          frame = "back";
+          frame = (si % 2 === 0) ? "back_walk_a" : "back_walk_b";
         } else {
-          /* 아래로(다가옴): 정면 */
+          /* 아래로(다가옴): 앞모습 왼발/오른발 교차 걷기 */
           cs.dir = "front";
-          if (ux < -0.04) cs.flip = -1; else if (ux > 0.04) cs.flip = 1;
-          cs.phase += dt * 10.2;
-          frame = "front";
-        }
-        if (cs.dir !== "side") {
-          cs.stepAcc += step;
-          if (cs.stepAcc >= 0.42) {
-            cs.stepAcc = 0;
-            var sideSign = (cs.phase % (Math.PI * 2)) < Math.PI ? 1 : -1;
-            spawnFoot(cs.x + sideSign * 0.09 * cs.flip, cs.z + 0.05, cs.flip);
-          }
+          cs.flip = 1;
+          frame = (si % 2 === 0) ? "front_walk_a" : "front_walk_b";
         }
       }
     }
@@ -1692,16 +1738,12 @@
       } else frame = "front";
       cs.stepAcc = Math.min(cs.stepAcc, 0.2);
     }
-    /* 종이인형 오뚜기 tilt 제거 — 진짜 두 다리로 걷는 느낌만 살짝(미세 바운스·미세 sway) */
+    /* 종이인형 오뚜기 tilt 제거 — 앞/옆/뒤 전부 진짜 두 다리로 걷는 느낌만 살짝 */
     var bob = 0, tilt = 0, sq = 1;
-    if (cs.moving && cs.dir === "side") {
+    if (cs.moving) {
       var sp = cs.stepPhase * Math.PI;
-      bob = Math.abs(Math.sin(sp)) * 0.026;
-      tilt = Math.sin(sp) * 0.012;
-    } else if (cs.moving) {
-      bob = Math.abs(Math.sin(cs.phase)) * 0.032;
-      tilt = cs.dir === "back" ? Math.sin(cs.phase) * 0.022 : Math.sin(cs.phase) * 0.018;
-      sq = 1 + Math.sin(cs.phase * 2) * 0.007;
+      bob = Math.abs(Math.sin(sp)) * 0.024;
+      tilt = Math.sin(sp) * 0.010;
     } else {
       bob = 0.010 + Math.sin(timeNow * 2.1) * 0.012;
     }
