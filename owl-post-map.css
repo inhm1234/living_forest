@@ -1266,3 +1266,10 @@
 #gardenStage[data-mailbox-skin="moon"] [aria-label*="우체통"] img {
   filter: drop-shadow(0 0 8px rgba(164, 206, 255, 0.72));
 }
+
+.garden-land-dialog .owl-map-close,
+.mailbox-hub-dialog .owl-map-close {
+  color: #3f362c;
+  background: rgba(114, 102, 82, 0.14);
+  border: 1px solid rgba(114, 102, 82, 0.22);
+}

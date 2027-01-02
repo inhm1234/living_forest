@@ -10290,11 +10290,24 @@ async function submitSpecialForestFriendPreviewLetter() {
     const journey = {
       key: carrier.key,
       recipientName: result.recipient_nickname || recipientName,
+      title,
       sentAt: result.sent_at || new Date().toISOString(),
       availableAt: result.available_at,
       returnAt: result.return_at,
       letterId: result.letter_id || "",
     };
+
+    state.sentLetters = [{
+      id: journey.letterId || `special-${Date.now()}`,
+      to: journey.recipientName,
+      title,
+      deliveryKind: carrier.key,
+      sentAt: journey.sentAt,
+      availableAt: journey.availableAt,
+      readAt: null,
+      isSpecialFriend: true,
+    }, ...(state.sentLetters || [])];
+    window.__todayForestSentLetters = state.sentLetters;
 
     // 상상둥의 작업실 포인트 연동: 특별친구 편지 저장 성공 직후 forest_letter(+5P) 적립을 알린다.
     window.dispatchEvent(new CustomEvent("todayforest:garden-letter-sent", {

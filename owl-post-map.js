@@ -1285,11 +1285,55 @@
     return Math.max(0.05, Math.min(72, Math.round(hours * 100) / 100));
   }
 
+  function normalizeCarrierKind(rawKind) {
+    const k = String(rawKind || "").toLowerCase();
+    if (k.includes("unicorn")) return "unicorn";
+    if (CARRIERS[k]) return k;
+    return "owl";
+  }
+
+  function recordActiveSpecialJourney(journey) {
+    if (!journey || !journey.availableAt) return;
+    try {
+      const list = JSON.parse(localStorage.getItem("todayforest_active_special_mail_v1") || "[]");
+      const next = [
+        {
+          id: journey.letterId || `special-${Date.now()}`,
+          to: journey.recipientName || "친구",
+          title: journey.title || "유니콘이 전하는 마음 편지",
+          deliveryKind: normalizeCarrierKind(journey.key || "unicorn"),
+          sentAt: journey.sentAt || new Date().toISOString(),
+          availableAt: journey.availableAt,
+          readAt: null,
+        },
+        ...(Array.isArray(list) ? list : []).filter((x) => x && x.id !== journey.letterId),
+      ].slice(0, 10);
+      localStorage.setItem("todayforest_active_special_mail_v1", JSON.stringify(next));
+    } catch (_) {}
+  }
+
+  window.addEventListener("todayforest:special-friend-letter-started", (e) => {
+    if (e && e.detail) recordActiveSpecialJourney(e.detail);
+  });
+
   function getInFlightSentLetters() {
-    const list = Array.isArray(window.__todayForestSentLetters) ? window.__todayForestSentLetters : [];
+    const mem = Array.isArray(window.__todayForestSentLetters) ? window.__todayForestSentLetters : [];
+    let special = [];
+    try {
+      const parsed = JSON.parse(localStorage.getItem("todayforest_active_special_mail_v1") || "[]");
+      if (Array.isArray(parsed)) special = parsed;
+    } catch (_) {}
+    const seen = new Set();
+    const combined = [...mem, ...special].filter((l) => {
+      if (!l) return false;
+      const key = l.id || `${l.to}:${l.sentAt}:${l.availableAt}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
     const now = Date.now();
-    return list.filter((l) => {
-      if (!l || l.readAt) return false;
+    return combined.filter((l) => {
+      if (l.readAt) return false;
       const avail = Date.parse(l.availableAt || "");
       return Number.isFinite(avail) && avail > now;
     });
@@ -1377,7 +1421,8 @@
         const list = document.createElement("div");
         list.className = "garden-land-list";
         letters.forEach((l) => {
-          const c = CARRIERS[l.deliveryKind] || CARRIERS.owl;
+          const normKind = normalizeCarrierKind(l.deliveryKind);
+          const c = CARRIERS[normKind] || CARRIERS.owl;
           const sentMs = Date.parse(l.sentAt || "") || Date.now();
           const availMs = Date.parse(l.availableAt || "") || (Date.now() + 3600000);
           const pct = Math.max(0.02, Math.min(0.99, (Date.now() - sentMs) / Math.max(1, availMs - sentMs)));
@@ -1410,7 +1455,7 @@
           trackBtn.addEventListener("click", () => {
             modal.remove();
             openMapModal({
-              kind: l.deliveryKind || "owl",
+              kind: normKind,
               toName: l.to || "친구",
               progress: pct,
               demo: false,
