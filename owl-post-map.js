@@ -1202,6 +1202,15 @@
     }
   }
 
+  function hasExplicitHomeRegion() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(REGION_KEY) || "{}");
+      return Boolean(parsed && parsed.homeId && REGION_MAP[parsed.homeId]);
+    } catch {
+      return false;
+    }
+  }
+
   function saveHomeRegion(regionId) {
     if (!REGION_MAP[regionId]) return;
     const store = loadRegions();
@@ -1656,6 +1665,7 @@
     playGardenMailboxDelivery,
     estimateDeliveryHours,
     computeRealDeliveryHours,
+    hasExplicitHomeRegion,
     openGardenLandModal,
     applyGardenLandTier,
     applyMailboxSkin,

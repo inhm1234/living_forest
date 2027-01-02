@@ -10433,6 +10433,11 @@ async function sendGardenLetter(event) {
 
   const selectedFriend = (state.friends || []).find((friend) => friend.id === selectedLetterRecipientId);
   const isDevTestFriend = Boolean(selectedFriend?.isDevTest);
+  if (!isDevTestFriend && window.TodayForestOwlPost && typeof window.TodayForestOwlPost.hasExplicitHomeRegion === "function" && !window.TodayForestOwlPost.hasExplicitHomeRegion()) {
+    showToast("편지를 보내기 전에 내 숲 지역(시·군)을 먼저 골라 주세요. 동·호수는 저장하지 않아요.");
+    window.TodayForestOwlPost.openMailboxHub?.("region");
+    return;
+  }
   const submitButton = els.letterForm.querySelector('button[type="submit"]');
   const originalText = submitButton.textContent;
 

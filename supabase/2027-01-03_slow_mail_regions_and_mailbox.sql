@@ -2,7 +2,7 @@
 -- Supabase SQL Editor에서 1회 실행해 주세요. (재실행 안전 / idempotent)
 
 alter table public.garden_profiles
-  add column if not exists home_region_id text not null default 'siheung';
+  add column if not exists home_region_id text;
 
 alter table public.garden_profiles
   add column if not exists mailbox_skin text not null default 'wood';
@@ -32,17 +32,17 @@ declare
   v_skin text;
 begin
   if v_uid is null then
-    return jsonb_build_object('home_region_id', 'siheung', 'mailbox_skin', 'wood');
+    return jsonb_build_object('home_region_id', null, 'mailbox_skin', 'wood');
   end if;
 
-  select coalesce(p.home_region_id, 'siheung'),
+  select p.home_region_id,
          coalesce(p.mailbox_skin, 'wood')
     into v_home, v_skin
     from public.garden_profiles p
    where p.id = v_uid;
 
   return jsonb_build_object(
-    'home_region_id', coalesce(v_home, 'siheung'),
+    'home_region_id', v_home,
     'mailbox_skin', coalesce(v_skin, 'wood')
   );
 end;
