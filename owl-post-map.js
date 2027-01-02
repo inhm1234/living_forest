@@ -675,10 +675,12 @@
               if (!leafletEl || leafletEl.classList.contains("hidden")) return;
               if (!leafletMap) {
                 leafletMap = L.map(leafletEl, {
-                  zoomControl: true,
-                  attributionControl: true,
+                  zoomControl: false,
+                  attributionControl: false,
                   scrollWheelZoom: true,
                 }).setView([36.3, 127.8], 7);
+                L.control.zoom({ position: "bottomleft" }).addTo(leafletMap);
+                L.control.attribution({ position: "bottomright", prefix: false }).addTo(leafletMap);
                 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
                   maxZoom: 16,
                   minZoom: 6,
@@ -1000,13 +1002,222 @@
     }, 3400);
   }
 
+  // === 정원 땅 넓히기 (병행: 기록 일수 OR 숲콩 · 기존 390x540 좌표 불변 가로 확장) ===
+  const GARDEN_LAND_TIER_KEY = "todayforest_garden_tier_v1";
+  const GARDEN_LAND_TIERS = [
+    { tier: 1, name: "1단계 · 기본 정원", widthLabel: "390px (1.0×)", mult: 1.0, reqDays: 0, reqBeans: 0, desc: "한 화면에 아담하게 담긴 기본 정원" },
+    { tier: 2, name: "2단계 · 옆 들판", widthLabel: "585px (1.5×)", mult: 1.5, reqDays: 14, reqBeans: 300, desc: "좌우 들판이 +50% 넓어져 벤치·들꽃 공간이 넉넉해져요" },
+    { tier: 3, name: "3단계 · 넓은 숲", widthLabel: "780px (2.0×)", mult: 2.0, reqDays: 30, reqBeans: 700, desc: "우체통·연못·휴식 구역을 시원하게 나눌 수 있어요" },
+  ];
+
+  function readGardenStats() {
+    let days = 0;
+    let beans = 0;
+    const summaryText = document.querySelector(".garden-summary, #gardenOwnerName, [aria-label='내 정원 요약']")?.textContent || "";
+    const dm = summaryText.match(/(\d+)\s*일/);
+    if (dm) days = Number(dm[1]) || 0;
+    const beanBtn = document.querySelector("[aria-label*='보유 숲콩']");
+    if (beanBtn) {
+      const bm = (beanBtn.getAttribute("aria-label") || beanBtn.textContent || "").match(/(\d+)/);
+      if (bm) beans = Number(bm[1]) || 0;
+    }
+    return { days, beans };
+  }
+
+  function getSavedGardenTier() {
+    try {
+      const v = Number(localStorage.getItem(GARDEN_LAND_TIER_KEY) || "1");
+      return v === 2 || v === 3 ? v : 1;
+    } catch (_) {
+      return 1;
+    }
+  }
+
+  function setSavedGardenTier(tier) {
+    try {
+      localStorage.setItem(GARDEN_LAND_TIER_KEY, String(tier));
+    } catch (_) {
+      // ignore storage failure
+    }
+  }
+
+  function applyGardenLandTier(tier, panValue) {
+    const stage = document.getElementById("gardenStage");
+    if (!stage) return;
+    const safeTier = tier === 2 || tier === 3 ? tier : 1;
+    const info = GARDEN_LAND_TIERS[safeTier - 1];
+    stage.dataset.gardenTier = String(safeTier);
+    stage.style.setProperty("--garden-land-mult", String(info.mult));
+    const maxPanPct = safeTier === 3 ? 28 : safeTier === 2 ? 16 : 0;
+    const clampedPan = Math.max(-maxPanPct, Math.min(maxPanPct, typeof panValue === "number" ? panValue : 0));
+    stage.style.setProperty("--garden-pan-x", `${clampedPan}%`);
+
+    const btn = document.getElementById("expandGardenLandBtn");
+    if (btn) {
+      btn.textContent = safeTier === 1 ? "땅 넓히기 +" : `정원 ${info.mult.toFixed(1)}× · ${info.widthLabel.split(" ")[0]}`;
+    }
+
+    let panBar = document.getElementById("gardenLandPanBar");
+    if (safeTier >= 2) {
+      if (!panBar) {
+        panBar = document.createElement("div");
+        panBar.id = "gardenLandPanBar";
+        panBar.className = "garden-land-pan-bar";
+        panBar.setAttribute("role", "group");
+        panBar.setAttribute("aria-label", "넓힌 정원 둘러보기");
+
+        const mkBtn = (label, dir) => {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "garden-land-pan-btn";
+          b.textContent = label;
+          b.dataset.panDir = dir;
+          b.addEventListener("click", () => {
+            const curTier = getSavedGardenTier();
+            const curMax = curTier === 3 ? 28 : curTier === 2 ? 16 : 0;
+            const next = dir === "left" ? curMax : dir === "right" ? -curMax : 0;
+            applyGardenLandTier(curTier, next);
+            panBar.querySelectorAll(".garden-land-pan-btn").forEach((el) => {
+              el.classList.toggle("is-active", el === b);
+            });
+          });
+          return b;
+        };
+        panBar.append(mkBtn("◀ 왼쪽 들판", "left"), mkBtn("가운데", "center"), mkBtn("오른쪽 들판 ▶", "right"));
+        stage.appendChild(panBar);
+      }
+      panBar.hidden = false;
+      const activeDir = clampedPan > 0 ? "left" : clampedPan < 0 ? "right" : "center";
+      panBar.querySelectorAll(".garden-land-pan-btn").forEach((el) => {
+        el.classList.toggle("is-active", el.dataset.panDir === activeDir);
+      });
+    } else if (panBar) {
+      panBar.hidden = true;
+    }
+  }
+
+  function openGardenLandModal() {
+    let modal = document.getElementById("gardenLandModal");
+    if (modal) modal.remove();
+
+    const stats = readGardenStats();
+    const currentTier = getSavedGardenTier();
+
+    modal = document.createElement("div");
+    modal.id = "gardenLandModal";
+    modal.className = "owl-map-backdrop";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "정원 땅 넓히기");
+
+    const dialog = document.createElement("div");
+    dialog.className = "garden-land-dialog";
+
+    const head = document.createElement("div");
+    head.className = "owl-map-head";
+    const h3 = document.createElement("h3");
+    h3.textContent = "🌿 정원 땅 넓히기";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "owl-map-close";
+    closeBtn.textContent = "×";
+    closeBtn.setAttribute("aria-label", "닫기");
+    closeBtn.addEventListener("click", () => modal.remove());
+    head.append(h3, closeBtn);
+
+    const status = document.createElement("p");
+    status.className = "garden-land-stats";
+    status.textContent = `내 기록 ${stats.days}일 · 보유 숲콩 ${stats.beans}개 (둘 중 하나만 채워도 해금!)`;
+
+    const list = document.createElement("div");
+    list.className = "garden-land-list";
+
+    GARDEN_LAND_TIERS.forEach((item) => {
+      const unlocked = item.tier === 1 || stats.days >= item.reqDays || stats.beans >= item.reqBeans;
+      const isSelected = currentTier === item.tier;
+      const card = document.createElement("div");
+      card.className = "garden-land-tier-card" + (isSelected ? " is-selected" : "");
+
+      const top = document.createElement("div");
+      top.className = "garden-land-tier-top";
+      const nameEl = document.createElement("strong");
+      nameEl.textContent = item.name;
+      const widthEl = document.createElement("span");
+      widthEl.className = "garden-land-tier-badge";
+      widthEl.textContent = item.widthLabel;
+      top.append(nameEl, widthEl);
+
+      const descEl = document.createElement("p");
+      descEl.className = "garden-land-tier-desc";
+      descEl.textContent = item.desc;
+
+      const foot = document.createElement("div");
+      foot.className = "garden-land-tier-foot";
+      const reqEl = document.createElement("small");
+      reqEl.textContent = item.tier === 1 ? "기본 제공" : `기록 ${item.reqDays}일 또는 숲콩 ${item.reqBeans}개`;
+
+      const actionBtn = document.createElement("button");
+      actionBtn.type = "button";
+      actionBtn.className = "garden-land-apply-btn" + (isSelected ? " is-active" : "");
+      if (isSelected) {
+        actionBtn.textContent = "적용 중";
+        actionBtn.disabled = true;
+      } else if (unlocked) {
+        actionBtn.textContent = "이 크기로 전환";
+        actionBtn.addEventListener("click", () => {
+          setSavedGardenTier(item.tier);
+          applyGardenLandTier(item.tier, 0);
+          modal.remove();
+        });
+      } else {
+        actionBtn.textContent = "미리보기";
+        actionBtn.addEventListener("click", () => {
+          setSavedGardenTier(item.tier);
+          applyGardenLandTier(item.tier, 0);
+          modal.remove();
+        });
+      }
+      foot.append(reqEl, actionBtn);
+      card.append(top, descEl, foot);
+      list.appendChild(card);
+    });
+
+    const note = document.createElement("p");
+    note.className = "garden-land-note";
+    note.textContent = "기존 장식·나무·우체통 위치는 가운데 기본 영역(390px)에 그대로 안전하게 유지돼요.";
+
+    dialog.append(head, status, list, note);
+    modal.appendChild(dialog);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.remove();
+    });
+    document.body.appendChild(modal);
+  }
+
+  function initGardenLandExpansion() {
+    applyGardenLandTier(getSavedGardenTier(), 0);
+    const btn = document.getElementById("expandGardenLandBtn");
+    if (btn && !btn.dataset.landBound) {
+      btn.dataset.landBound = "1";
+      btn.addEventListener("click", openGardenLandModal);
+    }
+  }
+
   window.TodayForestOwlPost = {
     openMapModal,
     playGardenMailboxDelivery,
     estimateDeliveryHours,
+    openGardenLandModal,
+    applyGardenLandTier,
     REGIONS,
     CARRIERS,
   };
+
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", initGardenLandExpansion, { once: true });
+  } else {
+    initGardenLandExpansion();
+  }
 
   document.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-owl-track-kind]");
