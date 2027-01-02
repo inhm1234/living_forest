@@ -4704,16 +4704,20 @@ function renderGardenDecorateSelectedAction(items) {
   const placedCount = selectedGroup?.placed.length || 1;
   const inventoryCount = selectedGroup?.inventory.length || 0;
 
+  const mandatory = isMandatoryMailboxItem(selected);
+  const zone = placementZoneForItemKey(selected.itemKey);
   action.hidden = false;
   action.innerHTML = `
     <span class="garden-decorate-selected-copy">
       <img src="${escapeAttr(catalogItem.asset)}" alt="" />
       <span>
-        <small>선택한 작은 것 · 정원 ${placedCount} · 보관 ${inventoryCount}</small>
+        <small>${mandatory ? "필수 고정 · 이동만 가능" : `선택한 작은 것 · 정원 ${placedCount} · 보관 ${inventoryCount}`} · ${escapeHTML(zone.label)}</small>
         <b>${escapeHTML(catalogItem.name)}</b>
       </span>
     </span>
-    <button type="button" data-decorate-store-item-id="${escapeAttr(selected.id)}">보관함에 넣기</button>
+    ${mandatory
+      ? `<button type="button" class="is-locked" disabled>보관 불가</button>`
+      : `<button type="button" data-decorate-store-item-id="${escapeAttr(selected.id)}">보관함에 넣기</button>`}
   `;
 }
 
@@ -7152,6 +7156,98 @@ function gardenDiscoveryHintCopy() {
   return { kicker: "오늘 숲에서 작은 것을 찾았어요", text: "반짝이는 곳을 눌러보세요" };
 }
 
+// 기본 우체통(필수 고정) 및 배치 구역 제한 (2027-01-02)
+const DEFAULT_MAILBOX_ID = "__default_forest_mailbox__";
+const DEFAULT_MAILBOX_POS_KEY = "todayforest_default_mailbox_pos_v1";
+const PLACEMENT_ZONES = Object.freeze({
+  ground: { label: "땅·풀밭 구역", minY: 54, maxY: 91 },
+  branch: { label: "나무·가지 구역", minY: 20, maxY: 64 },
+  sky: { label: "하늘·공중 구역", minY: 8, maxY: 48 },
+});
+const ITEM_PLACEMENT_ZONE = Object.freeze({
+  branch_letter: "branch",
+  forest_ribbon: "branch",
+  firefly_jar: "branch",
+});
+
+function placementZoneForItemKey(itemKey) {
+  const key = ITEM_PLACEMENT_ZONE[itemKey] || "ground";
+  return { key, ...PLACEMENT_ZONES[key] };
+}
+
+function isMandatoryMailboxItem(item) {
+  return Boolean(item && (item.isDefaultMailbox || item.itemKey === "crafted_forest_mailbox"));
+}
+
+function loadDefaultMailboxPosition() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(DEFAULT_MAILBOX_POS_KEY) || "null");
+    if (parsed && Number.isFinite(Number(parsed.x)) && Number.isFinite(Number(parsed.y))) {
+      return {
+        x: clamp(Number(parsed.x), 8, 92),
+        y: clamp(Number(parsed.y), PLACEMENT_ZONES.ground.minY, PLACEMENT_ZONES.ground.maxY),
+      };
+    }
+  } catch {}
+  return { x: 76, y: 74 };
+}
+
+function saveDefaultMailboxPosition(pos) {
+  if (!pos || !Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.y))) return;
+  try {
+    localStorage.setItem(
+      DEFAULT_MAILBOX_POS_KEY,
+      JSON.stringify({ x: roundedFoundItemPosition(pos.x), y: roundedFoundItemPosition(pos.y) })
+    );
+  } catch {}
+}
+
+function ensureZoneGuideOverlay() {
+  const world = els.gardenWorld;
+  if (!world) return null;
+  let el = world.querySelector("#gardenZoneOverlay");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "gardenZoneOverlay";
+    el.className = "garden-zone-overlay hidden";
+    world.appendChild(el);
+  }
+  return el;
+}
+
+function showZoneGuideForItem(itemKey) {
+  const overlay = ensureZoneGuideOverlay();
+  if (!overlay) return;
+  const zone = placementZoneForItemKey(itemKey);
+  overlay.style.top = `${zone.minY}%`;
+  overlay.style.height = `${zone.maxY - zone.minY}%`;
+  overlay.dataset.zone = zone.key;
+  overlay.innerHTML = `<span>${escapeHTML(zone.label)}에 놓을 수 있어요</span>`;
+  overlay.classList.remove("hidden");
+}
+
+function hideZoneGuideOverlay() {
+  const overlay = els.gardenWorld?.querySelector("#gardenZoneOverlay");
+  if (overlay) overlay.classList.add("hidden");
+}
+
+function defaultMailboxFallbackItem(existingItems) {
+  const hasPlacedMailbox = placedFoundItems(existingItems).some(
+    (entry) => entry.itemKey === "crafted_forest_mailbox"
+  );
+  if (hasPlacedMailbox) return null;
+  const pos = loadDefaultMailboxPosition();
+  return {
+    id: DEFAULT_MAILBOX_ID,
+    itemKey: "crafted_forest_mailbox",
+    placementSlot: "front_bed_right",
+    storageState: FOUND_ITEM_STORAGE.PLACED,
+    positionX: pos.x,
+    positionY: pos.y,
+    isDefaultMailbox: true,
+  };
+}
+
 function renderFoundItems() {
   if (!els.foundItemsLayer || !els.foundItemSparkle) return;
 
@@ -7162,18 +7258,22 @@ function renderFoundItems() {
   const letterGiftItems = isCleanAnimalPreview
     ? []
     : (window.TodayForestAnimalLetters?.getRewardFoundItems?.() || []);
-  const allFoundItems = isCleanAnimalPreview
+  const baseFoundItems = isCleanAnimalPreview
     ? []
     : [...(state.foundItems || []), ...tutorialSandboxFoundItems(), ...letterGiftItems]
       .filter((item) => foundItemCatalog[item.itemKey]);
+  const defaultMailbox = isCleanAnimalPreview ? null : defaultMailboxFallbackItem(baseFoundItems);
+  const allFoundItems = defaultMailbox ? [...baseFoundItems, defaultMailbox] : baseFoundItems;
   const foundItems = placedFoundItems(allFoundItems);
   els.foundItemsLayer.innerHTML = foundItems.map((item) => {
     const catalogItem = foundItemCatalog[item.itemKey];
     const position = foundItemDisplayPosition(item);
     const positionClass = position ? " has-custom-position" : "";
     const giftClass = item.isLetterGift ? " is-letter-gift" : "";
+    const mailboxClass = isMandatoryMailboxItem(item) ? " is-mandatory-mailbox" : "";
+    const zone = placementZoneForItemKey(item.itemKey);
     return `
-      <div class="found-item found-item-${escapeAttr(item.placementSlot)}${positionClass}${giftClass}${String(item.id) === String(selectedFoundItemId) ? " is-selected" : ""}" data-found-item-id="${escapeAttr(item.id)}" data-found-item="${escapeAttr(item.itemKey)}"${item.isLetterGift ? ' data-letter-gift="1"' : ""} aria-label="${escapeAttr(catalogItem.name)}"${foundItemPositionStyle(item)}>
+      <div class="found-item found-item-${escapeAttr(item.placementSlot)}${positionClass}${giftClass}${mailboxClass}${String(item.id) === String(selectedFoundItemId) ? " is-selected" : ""}" data-found-item-id="${escapeAttr(item.id)}" data-found-item="${escapeAttr(item.itemKey)}" data-placement-zone="${escapeAttr(zone.key)}"${item.isLetterGift ? ' data-letter-gift="1"' : ""}${item.isDefaultMailbox ? ' data-default-mailbox="1"' : ""} aria-label="${escapeAttr(catalogItem.name)}"${foundItemPositionStyle(item)}>
         <img src="${escapeAttr(catalogItem.asset)}" alt="" draggable="false" />
       </div>
     `;
@@ -7312,6 +7412,7 @@ function beginFoundItemDrag(event) {
 
   event.preventDefault();
   const itemId = element.dataset.foundItemId;
+  const itemKey = element.dataset.foundItem || "";
   if (!itemId) return;
 
   // 이전 드래그가 남아 있으면 먼저 조용히 정리합니다.
@@ -7329,6 +7430,8 @@ function beginFoundItemDrag(event) {
   activeFoundItemDrag = {
     pointerId: event.pointerId,
     itemId,
+    itemKey,
+    zone: placementZoneForItemKey(itemKey),
     element,
     itemWidth: itemRect.width,
     itemHeight: itemRect.height,
@@ -7339,6 +7442,7 @@ function beginFoundItemDrag(event) {
     moved: false,
   };
 
+  showZoneGuideForItem(itemKey);
   element.classList.add("is-moving");
   // 확대·축소되는 내부 정원에서도 포인터가 장식 밖으로 벗어나지 않도록
   // 레이어가 포인터를 계속 붙잡고, 이동·종료는 window에서 추적합니다.
@@ -7374,18 +7478,25 @@ function moveFoundItemDrag(event) {
     0,
     Math.max(0, worldRect.height - drag.itemHeight)
   );
+  const rawYPercent = (topY / worldRect.height) * 100;
+  const zone = drag.zone || placementZoneForItemKey(drag.itemKey);
+  const clampedYPercent = clamp(rawYPercent, zone.minY, zone.maxY);
   const position = {
     x: roundedFoundItemPosition((centerX / worldRect.width) * 100),
-    y: roundedFoundItemPosition((topY / worldRect.height) * 100),
+    y: roundedFoundItemPosition(clampedYPercent),
   };
 
   gardenDecorateDraftPositions.set(drag.itemId, position);
+  if (drag.itemId === DEFAULT_MAILBOX_ID) {
+    saveDefaultMailboxPosition(position);
+  }
   applyFoundItemDraftPosition(drag.element, position);
 }
 
 function endFoundItemDrag(event) {
   const drag = activeFoundItemDrag;
   if (!drag || (event && drag.pointerId !== event.pointerId)) return;
+  hideZoneGuideOverlay();
   const selectedByTap = !drag.moved ? drag.itemId : null;
   drag.element.classList.remove("is-moving");
   releaseFoundItemPointer(drag.pointerId);
@@ -7398,10 +7509,18 @@ function endFoundItemDrag(event) {
 
 function changeFoundItemDraftStorage(itemId, nextStorageState) {
   if (!gardenDecorateMode || gardenDecorateSaving) return;
+  if (String(itemId) === DEFAULT_MAILBOX_ID) {
+    showGardenDecorateNotice("숲 우체통은 편지를 받는 필수 공간이라 보관함에 넣을 수 없어요. 이동만 가능해요.");
+    return;
+  }
   const item = (state.foundItems || []).find((entry) => String(entry.id) === String(itemId));
   if (!item || !foundItemCatalog[item.itemKey]) return;
 
   const nextState = normalizedFoundItemStorageState(nextStorageState);
+  if (nextState === FOUND_ITEM_STORAGE.INVENTORY && isMandatoryMailboxItem(item)) {
+    showGardenDecorateNotice("숲 우체통은 편지를 받는 필수 공간이라 보관함에 넣을 수 없어요. 이동만 가능해요.");
+    return;
+  }
   gardenDecorateDraftStorage.set(item.id, nextState);
   selectedFoundItemId = nextState === FOUND_ITEM_STORAGE.PLACED ? item.id : null;
   renderFoundItems();
