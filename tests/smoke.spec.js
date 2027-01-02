@@ -637,7 +637,7 @@ test("🪆 정원 마네킹 전시대 2단계(미리보기 ?mannequinPreview=1)�
     "decoration-mannequin.js?v=decoration-mannequin-v1-2027-01-01-1",
     "app.js?v=mannequin-display-2027-01-01-1",
     "forest-world.js?v=forest-world-v6-14",
-    "qa-access.js?v=qa-access-v3",
+    "qa-access.js?v=qa-access-v4-owl",
   ]) expect(appHtml, `app.html missing ${token}`).toContain(token);
   expect(appHtml).toContain('query.has("mannequinPreview")');
 
