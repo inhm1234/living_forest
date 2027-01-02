@@ -7169,6 +7169,7 @@ const ITEM_PLACEMENT_ZONE = Object.freeze({
   branch_letter: "branch",
   forest_ribbon: "branch",
   firefly_jar: "branch",
+  tiny_squirrel: "branch",
 });
 
 function placementZoneForItemKey(itemKey) {
@@ -7487,7 +7488,7 @@ function releaseFoundItemPointer(pointerId) {
 }
 
 function autoArrangeOverlappingItems() {
-  if (!gardenDecorateActive || gardenDecorateSaving) return;
+  if (!gardenDecorateMode || gardenDecorateSaving) return;
   const placed = placedFoundItems(state.foundItems || []);
   const solids = placed.filter((item) => !LOW_PROFILE_DECOR_KEYS.has(item.itemKey));
   // 우체통과 큰 제작 장식이 자리를 먼저 지키고, 겹치는 나머지 장식만 옆 빈자리로 이동
