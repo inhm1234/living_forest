@@ -7161,7 +7161,7 @@ function gardenDiscoveryHintCopy() {
 const DEFAULT_MAILBOX_ID = "__default_forest_mailbox__";
 const DEFAULT_MAILBOX_POS_KEY = "todayforest_default_mailbox_pos_v1";
 const PLACEMENT_ZONES = Object.freeze({
-  ground: { label: "땅·풀밭 구역", minY: 54, maxY: 91 },
+  ground: { label: "땅·풀밭 구역", minY: 67, maxY: 91 },
   branch: { label: "나무·가지 구역", minY: 20, maxY: 64 },
   sky: { label: "하늘·공중 구역", minY: 8, maxY: 48 },
 });
@@ -7254,14 +7254,16 @@ function findSmartClearSpot(itemId, itemKey, existingItems, preferred = null) {
   const candidates = [];
   if (preferred) candidates.push(preferred);
   // 보기 좋은 양옆·앞쪽 풀밭 후보를 우선 배치하고 격자로 빈자리를 탐색
-  const xs = [18, 82, 26, 74, 14, 86, 36, 64, 48];
-  const ys = [64, 70, 76, 82, 58, 86].filter((y) => y >= zone.minY && y <= zone.maxY);
+  const xs = [18, 82, 26, 74, 14, 86, 34, 66];
+  const ys = [72, 77, 82, 87, 68].filter((y) => y >= zone.minY && y <= zone.maxY);
   if (zone.key !== "ground") {
     ys.length = 0;
     for (let y = zone.minY + 4; y <= zone.maxY - 4; y += 8) ys.push(y);
   }
+  const isInsideTreeTrunk = (x, y) => zone.key === "ground" && x >= 40 && x <= 60 && y < 76;
   for (const y of ys) {
     for (const x of xs) {
+      if (isInsideTreeTrunk(x, y)) continue;
       candidates.push({ x, y });
     }
   }
@@ -7497,7 +7499,12 @@ function autoArrangeOverlappingItems() {
   let movedCount = 0;
   for (const item of solids) {
     const current = effectiveItemPosition(item);
-    const overlaps = isPositionOverlapping(item.id, item.itemKey, current, settled);
+    const zone = placementZoneForItemKey(item.itemKey);
+    const outOfZone =
+      current.y < zone.minY ||
+      current.y > zone.maxY ||
+      (zone.key === "ground" && current.x >= 40 && current.x <= 60 && current.y < 76);
+    const overlaps = outOfZone || isPositionOverlapping(item.id, item.itemKey, current, settled);
     if (overlaps) {
       const clearPos = findSmartClearSpot(item.id, item.itemKey, settled, current);
       gardenDecorateDraftPositions.set(item.id, {
