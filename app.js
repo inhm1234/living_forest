@@ -7209,10 +7209,8 @@ function saveDefaultMailboxPosition(pos, isUserPlaced = true) {
   } catch {}
 }
 
-// 바닥 소품(겹침 허용)과 충돌 반경(%)
+// 바닥 소품(밟고 지나는 평면 소품만 겹침 허용)과 충돌 반경(%)
 const LOW_PROFILE_DECOR_KEYS = new Set([
-  "pink_wildflower",
-  "white_daisies",
   "stone_stepping",
   "leafy_pile",
 ]);
@@ -7220,7 +7218,8 @@ const LOW_PROFILE_DECOR_KEYS = new Set([
 function collisionRadiusForItemKey(itemKey) {
   if (itemKey === "crafted_forest_mailbox") return { rx: 19, ry: 12 };
   if (String(itemKey || "").startsWith("crafted_")) return { rx: 16, ry: 10 };
-  return { rx: 10, ry: 7 };
+  if (itemKey === "pink_wildflower" || itemKey === "white_daisies") return { rx: 8.5, ry: 6 };
+  return { rx: 11, ry: 7.5 };
 }
 
 function effectiveItemPosition(item) {
@@ -7250,21 +7249,29 @@ function isPositionOverlapping(itemId, itemKey, pos, existingItems) {
   return false;
 }
 
+function isInsideReservedGroundZone(x, y) {
+  // 나무 기둥 중앙 및 왼쪽 아래 마음 열매 바구니(80) 보호 구역
+  if (x >= 40 && x <= 60 && y < 76) return true;
+  if (x <= 24 && y >= 78) return true;
+  return false;
+}
+
 function findSmartClearSpot(itemId, itemKey, existingItems, preferred = null) {
   const zone = placementZoneForItemKey(itemKey);
   const candidates = [];
-  if (preferred) candidates.push(preferred);
+  if (preferred && (zone.key !== "ground" || !isInsideReservedGroundZone(preferred.x, preferred.y))) {
+    candidates.push(preferred);
+  }
   // 보기 좋은 양옆·앞쪽 풀밭 후보를 우선 배치하고 격자로 빈자리를 탐색
-  const xs = [18, 82, 26, 74, 14, 86, 34, 66];
-  const ys = [72, 77, 82, 87, 68].filter((y) => y >= zone.minY && y <= zone.maxY);
+  const xs = [16, 84, 28, 72, 36, 64, 22, 78, 50];
+  const ys = [71, 76, 81, 86, 68, 90].filter((y) => y >= zone.minY && y <= zone.maxY);
   if (zone.key !== "ground") {
     ys.length = 0;
     for (let y = zone.minY + 4; y <= zone.maxY - 4; y += 8) ys.push(y);
   }
-  const isInsideTreeTrunk = (x, y) => zone.key === "ground" && x >= 40 && x <= 60 && y < 76;
   for (const y of ys) {
     for (const x of xs) {
-      if (isInsideTreeTrunk(x, y)) continue;
+      if (zone.key === "ground" && isInsideReservedGroundZone(x, y)) continue;
       candidates.push({ x, y });
     }
   }
@@ -7274,6 +7281,7 @@ function findSmartClearSpot(itemId, itemKey, existingItems, preferred = null) {
   const ref = preferred || { x: 20, y: 72 };
   for (const c of candidates) {
     const pos = { x: clamp(c.x, 12, 88), y: clamp(c.y, zone.minY, zone.maxY) };
+    if (zone.key === "ground" && isInsideReservedGroundZone(pos.x, pos.y)) continue;
     if (!isPositionOverlapping(itemId, itemKey, pos, existingItems)) {
       const d = Math.hypot(pos.x - ref.x, (pos.y - ref.y) * 1.4);
       if (d < bestFreeDist) {
@@ -7504,7 +7512,7 @@ function autoArrangeOverlappingItems() {
     const outOfZone =
       current.y < zone.minY ||
       current.y > zone.maxY ||
-      (zone.key === "ground" && current.x >= 40 && current.x <= 60 && current.y < 76);
+      (zone.key === "ground" && isInsideReservedGroundZone(current.x, current.y));
     const overlaps = outOfZone || isPositionOverlapping(item.id, item.itemKey, current, settled);
     if (overlaps) {
       const clearPos = findSmartClearSpot(item.id, item.itemKey, settled, current);

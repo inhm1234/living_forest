@@ -275,7 +275,7 @@ test("매일 기본 장식 4종과 A안 3·7·14·30일 확정 선물이 열린�
   expect(appHtml).toContain("gardenMilestoneDialog");
   expect(appHtml).toContain("foundItemRewardBadge");
   expect(appHtml).toContain("garden-milestones.css");
-  const appJs = await (await page.request.get("/app.js?v=garden-zones-2027-01-02-6")).text();
+  const appJs = await (await page.request.get("/app.js?v=garden-zones-2027-01-02-7")).text();
   expect(appJs).toContain("claim_my_garden_milestone_reward_v1");
   expect(appJs).toContain("garden_decoration_milestones");
   expect(appJs).toContain("acorn_mug");
@@ -469,7 +469,7 @@ test("🫘 숲콩 상점 카탈로그 10종·미리보기(?shopPreview=1)·준�
   for (const token of ["gardenBeanRow", "gardenBeanShopDialog", "gardenWishChip", "decoration-shop.css?v=decoration-shop-v1-2027-01-01-1", "decoration-shop.js?v=decoration-shop-v1-2027-01-01-1", "foundItemRewardBeanNote", "gardenInventoryExchange"]) {
     expect(appHtml, appHtml.includes(token) ? token : `app.html missing ${token}`).toContain(token);
   }
-  const appJs = await (await page.request.get("/app.js?v=garden-zones-2027-01-02-6")).text();
+  const appJs = await (await page.request.get("/app.js?v=garden-zones-2027-01-02-7")).text();
   for (const token of [
     "get_my_garden_shop_state_v1", "claim_my_garden_bean_daily_v1",
     "exchange_my_garden_duplicate_for_beans_v1", "buy_garden_shop_item_v1", "set_my_garden_shop_wish_v1",
@@ -635,13 +635,13 @@ test("🪆 정원 마네킹 전시대 2단계(미리보기 ?mannequinPreview=1)�
     "gardenDisplayStand", "gardenMannequinDialog", "gardenMannequinContent", "gardenMannequinClose",
     "mannequin-display.css?v=mannequin-display-v1-2027-01-02-1",
     "decoration-mannequin.js?v=decoration-mannequin-v1-2027-01-01-1",
-    "app.js?v=garden-zones-2027-01-02-6",
+    "app.js?v=garden-zones-2027-01-02-7",
     "forest-world.js?v=forest-world-v6-14",
     "qa-access.js?v=qa-access-v4-owl",
   ]) expect(appHtml, `app.html missing ${token}`).toContain(token);
   expect(appHtml).toContain('query.has("mannequinPreview")');
 
-  const appJs = await (await page.request.get("/app.js?v=garden-zones-2027-01-02-6")).text();
+  const appJs = await (await page.request.get("/app.js?v=garden-zones-2027-01-02-7")).text();
   for (const token of [
     "get_my_garden_mannequin_v1", "set_my_garden_mannequin_v1", "mannequinPreview", "전시 코너 준비 중이에요",
     "전시를 저장했어요 🪆", "MANNEQUIN_SLOT_MAX", "maxlength=\"${MANNEQUIN_MEMO_MAX}\"",
