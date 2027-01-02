@@ -1033,18 +1033,43 @@
     }
   }
 
+  let tfSupabaseClient = null;
+  let activeFriendLandTier = 1;
+
+  function normalizeLandTier(v) {
+    const n = Number(v);
+    return n === 2 || n === 3 ? n : 1;
+  }
+
+  function getActiveSupabase() {
+    return tfSupabaseClient || window.__todayForestSupabase || null;
+  }
+
   function setSavedGardenTier(tier) {
+    const safeTier = normalizeLandTier(tier);
     try {
-      localStorage.setItem(GARDEN_LAND_TIER_KEY, String(tier));
+      localStorage.setItem(GARDEN_LAND_TIER_KEY, String(safeTier));
     } catch (_) {
       // ignore storage failure
     }
+    const client = getActiveSupabase();
+    if (client && typeof client.rpc === "function") {
+      client
+        .rpc("set_my_garden_land_tier", { p_tier: safeTier })
+        .then(({ error }) => {
+          if (error) {
+            console.warn("TodayForest land tier DB save skipped:", error.message || error);
+          }
+        })
+        .catch(() => {});
+    }
   }
 
-  function applyGardenLandTier(tier, panValue) {
-    const stage = document.getElementById("gardenStage");
+  function applyStageLandTier(stageId, panBarId, tier, panValue, options) {
+    const stage = document.getElementById(stageId);
     if (!stage) return;
-    const safeTier = tier === 2 || tier === 3 ? tier : 1;
+    const isFriend = Boolean(options && options.isFriend);
+    const safeTier = normalizeLandTier(tier);
     const info = GARDEN_LAND_TIERS[safeTier - 1];
     stage.dataset.gardenTier = String(safeTier);
     stage.style.setProperty("--garden-land-mult", String(info.mult));
@@ -1052,19 +1077,21 @@
     const clampedPan = Math.max(-maxPanPct, Math.min(maxPanPct, typeof panValue === "number" ? panValue : 0));
     stage.style.setProperty("--garden-pan-x", `${clampedPan}%`);
 
-    const btn = document.getElementById("expandGardenLandBtn");
-    if (btn) {
-      btn.textContent = safeTier === 1 ? "땅 넓히기 +" : `정원 ${info.mult.toFixed(1)}× · ${info.widthLabel.split(" ")[0]}`;
+    if (!isFriend) {
+      const btn = document.getElementById("expandGardenLandBtn");
+      if (btn) {
+        btn.textContent = safeTier === 1 ? "땅 넓히기 +" : `정원 ${info.mult.toFixed(1)}× · ${info.widthLabel.split(" ")[0]}`;
+      }
     }
 
-    let panBar = document.getElementById("gardenLandPanBar");
+    let panBar = document.getElementById(panBarId);
     if (safeTier >= 2) {
       if (!panBar) {
         panBar = document.createElement("div");
-        panBar.id = "gardenLandPanBar";
+        panBar.id = panBarId;
         panBar.className = "garden-land-pan-bar";
         panBar.setAttribute("role", "group");
-        panBar.setAttribute("aria-label", "넓힌 정원 둘러보기");
+        panBar.setAttribute("aria-label", isFriend ? "친구 정원 둘러보기" : "넓힌 정원 둘러보기");
 
         const mkBtn = (label, dir) => {
           const b = document.createElement("button");
@@ -1073,10 +1100,10 @@
           b.textContent = label;
           b.dataset.panDir = dir;
           b.addEventListener("click", () => {
-            const curTier = getSavedGardenTier();
+            const curTier = isFriend ? activeFriendLandTier : getSavedGardenTier();
             const curMax = curTier === 3 ? 28 : curTier === 2 ? 16 : 0;
             const next = dir === "left" ? curMax : dir === "right" ? -curMax : 0;
-            applyGardenLandTier(curTier, next);
+            applyStageLandTier(stageId, panBarId, curTier, next, { isFriend });
             panBar.querySelectorAll(".garden-land-pan-btn").forEach((el) => {
               el.classList.toggle("is-active", el === b);
             });
@@ -1093,6 +1120,62 @@
       });
     } else if (panBar) {
       panBar.hidden = true;
+    }
+  }
+
+  function applyGardenLandTier(tier, panValue) {
+    applyStageLandTier("gardenStage", "gardenLandPanBar", tier, panValue, { isFriend: false });
+  }
+
+  function resetFriendGardenLandTier() {
+    activeFriendLandTier = 1;
+    applyStageLandTier("friendVisitStage", "friendGardenLandPanBar", 1, 0, { isFriend: true });
+  }
+
+  async function syncMyLandTierFromDb() {
+    const client = getActiveSupabase();
+    if (!client || typeof client.rpc !== "function") return;
+    try {
+      const { data, error } = await client.rpc("get_my_garden_land_tier");
+      if (error) {
+        console.warn("TodayForest land tier DB read skipped:", error.message || error);
+        return;
+      }
+      const remoteTier = normalizeLandTier(data);
+      if (remoteTier !== getSavedGardenTier()) {
+        try {
+          localStorage.setItem(GARDEN_LAND_TIER_KEY, String(remoteTier));
+        } catch (_) {}
+        applyGardenLandTier(remoteTier, 0);
+      }
+    } catch (_) {
+      // ignore RPC unavailability before SQL migration
+    }
+  }
+
+  async function syncFriendGardenLandTier(friendId) {
+    resetFriendGardenLandTier();
+    const client = getActiveSupabase();
+    if (!friendId || !client || typeof client.rpc !== "function") return;
+    try {
+      const { data, error } = await client.rpc("get_friend_garden_land_tier", {
+        p_friend_id: friendId,
+      });
+      if (error) {
+        console.warn("TodayForest friend land tier read skipped:", error.message || error);
+        return;
+      }
+      activeFriendLandTier = normalizeLandTier(data);
+      applyStageLandTier("friendVisitStage", "friendGardenLandPanBar", activeFriendLandTier, 0, { isFriend: true });
+    } catch (_) {
+      // keep default 1x before SQL migration
+    }
+  }
+
+  function setSupabaseClient(client) {
+    tfSupabaseClient = client || null;
+    if (tfSupabaseClient) {
+      syncMyLandTierFromDb();
     }
   }
 
@@ -1196,6 +1279,9 @@
 
   function initGardenLandExpansion() {
     applyGardenLandTier(getSavedGardenTier(), 0);
+    if (getActiveSupabase()) {
+      syncMyLandTierFromDb();
+    }
     const btn = document.getElementById("expandGardenLandBtn");
     if (btn && !btn.dataset.landBound) {
       btn.dataset.landBound = "1";
@@ -1225,6 +1311,10 @@
     estimateDeliveryHours,
     openGardenLandModal,
     applyGardenLandTier,
+    setSupabaseClient,
+    syncMyLandTierFromDb,
+    syncFriendGardenLandTier,
+    resetFriendGardenLandTier,
     REGIONS,
     CARRIERS,
   };

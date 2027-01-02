@@ -14270,6 +14270,7 @@ async function openFriendGarden(friendId) {
   closeAllSheets();
   els.gardenApp.classList.add("hidden");
   els.friendVisit.classList.remove("hidden");
+  window.TodayForestOwlPost?.syncFriendGardenLandTier?.(activeFriendGardenId);
   window.requestAnimationFrame(syncFriendGardenWorldScale);
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
@@ -14279,6 +14280,7 @@ function resetFriendGardenView() {
   els.friendVisitRainLayer.classList.remove("active");
   els.friendVisitTreeWrap.classList.remove("wind-active");
   els.friendVisitStage.classList.remove("weather-rain");
+  window.TodayForestOwlPost?.resetFriendGardenLandTier?.();
   if (els.friendVisitManage) els.friendVisitManage.open = false;
   renderFriendFoundItems("", []);
   activeFriendFruitRecords = [];

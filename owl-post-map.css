@@ -1008,7 +1008,9 @@
 }
 
 #gardenStage[data-garden-tier="2"] #gardenWorld,
-#gardenStage[data-garden-tier="3"] #gardenWorld {
+#gardenStage[data-garden-tier="3"] #gardenWorld,
+#friendVisitStage[data-garden-tier="2"] #friendGardenWorld,
+#friendVisitStage[data-garden-tier="3"] #friendGardenWorld {
   transform: translateX(var(--garden-pan-x, 0%)) scale(var(--garden-world-scale, 1));
   transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
 }
