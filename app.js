@@ -7216,9 +7216,9 @@ const LOW_PROFILE_DECOR_KEYS = new Set([
 ]);
 
 function collisionRadiusForItemKey(itemKey) {
-  if (itemKey === "crafted_forest_mailbox") return { rx: 14, ry: 9.5 };
-  if (String(itemKey || "").startsWith("crafted_")) return { rx: 13, ry: 8.5 };
-  return { rx: 9.5, ry: 6.5 };
+  if (itemKey === "crafted_forest_mailbox") return { rx: 19, ry: 12 };
+  if (String(itemKey || "").startsWith("crafted_")) return { rx: 16, ry: 10 };
+  return { rx: 10, ry: 7 };
 }
 
 function effectiveItemPosition(item) {

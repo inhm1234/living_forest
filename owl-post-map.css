@@ -317,38 +317,41 @@
   position: absolute;
   left: 3%;
   right: 3%;
-  z-index: 9;
+  z-index: 1200;
   pointer-events: none;
   border-radius: 18px;
   border: 2px dashed rgba(61, 122, 91, 0.72);
-  background: rgba(132, 198, 152, 0.16);
+  background: rgba(132, 198, 152, 0.12);
   display: flex;
   align-items: flex-start;
-  justify-content: center;
-  padding-top: 8px;
+  justify-content: flex-start;
+  padding: 8px 10px;
 }
 .garden-zone-overlay.hidden {
   display: none !important;
 }
 .garden-zone-overlay[data-zone="branch"] {
   border-color: rgba(196, 134, 62, 0.78);
-  background: rgba(255, 224, 150, 0.18);
+  background: rgba(255, 224, 150, 0.14);
 }
 .garden-zone-overlay span {
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(34, 56, 45, 0.88);
+  background: rgba(34, 56, 45, 0.92);
   color: #f8f4e8;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: -0.01em;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.18);
+}
+.found-item.is-moving {
+  z-index: 1150 !important;
 }
 .found-item.is-mandatory-mailbox {
   filter: drop-shadow(0 6px 10px rgba(34, 48, 36, 0.22));
 }
 .found-item.is-overlapping {
-  filter: drop-shadow(0 0 10px rgba(229, 92, 74, 0.92)) drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
-  opacity: 0.84;
+  filter: drop-shadow(0 0 9px rgba(229, 92, 74, 0.95)) drop-shadow(0 0 2px rgba(255, 255, 255, 0.95));
 }
 .garden-decorate-selected button.is-locked {
   opacity: 0.56;
