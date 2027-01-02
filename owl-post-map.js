@@ -166,6 +166,44 @@
     return [startId, endId];
   }
 
+  const ROAD_WAYPOINTS = {
+    "seoul|daejeon": [
+      { lat: 37.2636, lon: 127.0286, x: 158, y: 174 }, // 수원
+      { lat: 36.8151, lon: 127.1139, x: 162, y: 208 }, // 천안
+    ],
+    "siheung|daejeon": [
+      { lat: 37.1995, lon: 126.8312, x: 147, y: 180 }, // 화성
+      { lat: 36.8151, lon: 127.1139, x: 162, y: 208 }, // 천안
+    ],
+    "daejeon|daegu": [
+      { lat: 36.1195, lon: 128.3446, x: 238, y: 256 }, // 구미
+    ],
+    "daegu|busan": [
+      { lat: 35.4900, lon: 128.7480, x: 266, y: 298 }, // 밀양
+    ],
+    "seoul|gangneung": [
+      { lat: 37.3422, lon: 127.9202, x: 222, y: 156 }, // 원주
+      { lat: 37.3705, lon: 128.3902, x: 254, y: 154 }, // 평창
+    ],
+    "chuncheon|gangneung": [
+      { lat: 37.6970, lon: 128.2040, x: 242, y: 126 }, // 홍천·인제
+    ],
+    "jeonju|gwangju": [
+      { lat: 35.5665, lon: 126.8560, x: 152, y: 312 }, // 정읍
+    ],
+    "gwangju|yeosu": [
+      { lat: 34.9507, lon: 127.4872, x: 182, y: 356 }, // 순천
+    ],
+  };
+
+  function getEdgeWaypoints(a, b) {
+    const k1 = `${a.id}|${b.id}`;
+    const k2 = `${b.id}|${a.id}`;
+    if (ROAD_WAYPOINTS[k1]) return ROAD_WAYPOINTS[k1];
+    if (ROAD_WAYPOINTS[k2]) return [...ROAD_WAYPOINTS[k2]].reverse();
+    return [];
+  }
+
   function buildLandRoute(from, to) {
     const startIsland = FERRY_PORT[from.id];
     const endIsland = FERRY_PORT[to.id];
@@ -177,7 +215,15 @@
       ...midIds,
       ...(endIsland ? [to.id] : []),
     ];
-    const pts = ids.map((id) => REGION_MAP[id]).filter(Boolean);
+    const rawPts = ids.map((id) => REGION_MAP[id]).filter(Boolean);
+    const pts = [];
+    for (let i = 0; i < rawPts.length; i++) {
+      pts.push(rawPts[i]);
+      if (i < rawPts.length - 1) {
+        const wps = getEdgeWaypoints(rawPts[i], rawPts[i + 1]);
+        wps.forEach((wp) => pts.push({ ...wp, label: rawPts[i].label, id: `_wp_${rawPts[i].id}_${rawPts[i + 1].id}` }));
+      }
+    }
     const segments = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
@@ -1165,10 +1211,10 @@
   // === 우체통 스킨(4종) & 실제 보낸 편지 허브 ===
   const MAILBOX_SKIN_KEY = "todayforest_mailbox_skin_v1";
   const MAILBOX_SKINS = [
-    { id: "wood", name: "기본 나무 우체통", badge: "기본 · 무료", cost: 0, desc: "따뜻한 원목 감성의 기본 숲 우체통" },
-    { id: "flower", name: "꽃 덩굴 우체통", badge: "숲콩 120개", cost: 120, desc: "들꽃 화환과 파스텔 리본으로 꾸민 우체통" },
-    { id: "brick", name: "빨간 벽돌 우체통", badge: "숲콩 200개", cost: 200, desc: "유럽 동화 속 마을 느낌의 포근한 벽돌 우체통" },
-    { id: "moon", name: "달빛 유리 우체통", badge: "숲콩 300개", cost: 300, desc: "밤에도 은은하게 빛나는 달빛 테두리 우체통" },
+    { id: "wood", name: "기본 나무 우체통", badge: "기본 · 무료", cost: 0, src: "assets/decorations/trade-forest-mailbox.webp", desc: "따뜻한 원목 감성의 기본 숲 우체통" },
+    { id: "flower", name: "꽃 덩굴 우체통", badge: "숲콩 120개", cost: 120, src: "assets/decorations/mailbox-skin-flower.webp", desc: "들꽃 화환과 파스텔 리본으로 꾸민 우체통" },
+    { id: "brick", name: "빨간 벽돌 우체통", badge: "숲콩 200개", cost: 200, src: "assets/decorations/mailbox-skin-brick.webp", desc: "유럽 동화 속 마을 느낌의 포근한 벽돌 우체통" },
+    { id: "moon", name: "달빛 유리 우체통", badge: "숲콩 300개", cost: 300, src: "assets/decorations/mailbox-skin-moon.webp", desc: "밤에도 은은하게 빛나는 달빛 테두리 우체통" },
   ];
 
   function getSavedMailboxSkin() {
@@ -1181,10 +1227,16 @@
   }
 
   function applyMailboxSkin(skinId, targetStageId) {
-    const safeSkin = MAILBOX_SKINS.some((k) => k.id === skinId) ? skinId : "wood";
+    const skinObj = MAILBOX_SKINS.find((k) => k.id === skinId) || MAILBOX_SKINS[0];
     const stage = document.getElementById(targetStageId || "gardenStage");
     if (!stage) return;
-    stage.dataset.mailboxSkin = safeSkin;
+    stage.dataset.mailboxSkin = skinObj.id;
+    const mailboxImgs = stage.querySelectorAll("[aria-label*='우체통'] img");
+    mailboxImgs.forEach((img) => {
+      if (img.getAttribute("src") !== skinObj.src) {
+        img.setAttribute("src", skinObj.src);
+      }
+    });
   }
 
   function setSavedMailboxSkin(skinId) {
@@ -1384,6 +1436,16 @@
           const isCur = cur === sk.id;
           const card = document.createElement("div");
           card.className = "garden-land-tier-card" + (isCur ? " is-selected" : "");
+          const thumbWrap = document.createElement("div");
+          thumbWrap.style.cssText = "display:flex;align-items:center;gap:10px;";
+          const thumb = document.createElement("img");
+          thumb.src = sk.src;
+          thumb.alt = sk.name;
+          thumb.width = 56;
+          thumb.height = 48;
+          thumb.style.cssText = "width:56px;height:48px;object-fit:contain;border-radius:10px;background:#f7f4ec;flex-shrink:0;";
+          const textCol = document.createElement("div");
+          textCol.style.cssText = "flex:1;min-width:0;";
           const top = document.createElement("div");
           top.className = "garden-land-tier-top";
           const st = document.createElement("strong");
@@ -1395,6 +1457,8 @@
           const desc = document.createElement("p");
           desc.className = "garden-land-tier-desc";
           desc.textContent = sk.desc;
+          textCol.append(top, desc);
+          thumbWrap.append(thumb, textCol);
           const foot = document.createElement("div");
           foot.className = "garden-land-tier-foot";
           const sm = document.createElement("small");
@@ -1409,7 +1473,7 @@
             renderTab("skin");
           });
           foot.append(sm, btn);
-          card.append(top, desc, foot);
+          card.append(thumbWrap, foot);
           list.appendChild(card);
         });
         body.append(info, list);

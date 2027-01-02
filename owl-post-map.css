@@ -1263,14 +1263,6 @@
   padding: 10px;
 }
 
-#gardenStage[data-mailbox-skin="flower"] [aria-label*="우체통"] img {
-  filter: saturate(1.18) drop-shadow(0 0 6px rgba(244, 174, 198, 0.85));
-}
-
-#gardenStage[data-mailbox-skin="brick"] [aria-label*="우체통"] img {
-  filter: contrast(1.08) hue-rotate(-14deg) saturate(1.28) drop-shadow(0 2px 5px rgba(132, 68, 52, 0.45));
-}
-
 #gardenStage[data-mailbox-skin="moon"] [aria-label*="우체통"] img {
-  filter: brightness(1.05) saturate(0.92) drop-shadow(0 0 9px rgba(164, 206, 255, 0.92));
+  filter: drop-shadow(0 0 8px rgba(164, 206, 255, 0.72));
 }
