@@ -88,6 +88,123 @@
   width: 100%;
   height: 100%;
 }
+.owl-map-stage svg.hidden {
+  display: none !important;
+}
+
+.owl-zoom-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 4;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  background: rgba(255, 252, 245, 0.92);
+  color: #274434;
+  border: 1px solid rgba(61, 122, 91, 0.24);
+  box-shadow: 0 4px 12px rgba(20, 38, 30, 0.14);
+}
+.owl-zoom-badge.is-close {
+  background: #2f5b43;
+  color: #f6f1e4;
+  border-color: rgba(255, 242, 207, 0.35);
+}
+
+.owl-path-label {
+  font-size: 12px;
+  font-weight: 800;
+  fill: #243b2e;
+  text-anchor: middle;
+  stroke: none;
+}
+.owl-path-caption {
+  font-size: 10.5px;
+  font-weight: 700;
+  fill: #2f4d3b;
+  text-anchor: middle;
+  stroke: none;
+}
+.owl-carrier-sprite.is-closeup {
+  width: 64px;
+  height: 64px;
+  margin-left: -32px;
+  margin-top: -54px;
+}
+
+.owl-demo-controls {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(61, 122, 91, 0.08);
+  border: 1px dashed rgba(61, 122, 91, 0.28);
+}
+.owl-demo-controls.hidden {
+  display: none !important;
+}
+.owl-demo-pills {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.owl-demo-pill {
+  flex: 1 1 0;
+  border: 1px solid rgba(61, 122, 91, 0.26);
+  background: #ffffff;
+  color: #264a37;
+  border-radius: 999px;
+  padding: 5px 4px;
+  font-size: 10.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.owl-demo-pill.is-active {
+  background: #2f5b43;
+  color: #f8f4e8;
+  border-color: #2f5b43;
+}
+.owl-demo-slider-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #2c4a38;
+}
+.owl-demo-slider-row span {
+  white-space: nowrap;
+}
+.owl-demo-slider-row input[type="range"] {
+  flex: 1 1 auto;
+  accent-color: #3d7a5b;
+}
+
+@media (prefers-color-scheme: dark) {
+  .owl-zoom-badge {
+    background: rgba(24, 38, 32, 0.92);
+    color: #e9f3ec;
+    border-color: rgba(164, 206, 184, 0.28);
+  }
+  .owl-demo-controls {
+    background: rgba(164, 206, 184, 0.1);
+    border-color: rgba(164, 206, 184, 0.25);
+  }
+  .owl-demo-pill {
+    background: #1d2c26;
+    color: #e4efe8;
+    border-color: rgba(164, 206, 184, 0.28);
+  }
+  .owl-demo-pill.is-active {
+    background: #6ca684;
+    color: #102018;
+    border-color: #6ca684;
+  }
+  .owl-demo-slider-row {
+    color: #d7e8dd;
+  }
+}
 
 .owl-region-dot {
   fill: #f9f6ec;

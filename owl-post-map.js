@@ -1,15 +1,15 @@
-/* TODAYFOREST OWL POST MAP & HARRY-POTTER ARRIVAL REPLAY (v1 · 2027-01-02)
+/* TODAYFOREST OWL POST MAP & AUTO-ZOOM FOREST PATH (v5 · 2027-01-02)
  *
  * 기존 /app 편지 보내기·보낸 편지함 안에서 바로 동작합니다:
- * - 내 거점 지역(home) ↔ 친구 거점 지역(dest) 직선거리 ÷ 동물 속도(km/h)
- * - 보낸 편지함 카드의 '지도에서 보기 🦉' 버튼 → 실제 sent_at~available_at 진행률로 이동 표시
- * - 해리포터 부엉이 우편 느낌의 도착 리플레이(밤하늘 강하 + 깃털 + 밀랍 씰 봉투)
- * - ?owlPreview=1 로 로그인 없이도 지도 + 도착 리플레이를 바로 체험할 수 있습니다.
+ * - 남은 거리 > 2km  → 전국 지도 뷰 (Zoom-out)
+ * - 남은 거리 <= 2km → 이웃 숲 오솔길 근접 뷰 (Auto Zoom-in · 동/호수 미노출, 거리만 뭉뚱그려 표시)
+ * - ?owlPreview=1    → 슬라이더로 시흥→부산(318km) → 도착 직전(1.2km) → 이웃 숲(120m) 전환 체험
  */
 (function () {
   "use strict";
 
   const REGION_KEY = "todayforest_owl_regions_v1";
+  const CLOSE_THRESHOLD_KM = 2;
 
   const REGIONS = [
     { id: "seoul", label: "서울", full: "서울", x: 162, y: 112, ldx: 16, ldy: -9, lat: 37.5665, lon: 126.978 },
@@ -73,12 +73,32 @@
     return Math.round(R * 2 * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s)));
   }
 
-  function estimateDeliveryHours(fromId, toId, kind) {
+  function buildClosePathPoint(t) {
+    // 이웃 숲 오솔길 곡선 (왼쪽 내 우체통 → 오른쪽 친구 우체통)
+    const p0 = { x: 80, y: 294 };
+    const p1 = { x: 210, y: 238 };
+    const p2 = { x: 340, y: 294 };
+    return quadPoint(p0, p1, p2, Math.max(0, Math.min(1, t)));
+  }
+
+  function formatApproxDistance(km) {
+    if (km < 1) {
+      const m = Math.max(20, Math.round((km * 1000) / 10) * 10);
+      return `약 ${m}m`;
+    }
+    return `약 ${km.toFixed(km < 10 ? 1 : 0)}km`;
+  }
+
+  function estimateDeliveryHours(fromId, toId, kind, customKm) {
+    const carrier = CARRIERS[kind] || CARRIERS.owl;
+    if (typeof customKm === "number" && customKm > 0) {
+      const hours = Math.max(0.05, Math.round((customKm / carrier.speedKmh) * 100) / 100);
+      return { km: customKm, hours };
+    }
     const from = REGION_MAP[fromId] || REGION_MAP.siheung;
     const to = REGION_MAP[toId] || REGION_MAP.busan;
-    const carrier = CARRIERS[kind] || CARRIERS.owl;
-    const km = Math.max(12, haversineKm(from, to));
-    return { km, hours: Math.max(0.5, Math.round((km / carrier.speedKmh) * 10) / 10) };
+    const km = from.id === to.id ? 0.12 : Math.max(12, haversineKm(from, to));
+    return { km, hours: Math.max(0.05, Math.round((km / carrier.speedKmh) * 10) / 10) };
   }
 
   function skyArea(x, y) {
@@ -126,7 +146,8 @@
           <button type="button" class="owl-map-close" id="owlMapClose" aria-label="닫기">×</button>
         </div>
         <div class="owl-map-stage" id="owlMapStage">
-          <svg viewBox="0 0 420 480" aria-label="수채화 우리나라 지도">
+          <div class="owl-zoom-badge" id="owlZoomBadge">전국 지도</div>
+          <svg id="owlKoreaSvg" viewBox="0 0 420 480" aria-label="수채화 우리나라 지도">
             <defs>
               <linearGradient id="owlLandGrad" x1="0" y1="0" x2="1" y2="1">
                 <stop offset="0%" stop-color="#c6dfc0" />
@@ -147,6 +168,89 @@
             <path id="owlRouteProg" class="owl-route-prog" d="" />
             <g id="owlRegionLayer"></g>
           </svg>
+          <svg id="owlPathSvg" class="owl-path-svg hidden" viewBox="0 0 420 480" aria-label="이웃 숲 오솔길 근접 뷰">
+            <defs>
+              <linearGradient id="owlPathSky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#cfe8f4" />
+                <stop offset="56%" stop-color="#eef4dc" />
+                <stop offset="100%" stop-color="#cde2be" />
+              </linearGradient>
+              <linearGradient id="owlPathGround" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#b7d5a8" />
+                <stop offset="100%" stop-color="#96ba87" />
+              </linearGradient>
+              <radialGradient id="owlLampGlow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stop-color="#ffe89c" stop-opacity="0.85" />
+                <stop offset="100%" stop-color="#ffe89c" stop-opacity="0" />
+              </radialGradient>
+            </defs>
+            <rect width="420" height="480" fill="url(#owlPathSky)" />
+            <!-- Soft clouds & hills -->
+            <ellipse cx="92" cy="92" rx="44" ry="18" fill="#ffffff" fill-opacity="0.68" />
+            <ellipse cx="122" cy="88" rx="30" ry="16" fill="#ffffff" fill-opacity="0.72" />
+            <ellipse cx="326" cy="116" rx="52" ry="18" fill="#ffffff" fill-opacity="0.6" />
+            <path d="M0 250 Q96 196 208 232 T420 220 L420 480 L0 480 Z" fill="#a8cca0" />
+            <path d="M0 288 Q128 248 250 286 T420 270 L420 480 L0 480 Z" fill="url(#owlPathGround)" />
+            <!-- Distant watercolor trees -->
+            <g opacity="0.88">
+              <rect x="46" y="196" width="9" height="44" rx="4" fill="#8b6c52" />
+              <circle cx="50" cy="182" r="30" fill="#77a772" />
+              <circle cx="34" cy="196" r="20" fill="#88b87f" />
+              <rect x="164" y="182" width="10" height="48" rx="4" fill="#8b6c52" />
+              <circle cx="169" cy="166" r="33" fill="#6f9e6c" />
+              <circle cx="188" cy="182" r="22" fill="#83b37d" />
+              <rect x="266" y="188" width="9" height="44" rx="4" fill="#8b6c52" />
+              <circle cx="270" cy="172" r="28" fill="#7baa75" />
+              <rect x="358" y="180" width="12" height="58" rx="5" fill="#7d6048" />
+              <circle cx="364" cy="162" r="36" fill="#6a9868" />
+              <circle cx="342" cy="178" r="24" fill="#7dae78" />
+            </g>
+            <!-- Winding stone forest path -->
+            <path d="M24 316 Q116 254 210 266 T396 316" fill="none" stroke="#e4d6ba" stroke-width="58" stroke-linecap="round" />
+            <path d="M24 316 Q116 254 210 266 T396 316" fill="none" stroke="#f0e6cf" stroke-width="44" stroke-linecap="round" />
+            <path id="owlPathGuide" d="M80 294 Q210 238 340 294" fill="none" stroke="#c89265" stroke-width="3" stroke-dasharray="6 8" stroke-linecap="round" opacity="0.65" />
+            <!-- Warm stepping stones -->
+            <g fill="#dfd0b2" opacity="0.9">
+              <ellipse cx="122" cy="284" rx="14" ry="7" />
+              <ellipse cx="172" cy="272" rx="13" ry="6.5" />
+              <ellipse cx="222" cy="268" rx="15" ry="7" />
+              <ellipse cx="272" cy="276" rx="14" ry="6.5" />
+              <ellipse cx="312" cy="292" rx="12" ry="6" />
+            </g>
+            <!-- Warm forest lamp -->
+            <circle cx="210" cy="212" r="34" fill="url(#owlLampGlow)" />
+            <rect x="207" y="216" width="6" height="44" rx="2" fill="#5e5245" />
+            <rect x="201" y="202" width="18" height="18" rx="4" fill="#ffdf8e" stroke="#6d5840" stroke-width="2" />
+            <!-- Left mailbox: 내 숲 -->
+            <g id="owlMailboxHome" transform="translate(62, 268)">
+              <rect x="14" y="24" width="7" height="32" rx="2" fill="#7a5b43" />
+              <rect x="2" y="10" width="32" height="20" rx="6" fill="#d98762" stroke="#8f4c2f" stroke-width="2" />
+              <path d="M12 20 L24 20" stroke="#fff3d6" stroke-width="2.4" stroke-linecap="round" />
+            </g>
+            <text class="owl-path-label" x="78" y="346" id="owlPathHomeLabel">내 숲</text>
+            <!-- Right mailbox: 친구 숲 -->
+            <g id="owlMailboxDest" transform="translate(322, 268)">
+              <rect x="14" y="24" width="7" height="32" rx="2" fill="#7a5b43" />
+              <rect x="2" y="10" width="32" height="20" rx="6" fill="#5c9376" stroke="#315843" stroke-width="2" />
+              <path d="M26 10 L26 2 L34 6 L26 9" fill="#e56b55" />
+              <path d="M12 20 L24 20" stroke="#edf9f0" stroke-width="2.4" stroke-linecap="round" />
+            </g>
+            <text class="owl-path-label" x="340" y="346" id="owlPathDestLabel">친구 숲</text>
+            <!-- Cozy grass tufts & wild flowers -->
+            <g fill="#6d9c67" opacity="0.8">
+              <circle cx="48" cy="368" r="14" />
+              <circle cx="64" cy="374" r="11" />
+              <circle cx="366" cy="376" r="15" />
+              <circle cx="348" cy="382" r="11" />
+            </g>
+            <g>
+              <circle cx="136" cy="362" r="4" fill="#fff2cf" />
+              <circle cx="148" cy="374" r="3.5" fill="#f7b7c2" />
+              <circle cx="286" cy="368" r="4" fill="#fff2cf" />
+              <circle cx="272" cy="380" r="3.5" fill="#f7c89b" />
+            </g>
+            <text class="owl-path-caption" x="210" y="428" id="owlPathCaption">정확한 동·호수 대신 숲 오솔길로 보여 드려요</text>
+          </svg>
           <div id="owlCarrierHost"></div>
         </div>
         <div class="owl-map-foot">
@@ -156,6 +260,17 @@
               <div class="owl-map-status" id="owlMapStatus"></div>
               <div class="owl-map-sub" id="owlMapSub"></div>
             </div>
+          </div>
+          <div class="owl-demo-controls hidden" id="owlDemoControls">
+            <div class="owl-demo-pills">
+              <button type="button" class="owl-demo-pill" data-owl-preset="far">장거리 318km</button>
+              <button type="button" class="owl-demo-pill" data-owl-preset="near">도착 직전 1.2km</button>
+              <button type="button" class="owl-demo-pill" data-owl-preset="neighbor">이웃 숲 120m</button>
+            </div>
+            <label class="owl-demo-slider-row">
+              <span>진행률 <strong id="owlDemoPct">62%</strong></span>
+              <input type="range" id="owlDemoSlider" min="0" max="100" step="0.2" value="62" />
+            </label>
           </div>
           <div class="owl-map-region-row">
             <select id="owlHomeSelect" aria-label="내 숲 거점"></select>
@@ -173,14 +288,22 @@
     return mapBackdrop;
   }
 
-  function openMapModal({ kind = "owl", toName = "친구", progress = 0.48 } = {}) {
+  function openMapModal({ kind = "owl", toName = "친구", progress = 0.48, distanceKm = null, demo = false } = {}) {
     const modal = ensureMapModal();
     const store = loadRegions();
     const homeSelect = modal.querySelector("#owlHomeSelect");
     const destSelect = modal.querySelector("#owlDestSelect");
+    const demoControls = modal.querySelector("#owlDemoControls");
+    const demoSlider = modal.querySelector("#owlDemoSlider");
+    const demoPct = modal.querySelector("#owlDemoPct");
+    const koreaSvg = modal.querySelector("#owlKoreaSvg");
+    const pathSvg = modal.querySelector("#owlPathSvg");
+    const zoomBadge = modal.querySelector("#owlZoomBadge");
     const friendKey = String(toName || "친구").trim();
     let destId = store.friends[friendKey] && REGION_MAP[store.friends[friendKey]] ? store.friends[friendKey] : "busan";
     let homeId = store.homeId;
+    let curProgress = Math.max(0.01, Math.min(1, Number(progress) || 0.48));
+    let curCustomKm = typeof distanceKm === "number" && distanceKm > 0 ? distanceKm : null;
 
     homeSelect.innerHTML = "";
     destSelect.innerHTML = "";
@@ -191,37 +314,84 @@
     homeSelect.value = homeId;
     destSelect.value = destId;
 
+    demoControls.classList.toggle("hidden", !demo);
+    demoSlider.value = String(Math.round(curProgress * 1000) / 10);
+
     function draw() {
       const from = REGION_MAP[homeId];
       const to = REGION_MAP[destId];
       const carrier = CARRIERS[kind] || CARRIERS.owl;
-      const t = Math.max(0.03, Math.min(1, Number(progress) || 0.48));
-      const curve = buildCurve(from, to, carrier.mode);
-      const pt = quadPoint(from, { x: curve.cx, y: curve.cy }, to, t);
-      const { km, hours } = estimateDeliveryHours(homeId, destId, kind);
+      const t = Math.max(0.01, Math.min(1, curProgress));
+      const { km, hours } = estimateDeliveryHours(homeId, destId, kind, curCustomKm);
+      const remainingKm = Math.max(0, km * (1 - t));
+      const isCloseView = remainingKm <= CLOSE_THRESHOLD_KM || km <= CLOSE_THRESHOLD_KM;
 
-      const base = modal.querySelector("#owlRouteBase");
-      const prog = modal.querySelector("#owlRouteProg");
-      base.setAttribute("d", curve.d);
-      prog.setAttribute("d", curve.d);
-      const len = base.getTotalLength();
-      prog.style.strokeDasharray = `${len}`;
-      prog.style.strokeDashoffset = `${len * (1 - t)}`;
-
-      const layer = modal.querySelector("#owlRegionLayer");
-      layer.innerHTML = REGIONS.map((r) => {
-        const cls = r.id === homeId ? "is-home" : r.id === destId ? "is-dest" : "";
-        return `<circle class="owl-region-dot ${cls}" cx="${r.x}" cy="${r.y}" r="${cls ? 6 : 3.8}" />
-                <text class="owl-region-label" x="${r.x + r.ldx}" y="${r.y + r.ldy}">${r.label}</text>`;
-      }).join("");
+      demoPct.textContent = `${Math.round(t * 1000) / 10}%`;
+      koreaSvg.classList.toggle("hidden", isCloseView);
+      pathSvg.classList.toggle("hidden", !isCloseView);
 
       const host = modal.querySelector("#owlCarrierHost");
       host.innerHTML = "";
       const sp = document.createElement("div");
       sp.className = `owl-carrier-sprite is-${carrier.mode}`;
-      sp.style.left = `${(pt.x / 420) * 100}%`;
-      sp.style.top = `${(pt.y / 480) * 100}%`;
-      sp.style.transform = to.x < from.x ? "scaleX(-1)" : "scaleX(1)";
+
+      if (isCloseView) {
+        // 남은 거리 2km 이내 구간을 0→1 진행률로 환산해 오솔길 이동 표시
+        const pathT = km <= CLOSE_THRESHOLD_KM ? t : Math.max(0.06, Math.min(1, 1 - remainingKm / CLOSE_THRESHOLD_KM));
+        const pt = buildClosePathPoint(pathT);
+        sp.classList.add("is-closeup");
+        sp.style.left = `${(pt.x / 420) * 100}%`;
+        sp.style.top = `${(pt.y / 480) * 100}%`;
+        sp.style.transform = "scaleX(1)";
+        modal.querySelector("#owlPathHomeLabel").textContent = km <= CLOSE_THRESHOLD_KM ? "내 숲" : from.label;
+        modal.querySelector("#owlPathDestLabel").textContent = km <= CLOSE_THRESHOLD_KM ? "이웃 숲" : `${to.label} 친구`;
+        modal.querySelector("#owlPathCaption").textContent =
+          t >= 1 ? "우체통에 조용히 두고 갔어요 (읽음 표시 없음)" : "정확한 동·호수 대신 숲 오솔길로 보여 드려요";
+        zoomBadge.textContent =
+          km <= CLOSE_THRESHOLD_KM
+            ? `오솔길 뷰 · 이웃 ${formatApproxDistance(km)}`
+            : `오솔길 줌인 · 남은 거리 ${formatApproxDistance(remainingKm)}`;
+        zoomBadge.classList.add("is-close");
+
+        modal.querySelector("#owlMapTitle").textContent = `${carrier.emoji} ${km <= CLOSE_THRESHOLD_KM ? "이웃 숲" : friendKey} 오솔길`;
+        modal.querySelector("#owlMapStatus").textContent =
+          t >= 1
+            ? "친구 우체통에 편지가 닿았어요"
+            : `${carrier.name}가 마지막 ${formatApproxDistance(remainingKm)}를 오고 있어요`;
+        modal.querySelector("#owlMapSub").textContent =
+          km <= CLOSE_THRESHOLD_KM
+            ? `이웃 숲 · 총 ${formatApproxDistance(km)} · ${carrier.name} 기준 약 ${Math.max(1, Math.round(hours * 60))}분 (읽음 표시 없음)`
+            : `${from.full} → ${to.full} · 도착 직전 오솔길 자동 전환`;
+      } else {
+        const curve = buildCurve(from, to, carrier.mode);
+        const pt = quadPoint(from, { x: curve.cx, y: curve.cy }, to, t);
+        const base = modal.querySelector("#owlRouteBase");
+        const prog = modal.querySelector("#owlRouteProg");
+        base.setAttribute("d", curve.d);
+        prog.setAttribute("d", curve.d);
+        const len = base.getTotalLength();
+        prog.style.strokeDasharray = `${len}`;
+        prog.style.strokeDashoffset = `${len * (1 - t)}`;
+
+        const layer = modal.querySelector("#owlRegionLayer");
+        layer.innerHTML = REGIONS.map((r) => {
+          const cls = r.id === homeId ? "is-home" : r.id === destId ? "is-dest" : "";
+          return `<circle class="owl-region-dot ${cls}" cx="${r.x}" cy="${r.y}" r="${cls ? 6 : 3.8}" />
+                  <text class="owl-region-label" x="${r.x + r.ldx}" y="${r.y + r.ldy}">${r.label}</text>`;
+        }).join("");
+
+        sp.style.left = `${(pt.x / 420) * 100}%`;
+        sp.style.top = `${(pt.y / 480) * 100}%`;
+        sp.style.transform = to.x < from.x ? "scaleX(-1)" : "scaleX(1)";
+        zoomBadge.textContent = `전국 지도 · 남은 거리 ${formatApproxDistance(remainingKm)}`;
+        zoomBadge.classList.remove("is-close");
+
+        modal.querySelector("#owlMapTitle").textContent = `${carrier.emoji} ${friendKey}에게 가는 길`;
+        modal.querySelector("#owlMapStatus").textContent = `${carrier.name}가 지금 ${skyArea(pt.x, pt.y)} 지나고 있어요`;
+        modal.querySelector("#owlMapSub").textContent =
+          `${from.full} → ${to.full} · 약 ${km}km · ${carrier.name} 기준 약 ${hours}시간 (읽음 표시 없음)`;
+      }
+
       const img = document.createElement("img");
       img.src = carrier.src;
       img.alt = carrier.name;
@@ -231,16 +401,46 @@
       sp.append(img, env);
       host.appendChild(sp);
 
-      modal.querySelector("#owlMapTitle").textContent = `${carrier.emoji} ${friendKey}에게 가는 길`;
-      modal.querySelector("#owlMapStatus").textContent =
-        t >= 1
-          ? `${to.full} 우체통에 편지가 닿았어요`
-          : `${carrier.name}가 지금 ${skyArea(pt.x, pt.y)} 지나고 있어요`;
-      modal.querySelector("#owlMapSub").textContent =
-        `${from.full} → ${to.full} · 약 ${km}km · ${carrier.name} 기준 약 ${hours}시간 (읽음 표시 없음)`;
+      modal.querySelectorAll(".owl-demo-pill").forEach((b) => {
+        const p = b.getAttribute("data-owl-preset");
+        const active =
+          (p === "neighbor" && km <= CLOSE_THRESHOLD_KM) ||
+          (p === "near" && km > CLOSE_THRESHOLD_KM && isCloseView) ||
+          (p === "far" && !isCloseView);
+        b.classList.toggle("is-active", active);
+      });
     }
 
+    demoSlider.oninput = () => {
+      curProgress = Number(demoSlider.value) / 100;
+      draw();
+    };
+    modal.querySelectorAll(".owl-demo-pill").forEach((btn) => {
+      btn.onclick = () => {
+        const p = btn.getAttribute("data-owl-preset");
+        if (p === "far") {
+          curCustomKm = null;
+          homeId = "siheung";
+          destId = "busan";
+          curProgress = 0.62;
+        } else if (p === "near") {
+          curCustomKm = null;
+          homeId = "siheung";
+          destId = "busan";
+          curProgress = 0.996; // 318km * 0.004 = ~1.27km → 오솔길 자동 줌인!
+        } else if (p === "neighbor") {
+          curCustomKm = 0.12;
+          curProgress = 0.35;
+        }
+        homeSelect.value = homeId;
+        destSelect.value = destId;
+        demoSlider.value = String(Math.round(curProgress * 1000) / 10);
+        draw();
+      };
+    });
+
     homeSelect.onchange = () => {
+      curCustomKm = null;
       homeId = homeSelect.value;
       const cur = loadRegions();
       cur.homeId = homeId;
@@ -248,6 +448,7 @@
       draw();
     };
     destSelect.onchange = () => {
+      curCustomKm = null;
       destId = destSelect.value;
       const cur = loadRegions();
       cur.friends[friendKey] = destId;
@@ -276,11 +477,11 @@
     });
   });
 
-  // ?owlPreview=1 → 로그인 없이 편지 이동 경로 지도 바로 열기 (도착 날아오기 연출 제거)
+  // ?owlPreview=1 → 로그인 없이 편지 이동 경로 지도 + 오솔길 자동 전환 체험 열기
   if (new URLSearchParams(window.location.search).get("owlPreview") === "1") {
     const startPreview = () => {
       setTimeout(() => {
-        openMapModal({ kind: "owl", toName: "부산 친구", progress: 0.62 });
+        openMapModal({ kind: "owl", toName: "부산 친구", progress: 0.62, demo: true });
       }, 250);
     };
     if (document.readyState === "loading") {
