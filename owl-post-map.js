@@ -254,67 +254,8 @@
     modal.classList.remove("hidden");
   }
 
-  function ensureArrivalModal() {
-    if (arrivalBackdrop) return arrivalBackdrop;
-    arrivalBackdrop = document.createElement("div");
-    arrivalBackdrop.className = "owl-arrival-backdrop hidden";
-    arrivalBackdrop.innerHTML = `
-      <div class="owl-arrival-stage" id="owlArrivalStage" role="dialog" aria-modal="true" aria-label="편지 도착 장면">
-        <div class="owl-arrival-bg-forest"></div>
-        <div class="owl-arrival-stars"></div>
-        <div class="owl-arrival-branches"></div>
-        <div class="owl-feather f1" id="owlFeather1">🪶</div>
-        <div class="owl-feather f2" id="owlFeather2">🪶</div>
-        <div class="owl-arrival-carrier is-fly" id="owlArrivalCarrier">
-          <img id="owlArrivalImg" src="assets/visitors/forest-owl-idle.svg" alt="편지를 전해 온 숲 친구" />
-        </div>
-        <div class="owl-wax-envelope" id="owlWaxEnvelope">
-          <div class="owl-wax-seal">🦉</div>
-          <div class="owl-arrival-stamp" id="owlArrivalStamp">부산에서 도착한 편지</div>
-          <div class="owl-arrival-title" id="owlArrivalTitle">부엉이가 조용히 편지를 두고 갔어요</div>
-        </div>
-        <div class="owl-arrival-hint">봉투를 눌러 밀랍 씰을 열어 보세요</div>
-        <button type="button" class="owl-arrival-close" id="owlArrivalClose">편지 열기</button>
-      </div>
-    `;
-    document.body.appendChild(arrivalBackdrop);
-    return arrivalBackdrop;
-  }
-
-  function playArrivalReplay({ kind = "owl", fromLabel = "부산", title = "따뜻한 안부가 도착했어요", onOpen } = {}) {
-    const modal = ensureArrivalModal();
-    const carrier = CARRIERS[kind] || CARRIERS.owl;
-    const stage = modal.querySelector("#owlArrivalStage");
-    const carrierEl = modal.querySelector("#owlArrivalCarrier");
-    const img = modal.querySelector("#owlArrivalImg");
-    img.src = carrier.src;
-    img.alt = carrier.name;
-    carrierEl.className = `owl-arrival-carrier is-${carrier.mode}`;
-    modal.querySelector("#owlFeather1").textContent = carrier.trace;
-    modal.querySelector("#owlFeather2").textContent = carrier.trace;
-    modal.querySelector("#owlArrivalStamp").textContent = `${carrier.emoji} ${fromLabel} 소인`;
-    modal.querySelector("#owlArrivalTitle").textContent = title;
-    modal.querySelector(".owl-wax-seal").textContent = carrier.emoji;
-
-    stage.classList.remove("is-animating");
-    modal.classList.remove("hidden");
-    void stage.offsetWidth;
-    stage.classList.add("is-animating");
-
-    const finish = () => {
-      modal.classList.add("hidden");
-      if (typeof onOpen === "function") onOpen();
-    };
-    modal.querySelector("#owlWaxEnvelope").onclick = finish;
-    modal.querySelector("#owlArrivalClose").onclick = finish;
-    modal.onclick = (e) => {
-      if (e.target === modal) finish();
-    };
-  }
-
   window.TodayForestOwlPost = {
     openMapModal,
-    playArrivalReplay,
     estimateDeliveryHours,
     REGIONS,
     CARRIERS,
@@ -330,17 +271,12 @@
     });
   });
 
-  // ?owlPreview=1 → 로그인 없이 지도 + 해리포터 원근 도착 리플레이 즉시 체험
+  // ?owlPreview=1 → 로그인 없이 편지 이동 경로 지도 바로 열기 (도착 날아오기 연출 제거)
   if (new URLSearchParams(window.location.search).get("owlPreview") === "1") {
     const startPreview = () => {
       setTimeout(() => {
-        playArrivalReplay({
-          kind: "owl",
-          fromLabel: "부산",
-          title: "부엉이가 밤하늘을 건너 편지를 두고 갔어요",
-          onOpen: () => openMapModal({ kind: "owl", toName: "부산 친구", progress: 0.62 }),
-        });
-      }, 350);
+        openMapModal({ kind: "owl", toName: "부산 친구", progress: 0.62 });
+      }, 250);
     };
     if (document.readyState === "loading") {
       window.addEventListener("DOMContentLoaded", startPreview, { once: true });
