@@ -1184,6 +1184,7 @@ const els = {
   decorationRecipeClose: $("#decorationRecipeClose"),
   decorationRecipeContent: $("#decorationRecipeContent"),
   cancelGardenDecorate: $("#cancelGardenDecorate"),
+  autoArrangeGardenDecorate: $("#autoArrangeGardenDecorate"),
   saveGardenDecorate: $("#saveGardenDecorate"),
   navLetterBadge: $("#navLetterBadge"),
   stageMessage: $("#stageMessage"),
@@ -7480,6 +7481,43 @@ function releaseFoundItemPointer(pointerId) {
     }
   } catch (error) {
     // 브라우저가 이미 포인터를 정리한 경우에는 조용히 넘어갑니다.
+  }
+}
+
+function autoArrangeOverlappingItems() {
+  if (!gardenDecorateActive || gardenDecorateSaving) return;
+  const placed = placedFoundItems(state.foundItems || []);
+  const solids = placed.filter((item) => !LOW_PROFILE_DECOR_KEYS.has(item.itemKey));
+  // 우체통과 큰 제작 장식이 자리를 먼저 지키고, 겹치는 나머지 장식만 옆 빈자리로 이동
+  solids.sort((a, b) => {
+    const score = (it) => (isMandatoryMailboxItem(it) ? 3 : String(it.itemKey || "").startsWith("crafted_") ? 2 : 1);
+    return score(b) - score(a);
+  });
+  const settled = [];
+  let movedCount = 0;
+  for (const item of solids) {
+    const current = effectiveItemPosition(item);
+    const overlaps = isPositionOverlapping(item.id, item.itemKey, current, settled);
+    if (overlaps) {
+      const clearPos = findSmartClearSpot(item.id, item.itemKey, settled, current);
+      gardenDecorateDraftPositions.set(item.id, {
+        x: roundedFoundItemPosition(clearPos.x),
+        y: roundedFoundItemPosition(clearPos.y),
+      });
+      if (item.id === DEFAULT_MAILBOX_ID) {
+        saveDefaultMailboxPosition(clearPos, true);
+      }
+      settled.push({ ...item, positionX: clearPos.x, positionY: clearPos.y });
+      movedCount += 1;
+    } else {
+      settled.push({ ...item, positionX: current.x, positionY: current.y });
+    }
+  }
+  renderFoundItems();
+  if (movedCount === 0) {
+    showGardenDecorateNotice("겹쳐 있는 장식이 없어요. 지금 배치 깔끔해요!");
+  } else {
+    showGardenDecorateNotice(`겹친 장식 ${movedCount}개를 빈자리로 옮겼어요. 마음에 들면 배치 저장!`);
   }
 }
 
@@ -16424,6 +16462,7 @@ function bindEvents() {
   els.foundItemSparkle?.addEventListener("click", () => { void claimFoundItem(); });
   els.openGardenDecorate?.addEventListener("click", startGardenDecorateMode);
   els.cancelGardenDecorate?.addEventListener("click", cancelGardenDecorateMode);
+  els.autoArrangeGardenDecorate?.addEventListener("click", autoArrangeOverlappingItems);
   els.saveGardenDecorate.addEventListener("click", () => { void saveGardenDecorateMode(); });
   els.gardenDecorateSelectedAction?.addEventListener("click", handleGardenDecorateActionClick);
   els.gardenDecorateInventoryList?.addEventListener("click", handleGardenInventoryClick);
