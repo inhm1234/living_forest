@@ -154,6 +154,41 @@
   font-size: 16px;
 }
 
+.owl-flight-hero {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  padding: 6px 10px 6px 6px;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid rgba(94, 125, 107, 0.14);
+}
+.owl-flight-gif {
+  width: 104px;
+  height: 60px;
+  flex: 0 0 104px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: #ffffff;
+}
+.owl-flight-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.owl-flight-copy .owl-map-status {
+  margin-bottom: 2px;
+}
+@media (prefers-color-scheme: dark) {
+  .owl-flight-hero {
+    background: #1f2e28;
+    border-color: rgba(164, 206, 184, 0.18);
+  }
+  .owl-flight-gif {
+    background: #ffffff;
+  }
+}
+
 @keyframes owlFlyBob {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-7px); }

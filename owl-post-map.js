@@ -150,8 +150,13 @@
           <div id="owlCarrierHost"></div>
         </div>
         <div class="owl-map-foot">
-          <div class="owl-map-status" id="owlMapStatus"></div>
-          <div class="owl-map-sub" id="owlMapSub"></div>
+          <div class="owl-flight-hero" id="owlFlightHero">
+            <img class="owl-flight-gif" src="assets/visitors/flappy-mail-bird.webp" alt="편지를 물고 날아가는 새 애니메이션" width="112" height="64" />
+            <div class="owl-flight-copy">
+              <div class="owl-map-status" id="owlMapStatus"></div>
+              <div class="owl-map-sub" id="owlMapSub"></div>
+            </div>
+          </div>
           <div class="owl-map-region-row">
             <select id="owlHomeSelect" aria-label="내 숲 거점"></select>
             <span>→</span>
