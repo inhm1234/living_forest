@@ -445,6 +445,10 @@
 
     demoSlider.oninput = () => {
       curProgress = Number(demoSlider.value) / 100;
+      if (curProgress >= 1) {
+        playGardenMailboxDelivery({ kind, toName: friendKey });
+        return;
+      }
       draw();
     };
     modal.querySelectorAll(".owl-demo-pill").forEach((btn) => {
@@ -464,8 +468,8 @@
           curCustomKm = 0.12;
           curProgress = 0.35;
         } else if (p === "arrived") {
-          curCustomKm = 0.12;
-          curProgress = 1;
+          playGardenMailboxDelivery({ kind, toName: friendKey });
+          return;
         }
         homeSelect.value = homeId;
         destSelect.value = destId;
@@ -495,8 +499,125 @@
     modal.classList.remove("hidden");
   }
 
+  function findRealMailboxTarget() {
+    const stage = document.getElementById("gardenStage") || document.body;
+    const candidates = [
+      ...stage.querySelectorAll('[aria-label*="우체통"], [title*="우체통"], img[alt*="우체통"], img[src*="forest-mailbox"]'),
+    ];
+    for (const el of candidates) {
+      const r = el.getBoundingClientRect();
+      if (r.width >= 18 && r.height >= 18 && r.bottom > 40 && r.top < window.innerHeight - 40) {
+        return { el, x: r.left + r.width / 2, y: r.top + r.height / 2, foundReal: true };
+      }
+    }
+    const sr = stage.getBoundingClientRect();
+    return {
+      el: null,
+      x: sr.left + sr.width * 0.72,
+      y: sr.top + sr.height * 0.68,
+      foundReal: false,
+    };
+  }
+
+  let deliveryLayer = null;
+  let deliveryToast = null;
+
+  function playGardenMailboxDelivery({ kind = "owl", toName = "친구" } = {}) {
+    const carrier = CARRIERS[kind] || CARRIERS.owl;
+    const isFly = carrier.mode === "fly";
+    const target = findRealMailboxTarget();
+    const mapModal = ensureMapModal();
+    mapModal.classList.add("hidden");
+
+    if (deliveryLayer) deliveryLayer.remove();
+    if (deliveryToast) deliveryToast.remove();
+
+    deliveryLayer = document.createElement("div");
+    deliveryLayer.className = "owl-garden-delivery-layer";
+    document.body.appendChild(deliveryLayer);
+
+    // 실제 우체통 위치 강조 링
+    const ring = document.createElement("div");
+    ring.className = "owl-mailbox-pulse";
+    ring.style.left = `${target.x}px`;
+    ring.style.top = `${target.y}px`;
+    deliveryLayer.appendChild(ring);
+
+    // 실제 정원 위를 이동하는 동물 스프라이트
+    const actor = document.createElement("div");
+    actor.className = `owl-garden-actor is-${carrier.mode}`;
+    actor.style.setProperty("--tx", `${target.x}px`);
+    actor.style.setProperty("--ty", `${target.y}px`);
+    actor.style.setProperty("--start-x", `${Math.max(-90, target.x - 280)}px`);
+    actor.style.setProperty("--start-y", `${isFly ? Math.max(40, target.y - 160) : target.y + 8}px`);
+    actor.style.setProperty("--exit-x", `${Math.min(window.innerWidth + 110, target.x + 260)}px`);
+    actor.style.setProperty("--exit-y", `${isFly ? Math.max(20, target.y - 170) : target.y + 6}px`);
+    const img = document.createElement("img");
+    img.src = carrier.src;
+    img.alt = carrier.name;
+    actor.appendChild(img);
+    deliveryLayer.appendChild(actor);
+
+    // 우체통 안으로 쏙 들어가는 봉투
+    const env = document.createElement("div");
+    env.className = "owl-garden-drop-env";
+    env.style.left = `${target.x}px`;
+    env.style.top = `${target.y}px`;
+    env.textContent = "💌";
+    deliveryLayer.appendChild(env);
+
+    // 도착 반짝이·깃털 효과
+    ["✨", carrier.trace || "🪶", "💛"].forEach((glyph, i) => {
+      const fx = document.createElement("div");
+      fx.className = `owl-garden-spark s${i}`;
+      fx.style.left = `${target.x}px`;
+      fx.style.top = `${target.y}px`;
+      fx.textContent = glyph;
+      deliveryLayer.appendChild(fx);
+    });
+
+    // 도착 후 깔끔한 하단 안내 바 (다시 보기 / 지도)
+    deliveryToast = document.createElement("div");
+    deliveryToast.className = "owl-garden-toast";
+    const msg = document.createElement("span");
+    msg.textContent = target.foundReal
+      ? `${carrier.emoji} ${carrier.name}가 숲 우체통에 편지를 넣었어요`
+      : `${carrier.emoji} ${carrier.name}가 정원에 편지를 두고 갔어요`;
+    const replayBtn = document.createElement("button");
+    replayBtn.type = "button";
+    replayBtn.textContent = "다시 보기";
+    replayBtn.onclick = () => playGardenMailboxDelivery({ kind, toName });
+    const mapBtn = document.createElement("button");
+    mapBtn.type = "button";
+    mapBtn.className = "is-secondary";
+    mapBtn.textContent = "지도";
+    mapBtn.onclick = () => {
+      if (deliveryLayer) deliveryLayer.remove();
+      if (deliveryToast) deliveryToast.remove();
+      openMapModal({ kind, toName, progress: 0.996, demo: true });
+    };
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "is-close";
+    closeBtn.textContent = "×";
+    closeBtn.setAttribute("aria-label", "닫기");
+    closeBtn.onclick = () => {
+      if (deliveryLayer) deliveryLayer.remove();
+      if (deliveryToast) deliveryToast.remove();
+    };
+    deliveryToast.append(msg, replayBtn, mapBtn, closeBtn);
+    document.body.appendChild(deliveryToast);
+
+    // 잠시 후 애니메이션 레이어 자동 정리 (토스트는 사용자가 닫을 때까지 유지)
+    setTimeout(() => {
+      if (actor.isConnected) actor.remove();
+      if (env.isConnected) env.remove();
+    }, 3400);
+  }
+
   window.TodayForestOwlPost = {
     openMapModal,
+    playGardenMailboxDelivery,
     estimateDeliveryHours,
     REGIONS,
     CARRIERS,

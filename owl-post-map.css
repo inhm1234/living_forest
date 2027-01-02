@@ -185,6 +185,133 @@
   100% { opacity: 0; transform: translateY(-18px) scale(1.1); }
 }
 
+/* 실제 정원 화면 위 우체통 배달 연출 (지도 닫힌 후 실행) */
+.owl-garden-delivery-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  pointer-events: none;
+  overflow: hidden;
+}
+.owl-mailbox-pulse {
+  position: fixed;
+  width: 68px;
+  height: 68px;
+  margin-left: -34px;
+  margin-top: -34px;
+  border-radius: 999px;
+  border: 3px solid rgba(255, 224, 130, 0.92);
+  box-shadow: 0 0 22px rgba(255, 214, 102, 0.65);
+  opacity: 0;
+  animation: owlMailboxPulse 1.4s ease-out 1.15s 2 both;
+}
+.owl-garden-actor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 72px;
+  height: 72px;
+  margin-left: -36px;
+  margin-top: -54px;
+  filter: drop-shadow(0 10px 16px rgba(18, 30, 24, 0.42));
+  animation: owlGardenDeliver 3.1s cubic-bezier(0.32, 0.08, 0.24, 1) 1 both;
+}
+.owl-garden-actor img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.owl-garden-actor.is-fly img {
+  animation: owlFlyBob 0.55s ease-in-out infinite;
+}
+.owl-garden-actor.is-walk img {
+  animation: owlWalkBob 0.35s ease-in-out infinite;
+}
+.owl-garden-drop-env {
+  position: fixed;
+  font-size: 28px;
+  margin-left: -14px;
+  margin-top: -14px;
+  opacity: 0;
+  filter: drop-shadow(0 6px 10px rgba(22, 34, 28, 0.34));
+  animation: owlGardenEnvIn 1.35s cubic-bezier(0.22, 0.9, 0.32, 1) 1.05s 1 both;
+}
+.owl-garden-spark {
+  position: fixed;
+  font-size: 20px;
+  margin-left: -10px;
+  margin-top: -10px;
+  opacity: 0;
+  animation: owlGardenSpark 1.5s ease-out 1.25s 1 both;
+}
+.owl-garden-spark.s0 { --sx: -36px; --sy: -42px; }
+.owl-garden-spark.s1 { --sx: 38px; --sy: -36px; }
+.owl-garden-spark.s2 { --sx: 2px; --sy: -58px; }
+
+.owl-garden-toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  transform: translateX(-50%);
+  z-index: 1260;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 10px 12px 10px 14px;
+  border-radius: 999px;
+  background: rgba(34, 56, 45, 0.94);
+  color: #f8f4e8;
+  font-size: 12px;
+  font-weight: 700;
+  box-shadow: 0 14px 32px rgba(10, 20, 16, 0.38);
+  white-space: nowrap;
+}
+.owl-garden-toast button {
+  border: 0;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  background: #f5d87e;
+  color: #26362d;
+}
+.owl-garden-toast button.is-secondary {
+  background: rgba(255, 255, 255, 0.16);
+  color: #f8f4e8;
+}
+.owl-garden-toast button.is-close {
+  background: transparent;
+  color: rgba(248, 244, 232, 0.78);
+  padding: 2px 6px;
+  font-size: 16px;
+}
+
+@keyframes owlGardenDeliver {
+  0% { transform: translate(var(--start-x), var(--start-y)) scale(0.72); opacity: 0; }
+  12% { opacity: 1; }
+  38% { transform: translate(calc(var(--tx) - 8px), calc(var(--ty) - 44px)) scale(1.06); }
+  56% { transform: translate(var(--tx), calc(var(--ty) - 36px)) scale(1.02); opacity: 1; }
+  100% { transform: translate(var(--exit-x), var(--exit-y)) scale(0.74); opacity: 0; }
+}
+@keyframes owlGardenEnvIn {
+  0% { transform: translate(-10px, -42px) rotate(-18deg) scale(1.1); opacity: 0; }
+  24% { transform: translate(-4px, -26px) rotate(-8deg) scale(1.05); opacity: 1; }
+  68% { transform: translate(0, 2px) rotate(4deg) scale(0.76); opacity: 1; }
+  100% { transform: translate(0, 12px) rotate(0deg) scale(0.32); opacity: 0; }
+}
+@keyframes owlMailboxPulse {
+  0% { transform: scale(0.55); opacity: 0; }
+  30% { opacity: 0.95; }
+  100% { transform: scale(1.45); opacity: 0; }
+}
+@keyframes owlGardenSpark {
+  0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+  28% { opacity: 1; }
+  100% { transform: translate(var(--sx), var(--sy)) scale(1.12); opacity: 0; }
+}
+
 .owl-demo-controls {
   margin-bottom: 10px;
   padding: 8px 10px;
