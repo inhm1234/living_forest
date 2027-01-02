@@ -228,12 +228,27 @@
               <path d="M12 20 L24 20" stroke="#fff3d6" stroke-width="2.4" stroke-linecap="round" />
             </g>
             <text class="owl-path-label" x="78" y="346" id="owlPathHomeLabel">내 숲</text>
-            <!-- Right mailbox: 친구 숲 -->
-            <g id="owlMailboxDest" transform="translate(322, 268)">
+            <!-- Right mailbox: 친구 숲 (100% 도착 시 뚜껑 열림 + 편지 쏙 + 깃발 올라감!) -->
+            <g id="owlMailboxDest" class="owl-dest-mailbox" transform="translate(322, 268)">
               <rect x="14" y="24" width="7" height="32" rx="2" fill="#7a5b43" />
+              <g id="owlDestFlag" class="owl-dest-flag">
+                <path d="M27 12 L27 2 L35 6 L27 9" fill="#e56b55" />
+              </g>
               <rect x="2" y="10" width="32" height="20" rx="6" fill="#5c9376" stroke="#315843" stroke-width="2" />
-              <path d="M26 10 L26 2 L34 6 L26 9" fill="#e56b55" />
+              <g id="owlDestLid" class="owl-dest-lid">
+                <path d="M2 14 Q2 6 10 6 L26 6 Q34 6 34 14 Z" fill="#69a585" stroke="#315843" stroke-width="1.8" />
+              </g>
               <path d="M12 20 L24 20" stroke="#edf9f0" stroke-width="2.4" stroke-linecap="round" />
+              <g id="owlDropEnv" class="owl-drop-env" aria-hidden="true">
+                <rect x="9" y="-12" width="18" height="12" rx="2" fill="#fff5da" stroke="#b98e55" stroke-width="1.4" />
+                <path d="M9 -12 L18 -5 L27 -12" fill="none" stroke="#c89265" stroke-width="1.3" />
+                <circle cx="18" cy="-5" r="2" fill="#d95b4e" />
+              </g>
+              <g id="owlArrivalFx" class="owl-arrival-fx" aria-hidden="true">
+                <text x="-8" y="-2" font-size="13">✨</text>
+                <text x="34" y="-8" font-size="12">🪶</text>
+                <text x="16" y="-24" font-size="14">💛</text>
+              </g>
             </g>
             <text class="owl-path-label" x="340" y="346" id="owlPathDestLabel">친구 숲</text>
             <!-- Cozy grass tufts & wild flowers -->
@@ -263,9 +278,10 @@
           </div>
           <div class="owl-demo-controls hidden" id="owlDemoControls">
             <div class="owl-demo-pills">
-              <button type="button" class="owl-demo-pill" data-owl-preset="far">장거리 318km</button>
-              <button type="button" class="owl-demo-pill" data-owl-preset="near">도착 직전 1.2km</button>
-              <button type="button" class="owl-demo-pill" data-owl-preset="neighbor">이웃 숲 120m</button>
+              <button type="button" class="owl-demo-pill" data-owl-preset="far">장거리</button>
+              <button type="button" class="owl-demo-pill" data-owl-preset="near">1.2km</button>
+              <button type="button" class="owl-demo-pill" data-owl-preset="neighbor">120m</button>
+              <button type="button" class="owl-demo-pill" data-owl-preset="arrived">도착 쏙!</button>
             </div>
             <label class="owl-demo-slider-row">
               <span>진행률 <strong id="owlDemoPct">62%</strong></span>
@@ -346,7 +362,22 @@
         modal.querySelector("#owlPathHomeLabel").textContent = km <= CLOSE_THRESHOLD_KM ? "내 숲" : from.label;
         modal.querySelector("#owlPathDestLabel").textContent = km <= CLOSE_THRESHOLD_KM ? "이웃 숲" : `${to.label} 친구`;
         modal.querySelector("#owlPathCaption").textContent =
-          t >= 1 ? "우체통에 조용히 두고 갔어요 (읽음 표시 없음)" : "정확한 동·호수 대신 숲 오솔길로 보여 드려요";
+          t >= 1 ? "우체통에 편지가 쏙! 우체통을 누르면 다시 보여 드려요" : "정확한 동·호수 대신 숲 오솔길로 보여 드려요";
+        const destMailbox = modal.querySelector("#owlMailboxDest");
+        if (destMailbox) {
+          destMailbox.classList.remove("is-arrived");
+          if (t >= 1) {
+            void destMailbox.getBoundingClientRect();
+            destMailbox.classList.add("is-arrived");
+          }
+          destMailbox.onclick = () => {
+            if (t >= 1) {
+              destMailbox.classList.remove("is-arrived");
+              void destMailbox.getBoundingClientRect();
+              destMailbox.classList.add("is-arrived");
+            }
+          };
+        }
         zoomBadge.textContent =
           km <= CLOSE_THRESHOLD_KM
             ? `오솔길 뷰 · 이웃 ${formatApproxDistance(km)}`
@@ -404,8 +435,9 @@
       modal.querySelectorAll(".owl-demo-pill").forEach((b) => {
         const p = b.getAttribute("data-owl-preset");
         const active =
-          (p === "neighbor" && km <= CLOSE_THRESHOLD_KM) ||
-          (p === "near" && km > CLOSE_THRESHOLD_KM && isCloseView) ||
+          (p === "arrived" && t >= 1) ||
+          (p === "neighbor" && t < 1 && km <= CLOSE_THRESHOLD_KM) ||
+          (p === "near" && t < 1 && km > CLOSE_THRESHOLD_KM && isCloseView) ||
           (p === "far" && !isCloseView);
         b.classList.toggle("is-active", active);
       });
@@ -431,6 +463,9 @@
         } else if (p === "neighbor") {
           curCustomKm = 0.12;
           curProgress = 0.35;
+        } else if (p === "arrived") {
+          curCustomKm = 0.12;
+          curProgress = 1;
         }
         homeSelect.value = homeId;
         destSelect.value = destId;
