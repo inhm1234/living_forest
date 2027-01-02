@@ -872,6 +872,105 @@
   margin-bottom: 6px;
 }
 
+.owl-map-style-btn {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 420;
+  border: 1px solid rgba(90, 118, 92, 0.35);
+  background: rgba(255, 250, 238, 0.92);
+  color: #36503a;
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.owl-leaflet-map {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: #d8eadf;
+}
+
+.owl-leaflet-map .leaflet-tile-pane {
+  filter: sepia(0.28) saturate(0.76) hue-rotate(12deg) brightness(1.02) contrast(0.92);
+}
+
+.owl-leaflet-map .leaflet-control-zoom a {
+  background: rgba(255, 250, 238, 0.92);
+  color: #36503a;
+  border-color: rgba(90, 118, 92, 0.28);
+}
+
+.owl-leaflet-map .leaflet-control-attribution {
+  font-size: 9px;
+  background: rgba(255, 250, 238, 0.72);
+  color: #4f6452;
+}
+
+.owl-osm-trace {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  pointer-events: none;
+  filter: drop-shadow(0 1px 2px rgba(255, 255, 255, 0.8));
+}
+
+.owl-osm-tip {
+  background: rgba(255, 250, 238, 0.92);
+  border: 1px solid rgba(90, 118, 92, 0.35);
+  color: #2f4331;
+  font-weight: 800;
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.owl-osm-carrier {
+  pointer-events: none;
+}
+
+.owl-osm-carrier-inner {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  filter: drop-shadow(0 4px 6px rgba(40, 56, 42, 0.32));
+}
+
+.owl-osm-carrier-inner img {
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.owl-osm-carrier-inner span {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  font-size: 13px;
+}
+
+.owl-arrival-whisper {
+  display: inline-block;
+  margin-bottom: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fdf0d5;
+  color: #7b4e1e;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
 @media (prefers-color-scheme: dark) {
   .owl-map-dialog {
     background: #17272e;

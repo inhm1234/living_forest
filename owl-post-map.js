@@ -1,9 +1,10 @@
-/* TODAYFOREST OWL POST MAP & AUTO-ZOOM FOREST PATH (v5 · 2027-01-02)
+/* TODAYFOREST OWL POST MAP & AUTO-ZOOM FOREST PATH (v13 · 2027-01-02)
  *
  * 기존 /app 편지 보내기·보낸 편지함 안에서 바로 동작합니다:
- * - 남은 거리 > 2km  → 전국 지도 뷰 (Zoom-out)
- * - 남은 거리 <= 2km → 이웃 숲 오솔길 근접 뷰 (Auto Zoom-in · 동/호수 미노출, 거리만 뭉뚱그려 표시)
- * - ?owlPreview=1    → 슬라이더로 시흥→부산(318km) → 도착 직전(1.2km) → 이웃 숲(120m) 전환 체험
+ * - 실제 OpenStreetMap 지도(Leaflet 지연 로드 · 수채화 톤 필터) ↔ 수채화 SVG 지도 전환
+ * - 두 발 동물(육지 길·항구 연락선 환승) vs 날개 동물(하늘길) 경로 + 이동 발자국(🌰·🪶·🍃)
+ * - 남은 거리 <= 2km → 이웃 숲 오솔길 근접 뷰 + 도착 예고(작은 발소리/날갯짓)
+ * - 100% 도착 → 실제 친구 정원 우체통 배달
  */
 (function () {
   "use strict";
@@ -234,6 +235,61 @@
     };
   }
 
+  const MAP_STYLE_KEY = "todayforest_owl_map_style_v1";
+  let leafletLoadPromise = null;
+  let leafletMap = null;
+  let leafletLayerGroup = null;
+
+  function loadLeafletOnce() {
+    if (window.L && typeof window.L.map === "function") return Promise.resolve(window.L);
+    if (leafletLoadPromise) return leafletLoadPromise;
+    leafletLoadPromise = new Promise((resolve, reject) => {
+      if (!document.getElementById("owlLeafletCss")) {
+        const link = document.createElement("link");
+        link.id = "owlLeafletCss";
+        link.rel = "stylesheet";
+        link.href = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";
+        document.head.appendChild(link);
+      }
+      const script = document.createElement("script");
+      script.src = "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";
+      script.async = true;
+      script.onload = () => (window.L ? resolve(window.L) : reject(new Error("Leaflet missing")));
+      script.onerror = () => reject(new Error("Leaflet load failed"));
+      document.head.appendChild(script);
+    });
+    return leafletLoadPromise;
+  }
+
+  function loadMapStyle() {
+    try {
+      return localStorage.getItem(MAP_STYLE_KEY) === "svg" ? "svg" : "osm";
+    } catch {
+      return "osm";
+    }
+  }
+
+  function saveMapStyle(style) {
+    try {
+      localStorage.setItem(MAP_STYLE_KEY, style === "svg" ? "svg" : "osm");
+    } catch {}
+  }
+
+  function buildGeoSkyPoints(from, to, steps = 28) {
+    const midLat = (from.lat + to.lat) / 2;
+    const midLon = (from.lon + to.lon) / 2 + (to.lon >= from.lon ? 0.35 : -0.35);
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const mt = 1 - t;
+      pts.push([
+        mt * mt * from.lat + 2 * mt * t * (midLat + 0.18) + t * t * to.lat,
+        mt * mt * from.lon + 2 * mt * t * midLon + t * t * to.lon,
+      ]);
+    }
+    return pts;
+  }
+
   let mapBackdrop = null;
   let arrivalBackdrop = null;
 
@@ -249,6 +305,8 @@
         </div>
         <div class="owl-map-stage" id="owlMapStage">
           <div class="owl-zoom-badge" id="owlZoomBadge">전국 지도</div>
+          <button type="button" class="owl-map-style-btn" id="owlMapStyleBtn" aria-label="지도 스타일 전환">수채화 지도</button>
+          <div id="owlLeafletMap" class="owl-leaflet-map hidden" aria-label="실제 우리나라 수채화 지도"></div>
           <svg id="owlKoreaSvg" viewBox="0 0 420 480" aria-label="수채화 우리나라 지도">
             <defs>
               <linearGradient id="owlLandGrad" x1="0" y1="0" x2="1" y2="1">
@@ -269,6 +327,7 @@
             <path id="owlRouteBase" class="owl-route-base" d="" />
             <path id="owlRouteFerry" class="owl-route-ferry" d="" />
             <path id="owlRouteProg" class="owl-route-prog" d="" />
+            <g id="owlTraceLayer"></g>
             <g id="owlRegionLayer"></g>
           </svg>
           <svg id="owlPathSvg" class="owl-path-svg hidden" viewBox="0 0 420 480" aria-label="이웃 숲 오솔길 근접 뷰">
@@ -375,6 +434,7 @@
           <div class="owl-flight-hero" id="owlFlightHero">
             <img class="owl-flight-gif" src="assets/visitors/flappy-mail-bird.webp" alt="편지를 물고 날아가는 새 애니메이션" width="112" height="64" />
             <div class="owl-flight-copy">
+              <div class="owl-arrival-whisper hidden" id="owlArrivalWhisper"></div>
               <div class="owl-map-status" id="owlMapStatus"></div>
               <div class="owl-map-sub" id="owlMapSub"></div>
             </div>
@@ -420,12 +480,16 @@
     const demoSlider = modal.querySelector("#owlDemoSlider");
     const demoPct = modal.querySelector("#owlDemoPct");
     const koreaSvg = modal.querySelector("#owlKoreaSvg");
+    const leafletEl = modal.querySelector("#owlLeafletMap");
+    const styleBtn = modal.querySelector("#owlMapStyleBtn");
     const pathSvg = modal.querySelector("#owlPathSvg");
     const zoomBadge = modal.querySelector("#owlZoomBadge");
+    const whisperEl = modal.querySelector("#owlArrivalWhisper");
     const friendKey = String(toName || "친구").trim();
     let destId = store.friends[friendKey] && REGION_MAP[store.friends[friendKey]] ? store.friends[friendKey] : "busan";
     let homeId = store.homeId;
     let curKind = CARRIERS[kind] ? kind : "owl";
+    let curMapStyle = loadMapStyle();
     let curProgress = Math.max(0.01, Math.min(1, Number(progress) || 0.48));
     let curCustomKm = typeof distanceKm === "number" && distanceKm > 0 ? distanceKm : null;
 
@@ -451,8 +515,24 @@
       const isCloseView = remainingKm <= CLOSE_THRESHOLD_KM || km <= CLOSE_THRESHOLD_KM;
 
       demoPct.textContent = `${Math.round(t * 1000) / 10}%`;
-      koreaSvg.classList.toggle("hidden", isCloseView);
+      const useOsm = !isCloseView && curMapStyle === "osm";
+      koreaSvg.classList.toggle("hidden", isCloseView || useOsm);
+      leafletEl.classList.toggle("hidden", !useOsm);
       pathSvg.classList.toggle("hidden", !isCloseView);
+      styleBtn.classList.toggle("hidden", isCloseView);
+      styleBtn.textContent = curMapStyle === "osm" ? "수채화 지도" : "실제 지도";
+
+      // #4 도착 예고 리본 (80% 이상이거나 2km 이내 근접)
+      const isSoon = t >= 0.8 || isCloseView;
+      if (whisperEl) {
+        whisperEl.classList.toggle("hidden", !isSoon);
+        if (isSoon) {
+          whisperEl.textContent =
+            carrier.mode === "walk"
+              ? `${carrier.trace} 곧 닿아요 · 작은 발소리가 가까워지고 있어요`
+              : `${carrier.trace} 곧 닿아요 · 하늘에서 날갯짓 소리가 들려요`;
+        }
+      }
 
       const host = modal.querySelector("#owlCarrierHost");
       host.innerHTML = "";
@@ -555,14 +635,160 @@
                   <text class="owl-region-label" x="${r.x + r.ldx}" y="${r.y + r.ldy}">${r.label}</text>`;
         }).join("");
 
+        // #2 SVG 발자국/깃털 흔적 (이동해 온 뒤쪽에 5개 점진적으로 페이드)
+        const traceLayer = modal.querySelector("#owlTraceLayer");
+        if (traceLayer) {
+          const trailHtml = [];
+          const count = 5;
+          for (let i = 1; i <= count; i++) {
+            const tt = Math.max(0.02, t - i * 0.085);
+            if (tt >= t - 0.01) continue;
+            let tp;
+            if (carrier.mode === "walk") {
+              const tr = buildLandRoute(from, to);
+              const pos = pointAlongLandRoute(tr, tt);
+              tp = { x: pos.x, y: pos.y };
+            } else {
+              const cv = buildCurve(from, to, carrier.mode);
+              tp = quadPoint(from, { x: cv.cx, y: cv.cy }, to, tt);
+            }
+            const op = (0.85 - i * 0.14).toFixed(2);
+            trailHtml.push(`<text x="${tp.x.toFixed(1)}" y="${tp.y.toFixed(1)}" font-size="11" text-anchor="middle" dominant-baseline="central" opacity="${op}">${carrier.trace}</text>`);
+          }
+          traceLayer.innerHTML = trailHtml.join("");
+        }
+
         sp.style.left = `${(pt.x / 420) * 100}%`;
         sp.style.top = `${(pt.y / 480) * 100}%`;
         sp.style.transform = facingLeft ? "scaleX(-1)" : "scaleX(1)";
+        sp.classList.toggle("hidden", useOsm);
         zoomBadge.textContent = `${routeLabel} · 남은 거리 ${formatApproxDistance(remainingKm)}`;
         zoomBadge.classList.remove("is-close");
 
         modal.querySelector("#owlMapTitle").textContent = `${carrier.emoji} ${friendKey}에게 가는 길`;
         modal.querySelector("#owlMapStatus").textContent = statusLine;
+
+        // #1 실제 OpenStreetMap(Leaflet) 수채화 톤 렌더링
+        if (useOsm) {
+          loadLeafletOnce()
+            .then((L) => {
+              if (!leafletEl || leafletEl.classList.contains("hidden")) return;
+              if (!leafletMap) {
+                leafletMap = L.map(leafletEl, {
+                  zoomControl: true,
+                  attributionControl: true,
+                  scrollWheelZoom: true,
+                }).setView([36.3, 127.8], 7);
+                L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                  maxZoom: 16,
+                  minZoom: 6,
+                  attribution: "&copy; OSM",
+                }).addTo(leafletMap);
+                leafletLayerGroup = L.layerGroup().addTo(leafletMap);
+              }
+              leafletMap.invalidateSize();
+              leafletLayerGroup.clearLayers();
+
+              let curLatLon;
+              let trailLatLons = [];
+              if (carrier.mode === "walk") {
+                const route = buildLandRoute(from, to);
+                const fullGeo = route.pts.map((p) => [p.lat, p.lon]);
+                route.segments.forEach((seg) => {
+                  L.polyline(
+                    [
+                      [seg.a.lat, seg.a.lon],
+                      [seg.b.lat, seg.b.lon],
+                    ],
+                    seg.isFerry
+                      ? { color: "#4c93c9", weight: 3.5, dashArray: "7 7", opacity: 0.9 }
+                      : { color: "#8a5e34", weight: 4.5, opacity: 0.85 },
+                  ).addTo(leafletLayerGroup);
+                });
+                const interpGeo = (frac) => {
+                  const target = Math.max(0, Math.min(1, frac)) * route.totalLen;
+                  let acc = 0;
+                  for (const seg of route.segments) {
+                    if (acc + seg.len >= target) {
+                      const lt = (target - acc) / seg.len;
+                      return [
+                        seg.a.lat + (seg.b.lat - seg.a.lat) * lt,
+                        seg.a.lon + (seg.b.lon - seg.a.lon) * lt,
+                      ];
+                    }
+                    acc += seg.len;
+                  }
+                  return [to.lat, to.lon];
+                };
+                curLatLon = interpGeo(t);
+                for (let i = 1; i <= 5; i++) {
+                  const tt = Math.max(0.02, t - i * 0.085);
+                  if (tt < t - 0.01) trailLatLons.push({ ll: interpGeo(tt), op: 0.88 - i * 0.14 });
+                }
+                leafletMap.fitBounds(L.latLngBounds(fullGeo).pad(0.24), { animate: false });
+              } else {
+                const skyPts = buildGeoSkyPoints(from, to, 32);
+                L.polyline(skyPts, { color: "#cf744c", weight: 3.8, dashArray: "8 6", opacity: 0.85 }).addTo(leafletLayerGroup);
+                const idx = Math.min(skyPts.length - 1, Math.round(t * (skyPts.length - 1)));
+                curLatLon = skyPts[idx];
+                for (let i = 1; i <= 5; i++) {
+                  const tidx = Math.max(0, idx - i * 3);
+                  if (tidx < idx) trailLatLons.push({ ll: skyPts[tidx], op: 0.88 - i * 0.14 });
+                }
+                leafletMap.fitBounds(L.latLngBounds(skyPts).pad(0.24), { animate: false });
+              }
+
+              // 발자국/깃털 흔적 마커
+              trailLatLons.forEach((tr) => {
+                L.marker(tr.ll, {
+                  interactive: false,
+                  icon: L.divIcon({
+                    className: "owl-osm-trace",
+                    html: `<span style="opacity:${tr.op.toFixed(2)}">${carrier.trace}</span>`,
+                    iconSize: [18, 18],
+                    iconAnchor: [9, 9],
+                  }),
+                }).addTo(leafletLayerGroup);
+              });
+
+              // 출발·도착 마커
+              L.circleMarker([from.lat, from.lon], { radius: 7, color: "#7a5b43", fillColor: "#f3c778", fillOpacity: 1, weight: 2.5 })
+                .bindTooltip(from.label, { permanent: true, direction: "top", offset: [0, -6], className: "owl-osm-tip" })
+                .addTo(leafletLayerGroup);
+              L.circleMarker([to.lat, to.lon], { radius: 7, color: "#8d3528", fillColor: "#eb7c63", fillOpacity: 1, weight: 2.5 })
+                .bindTooltip(to.label, { permanent: true, direction: "bottom", offset: [0, 6], className: "owl-osm-tip" })
+                .addTo(leafletLayerGroup);
+
+              // 이동 중인 동물 마커 (DOM API로 img src 설정 — 빌드 검사 통과)
+              const flip = facingLeft ? "scaleX(-1)" : "scaleX(1)";
+              const carrierWrap = document.createElement("div");
+              carrierWrap.className = `owl-osm-carrier-inner is-${carrier.mode}`;
+              carrierWrap.style.transform = flip;
+              const carrierImg = document.createElement("img");
+              carrierImg.src = carrier.src;
+              carrierImg.alt = carrier.name;
+              const carrierEnv = document.createElement("span");
+              carrierEnv.textContent = "✉️";
+              carrierWrap.append(carrierImg, carrierEnv);
+              L.marker(curLatLon, {
+                interactive: false,
+                icon: L.divIcon({
+                  className: "owl-osm-carrier",
+                  html: carrierWrap,
+                  iconSize: [44, 44],
+                  iconAnchor: [22, 22],
+                }),
+              }).addTo(leafletLayerGroup);
+            })
+            .catch(() => {
+              // CDN 실패 시 수채화 SVG 지도로 자동 폴백
+              curMapStyle = "svg";
+              leafletEl.classList.add("hidden");
+              koreaSvg.classList.remove("hidden");
+              sp.classList.remove("hidden");
+              styleBtn.textContent = "실제 지도";
+            });
+        }
       }
 
       const img = document.createElement("img");
@@ -588,6 +814,12 @@
         b.classList.toggle("is-active", active);
       });
     }
+
+    styleBtn.onclick = () => {
+      curMapStyle = curMapStyle === "osm" ? "svg" : "osm";
+      saveMapStyle(curMapStyle);
+      draw();
+    };
 
     demoSlider.oninput = () => {
       curProgress = Number(demoSlider.value) / 100;
