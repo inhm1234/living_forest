@@ -5543,7 +5543,7 @@ function beanShopWishStripHTML(items, balance) {
   if (!wishItem) {
     return `
       <div class="garden-shop-wish-strip is-empty">
-        <div class="garden-shop-wish-strip-main"><span>마음에 드는 장식에 🎯를 눌러 목표로 찜해 보세요</span></div>
+        <div class="garden-shop-wish-strip-main"><span>장식을 눌러 자세히 보고 🎯 목표로 찜해 보세요</span></div>
       </div>
     `;
   }
@@ -8918,7 +8918,7 @@ function renderGardenStatus(context = {}) {
       priority: 170,
       tone: "hint",
       icon: "🔒",
-      text: "내 기록과 나무는 로그인한 계정의 정원에 저장돼요.",
+      text: "로그인 계정에 안전하게 저장돼요.",
       action: "settings",
       label: "계정 설정 보기",
       oncePerSession: true,

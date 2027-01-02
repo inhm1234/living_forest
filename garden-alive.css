@@ -596,8 +596,9 @@
   transform: none !important;
 }
 
-/* ── 5. 소리 안내 칩 (처음 방문·음소거 상태에서만) ───────────────────────── */
+/* ── 5. 소리 안내 칩 (상단 바 소리 버튼과 중복·아이콘 불일치로 숨김) ─────── */
 #gardenStage > .ga-sound-chip {
+  display: none !important;
   position: absolute;
   right: 12px;
   bottom: 12px;
