@@ -124,6 +124,108 @@
     return { cx, cy, d: `M ${from.x} ${from.y} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${to.x} ${to.y}` };
   }
 
+  // 실제 내륙 도로 거점 그래프 (두 발 동물이 바다/산맥을 직선으로 뚫지 않게 연결)
+  const LAND_EDGES = {
+    seoul: ["incheon", "siheung", "chuncheon", "cheongju"],
+    incheon: ["seoul", "siheung"],
+    siheung: ["incheon", "seoul", "cheongju", "daejeon"],
+    chuncheon: ["seoul", "gangneung", "andong"],
+    gangneung: ["chuncheon", "andong", "ulsan"],
+    cheongju: ["seoul", "siheung", "daejeon", "andong"],
+    daejeon: ["siheung", "cheongju", "jeonju", "daegu"],
+    andong: ["chuncheon", "gangneung", "cheongju", "daegu"],
+    jeonju: ["daejeon", "gwangju", "daegu"],
+    daegu: ["daejeon", "andong", "jeonju", "ulsan", "busan"],
+    ulsan: ["gangneung", "daegu", "busan"],
+    gwangju: ["jeonju", "yeosu"],
+    yeosu: ["gwangju", "busan"],
+    busan: ["daegu", "ulsan", "yeosu"],
+  };
+
+  const FERRY_PORT = {
+    jeju: "yeosu",
+    ulleung: "gangneung",
+  };
+
+  function shortestLandPath(startId, endId) {
+    if (startId === endId) return [startId];
+    const queue = [[startId]];
+    const seen = new Set([startId]);
+    while (queue.length) {
+      const path = queue.shift();
+      const last = path[path.length - 1];
+      for (const next of LAND_EDGES[last] || []) {
+        if (next === endId) return [...path, next];
+        if (!seen.has(next)) {
+          seen.add(next);
+          queue.push([...path, next]);
+        }
+      }
+    }
+    return [startId, endId];
+  }
+
+  function buildLandRoute(from, to) {
+    const startIsland = FERRY_PORT[from.id];
+    const endIsland = FERRY_PORT[to.id];
+    const mainlandStart = startIsland || from.id;
+    const mainlandEnd = endIsland || to.id;
+    const midIds = shortestLandPath(mainlandStart, mainlandEnd);
+    const ids = [
+      ...(startIsland ? [from.id] : []),
+      ...midIds,
+      ...(endIsland ? [to.id] : []),
+    ];
+    const pts = ids.map((id) => REGION_MAP[id]).filter(Boolean);
+    const segments = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const isFerry = Boolean(FERRY_PORT[a.id] || FERRY_PORT[b.id]);
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      segments.push({ a, b, isFerry, len });
+    }
+    const totalLen = segments.reduce((s, seg) => s + seg.len, 0) || 1;
+    const landD = segments
+      .filter((s) => !s.isFerry)
+      .map((s) => `M ${s.a.x} ${s.a.y} L ${s.b.x} ${s.b.y}`)
+      .join(" ");
+    const ferryD = segments
+      .filter((s) => s.isFerry)
+      .map((s) => `M ${s.a.x} ${s.a.y} L ${s.b.x} ${s.b.y}`)
+      .join(" ");
+    const fullD = pts.map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`).join(" ");
+    return { pts, ids, segments, totalLen, landD, ferryD, fullD };
+  }
+
+  function pointAlongLandRoute(route, t) {
+    const target = Math.max(0, Math.min(1, t)) * route.totalLen;
+    let acc = 0;
+    for (const seg of route.segments) {
+      if (acc + seg.len >= target) {
+        const localT = (target - acc) / seg.len;
+        return {
+          x: seg.a.x + (seg.b.x - seg.a.x) * localT,
+          y: seg.a.y + (seg.b.y - seg.a.y) * localT,
+          fromLabel: seg.a.label,
+          toLabel: seg.b.label,
+          isFerry: seg.isFerry,
+          dx: seg.b.x - seg.a.x,
+        };
+      }
+      acc += seg.len;
+    }
+    const last = route.segments[route.segments.length - 1];
+    return {
+      x: last ? last.b.x : 148,
+      y: last ? last.b.y : 136,
+      fromLabel: last ? last.a.label : "",
+      toLabel: last ? last.b.label : "",
+      isFerry: Boolean(last && last.isFerry),
+      dx: last ? last.b.x - last.a.x : 1,
+    };
+  }
+
   function quadPoint(p0, p1, p2, t) {
     const mt = 1 - t;
     return {
@@ -165,6 +267,7 @@
               <circle cx="394" cy="196" r="2.6" fill="#9bc298" />
             </g>
             <path id="owlRouteBase" class="owl-route-base" d="" />
+            <path id="owlRouteFerry" class="owl-route-ferry" d="" />
             <path id="owlRouteProg" class="owl-route-prog" d="" />
             <g id="owlRegionLayer"></g>
           </svg>
@@ -277,6 +380,10 @@
             </div>
           </div>
           <div class="owl-demo-controls hidden" id="owlDemoControls">
+            <div class="owl-demo-route-row">
+              <button type="button" class="owl-demo-pill" data-owl-carrier="squirrel">🐿️ 다람쥐 · 육지 길</button>
+              <button type="button" class="owl-demo-pill" data-owl-carrier="bird">🐦 빨간 새 · 하늘길</button>
+            </div>
             <div class="owl-demo-pills">
               <button type="button" class="owl-demo-pill" data-owl-preset="far">장거리</button>
               <button type="button" class="owl-demo-pill" data-owl-preset="near">1.2km</button>
@@ -318,6 +425,7 @@
     const friendKey = String(toName || "친구").trim();
     let destId = store.friends[friendKey] && REGION_MAP[store.friends[friendKey]] ? store.friends[friendKey] : "busan";
     let homeId = store.homeId;
+    let curKind = CARRIERS[kind] ? kind : "owl";
     let curProgress = Math.max(0.01, Math.min(1, Number(progress) || 0.48));
     let curCustomKm = typeof distanceKm === "number" && distanceKm > 0 ? distanceKm : null;
 
@@ -336,9 +444,9 @@
     function draw() {
       const from = REGION_MAP[homeId];
       const to = REGION_MAP[destId];
-      const carrier = CARRIERS[kind] || CARRIERS.owl;
+      const carrier = CARRIERS[curKind] || CARRIERS.owl;
       const t = Math.max(0.01, Math.min(1, curProgress));
-      const { km, hours } = estimateDeliveryHours(homeId, destId, kind, curCustomKm);
+      const { km, hours } = estimateDeliveryHours(homeId, destId, curKind, curCustomKm);
       const remainingKm = Math.max(0, km * (1 - t));
       const isCloseView = remainingKm <= CLOSE_THRESHOLD_KM || km <= CLOSE_THRESHOLD_KM;
 
@@ -394,15 +502,51 @@
             ? `이웃 숲 · 총 ${formatApproxDistance(km)} · ${carrier.name} 기준 약 ${Math.max(1, Math.round(hours * 60))}분 (읽음 표시 없음)`
             : `${from.full} → ${to.full} · 도착 직전 오솔길 자동 전환`;
       } else {
-        const curve = buildCurve(from, to, carrier.mode);
-        const pt = quadPoint(from, { x: curve.cx, y: curve.cy }, to, t);
         const base = modal.querySelector("#owlRouteBase");
+        const ferry = modal.querySelector("#owlRouteFerry");
         const prog = modal.querySelector("#owlRouteProg");
-        base.setAttribute("d", curve.d);
-        prog.setAttribute("d", curve.d);
-        const len = base.getTotalLength();
-        prog.style.strokeDasharray = `${len}`;
-        prog.style.strokeDashoffset = `${len * (1 - t)}`;
+        let pt;
+        let statusLine;
+        let routeLabel;
+        let facingLeft;
+
+        if (carrier.mode === "walk") {
+          const route = buildLandRoute(from, to);
+          base.setAttribute("d", route.landD);
+          base.classList.add("is-land");
+          ferry.setAttribute("d", route.ferryD);
+          prog.setAttribute("d", route.fullD);
+          prog.classList.add("is-land");
+          const pos = pointAlongLandRoute(route, t);
+          pt = { x: pos.x, y: pos.y };
+          facingLeft = pos.dx < 0;
+          const len = prog.getTotalLength();
+          prog.style.strokeDasharray = `${len}`;
+          prog.style.strokeDashoffset = `${len * (1 - t)}`;
+          const viaLabels = route.ids.map((id) => REGION_MAP[id]?.label).filter(Boolean).join(" → ");
+          routeLabel = pos.isFerry ? "연락선 환승" : "육지 길";
+          statusLine = pos.isFerry
+            ? `🚢 ${carrier.name}가 ${pos.fromLabel} → ${pos.toLabel} 배 타고 건너고 있어요`
+            : `${carrier.name}가 육지 길로 ${pos.fromLabel} → ${pos.toLabel} 걷고 있어요`;
+          modal.querySelector("#owlMapSub").textContent =
+            `${viaLabels} · 약 ${km}km · ${carrier.name} 기준 약 ${hours}시간`;
+        } else {
+          const curve = buildCurve(from, to, carrier.mode);
+          pt = quadPoint(from, { x: curve.cx, y: curve.cy }, to, t);
+          facingLeft = to.x < from.x;
+          base.setAttribute("d", curve.d);
+          base.classList.remove("is-land");
+          ferry.setAttribute("d", "");
+          prog.setAttribute("d", curve.d);
+          prog.classList.remove("is-land");
+          const len = base.getTotalLength();
+          prog.style.strokeDasharray = `${len}`;
+          prog.style.strokeDashoffset = `${len * (1 - t)}`;
+          routeLabel = "하늘길";
+          statusLine = `${carrier.name}가 하늘길로 ${skyArea(pt.x, pt.y)} 날고 있어요`;
+          modal.querySelector("#owlMapSub").textContent =
+            `${from.full} → ${to.full} · 약 ${km}km · ${carrier.name} 기준 약 ${hours}시간 (읽음 표시 없음)`;
+        }
 
         const layer = modal.querySelector("#owlRegionLayer");
         layer.innerHTML = REGIONS.map((r) => {
@@ -413,14 +557,12 @@
 
         sp.style.left = `${(pt.x / 420) * 100}%`;
         sp.style.top = `${(pt.y / 480) * 100}%`;
-        sp.style.transform = to.x < from.x ? "scaleX(-1)" : "scaleX(1)";
-        zoomBadge.textContent = `전국 지도 · 남은 거리 ${formatApproxDistance(remainingKm)}`;
+        sp.style.transform = facingLeft ? "scaleX(-1)" : "scaleX(1)";
+        zoomBadge.textContent = `${routeLabel} · 남은 거리 ${formatApproxDistance(remainingKm)}`;
         zoomBadge.classList.remove("is-close");
 
         modal.querySelector("#owlMapTitle").textContent = `${carrier.emoji} ${friendKey}에게 가는 길`;
-        modal.querySelector("#owlMapStatus").textContent = `${carrier.name}가 지금 ${skyArea(pt.x, pt.y)} 지나고 있어요`;
-        modal.querySelector("#owlMapSub").textContent =
-          `${from.full} → ${to.full} · 약 ${km}km · ${carrier.name} 기준 약 ${hours}시간 (읽음 표시 없음)`;
+        modal.querySelector("#owlMapStatus").textContent = statusLine;
       }
 
       const img = document.createElement("img");
@@ -432,7 +574,11 @@
       sp.append(img, env);
       host.appendChild(sp);
 
-      modal.querySelectorAll(".owl-demo-pill").forEach((b) => {
+      modal.querySelectorAll("[data-owl-carrier]").forEach((b) => {
+        b.classList.toggle("is-active", b.getAttribute("data-owl-carrier") === curKind);
+      });
+
+      modal.querySelectorAll(".owl-demo-pill[data-owl-preset]").forEach((b) => {
         const p = b.getAttribute("data-owl-preset");
         const active =
           (p === "arrived" && t >= 1) ||
@@ -446,12 +592,19 @@
     demoSlider.oninput = () => {
       curProgress = Number(demoSlider.value) / 100;
       if (curProgress >= 1) {
-        playGardenMailboxDelivery({ kind, toName: friendKey });
+        playGardenMailboxDelivery({ kind: curKind, toName: friendKey });
         return;
       }
       draw();
     };
-    modal.querySelectorAll(".owl-demo-pill").forEach((btn) => {
+    modal.querySelectorAll("[data-owl-carrier]").forEach((btn) => {
+      btn.onclick = () => {
+        curKind = btn.getAttribute("data-owl-carrier") || "squirrel";
+        if (curProgress >= 1) curProgress = 0.62;
+        draw();
+      };
+    });
+    modal.querySelectorAll(".owl-demo-pill[data-owl-preset]").forEach((btn) => {
       btn.onclick = () => {
         const p = btn.getAttribute("data-owl-preset");
         if (p === "far") {
@@ -468,7 +621,7 @@
           curCustomKm = 0.12;
           curProgress = 0.35;
         } else if (p === "arrived") {
-          playGardenMailboxDelivery({ kind, toName: friendKey });
+          playGardenMailboxDelivery({ kind: curKind, toName: friendKey });
           return;
         }
         homeSelect.value = homeId;
@@ -633,11 +786,11 @@
     });
   });
 
-  // ?owlPreview=1 → 로그인 없이 편지 이동 경로 지도 + 오솔길 자동 전환 체험 열기
+  // ?owlPreview=1 → 로그인 없이 육지 길(다람쥐) vs 하늘길(빨간 새) 비교 + 오솔길 자동 전환 체험 열기
   if (new URLSearchParams(window.location.search).get("owlPreview") === "1") {
     const startPreview = () => {
       setTimeout(() => {
-        openMapModal({ kind: "owl", toName: "부산 친구", progress: 0.62, demo: true });
+        openMapModal({ kind: "squirrel", toName: "부산 친구", progress: 0.62, demo: true });
       }, 250);
     };
     if (document.readyState === "loading") {

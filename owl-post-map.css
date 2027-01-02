@@ -846,6 +846,32 @@
   cursor: pointer;
 }
 
+.owl-route-base.is-land {
+  stroke: rgba(138, 100, 62, 0.55);
+  stroke-width: 3.4;
+  stroke-dasharray: none;
+}
+
+.owl-route-ferry {
+  fill: none;
+  stroke: #4c93c9;
+  stroke-width: 2.8;
+  stroke-dasharray: 6 6;
+  stroke-linecap: round;
+}
+
+.owl-route-prog.is-land {
+  stroke: #8a5e34;
+  stroke-width: 3.8;
+}
+
+.owl-demo-route-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
 @media (prefers-color-scheme: dark) {
   .owl-map-dialog {
     background: #17272e;
