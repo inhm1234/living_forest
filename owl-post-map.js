@@ -1201,6 +1201,22 @@
       btn.dataset.landBound = "1";
       btn.addEventListener("click", openGardenLandModal);
     }
+
+    // 일반 정원 화면에서도 바로 편지 지도를 열 수 있는 작은 버튼
+    const stage = document.getElementById("gardenStage");
+    if (stage && !document.getElementById("openOwlMapChip")) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.id = "openOwlMapChip";
+      chip.className = "owl-map-entry-chip";
+      chip.setAttribute("aria-label", "편지 이동 지도 열기");
+      chip.textContent = "🗺️ 편지 길";
+      chip.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openMapModal({ kind: "squirrel", toName: "부산 친구", progress: 0.62, demo: true });
+      });
+      stage.appendChild(chip);
+    }
   }
 
   window.TodayForestOwlPost = {
@@ -1221,12 +1237,23 @@
 
   document.addEventListener("click", (e) => {
     const btn = e.target.closest("[data-owl-track-kind]");
-    if (!btn) return;
-    openMapModal({
-      kind: btn.getAttribute("data-owl-track-kind") || "owl",
-      toName: btn.getAttribute("data-owl-track-to") || "친구",
-      progress: Number(btn.getAttribute("data-owl-track-progress") || "0.48"),
-    });
+    if (btn) {
+      openMapModal({
+        kind: btn.getAttribute("data-owl-track-kind") || "owl",
+        toName: btn.getAttribute("data-owl-track-to") || "친구",
+        progress: Number(btn.getAttribute("data-owl-track-progress") || "0.48"),
+      });
+      return;
+    }
+    // 일반 모드(꾸미기 아님)에서 정원 속 숲 우체통을 누르면 편지 지도 열기
+    const stage = document.getElementById("gardenStage");
+    if (stage && !stage.classList.contains("is-garden-decorating")) {
+      const mailbox = e.target.closest("#gardenStage [aria-label*='우체통']");
+      if (mailbox) {
+        e.preventDefault();
+        openMapModal({ kind: "squirrel", toName: "부산 친구", progress: 0.62, demo: true });
+      }
+    }
   });
 
   // ?owlPreview=1 → 로그인 없이 육지 길(다람쥐) vs 하늘길(빨간 새) 비교 + 오솔길 자동 전환 체험 열기
