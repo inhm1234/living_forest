@@ -344,7 +344,11 @@
   letter-spacing: -0.01em;
 }
 .found-item.is-mandatory-mailbox {
-  z-index: 6;
+  filter: drop-shadow(0 6px 10px rgba(34, 48, 36, 0.22));
+}
+.found-item.is-overlapping {
+  filter: drop-shadow(0 0 10px rgba(229, 92, 74, 0.92)) drop-shadow(0 0 2px rgba(255, 255, 255, 0.9));
+  opacity: 0.84;
 }
 .garden-decorate-selected button.is-locked {
   opacity: 0.56;

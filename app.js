@@ -7186,20 +7186,122 @@ function loadDefaultMailboxPosition() {
       return {
         x: clamp(Number(parsed.x), 8, 92),
         y: clamp(Number(parsed.y), PLACEMENT_ZONES.ground.minY, PLACEMENT_ZONES.ground.maxY),
+        isUserPlaced: Boolean(parsed.isUserPlaced),
       };
     }
   } catch {}
-  return { x: 76, y: 74 };
+  return null;
 }
 
-function saveDefaultMailboxPosition(pos) {
+function saveDefaultMailboxPosition(pos, isUserPlaced = true) {
   if (!pos || !Number.isFinite(Number(pos.x)) || !Number.isFinite(Number(pos.y))) return;
   try {
     localStorage.setItem(
       DEFAULT_MAILBOX_POS_KEY,
-      JSON.stringify({ x: roundedFoundItemPosition(pos.x), y: roundedFoundItemPosition(pos.y) })
+      JSON.stringify({
+        x: roundedFoundItemPosition(pos.x),
+        y: roundedFoundItemPosition(pos.y),
+        isUserPlaced: Boolean(isUserPlaced),
+      })
     );
   } catch {}
+}
+
+// 바닥 소품(겹침 허용)과 충돌 반경(%)
+const LOW_PROFILE_DECOR_KEYS = new Set([
+  "pink_wildflower",
+  "white_daisies",
+  "stone_stepping",
+  "leafy_pile",
+]);
+
+function collisionRadiusForItemKey(itemKey) {
+  if (itemKey === "crafted_forest_mailbox") return { rx: 14, ry: 9.5 };
+  if (String(itemKey || "").startsWith("crafted_")) return { rx: 13, ry: 8.5 };
+  return { rx: 9.5, ry: 6.5 };
+}
+
+function effectiveItemPosition(item) {
+  const draft = gardenDecorateDraftPositions.get(item.id);
+  if (draft && Number.isFinite(draft.x) && Number.isFinite(draft.y)) return draft;
+  const saved = savedFoundItemPosition(item);
+  if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) return saved;
+  const display = foundItemDisplayPosition(item);
+  if (display && Number.isFinite(display.x) && Number.isFinite(display.y)) return display;
+  return { x: 50, y: 74 };
+}
+
+function isPositionOverlapping(itemId, itemKey, pos, existingItems) {
+  if (LOW_PROFILE_DECOR_KEYS.has(itemKey)) return false;
+  const zoneA = placementZoneForItemKey(itemKey).key;
+  const radA = collisionRadiusForItemKey(itemKey);
+  for (const other of existingItems) {
+    if (String(other.id) === String(itemId)) continue;
+    if (LOW_PROFILE_DECOR_KEYS.has(other.itemKey)) continue;
+    if (placementZoneForItemKey(other.itemKey).key !== zoneA) continue;
+    const otherPos = effectiveItemPosition(other);
+    const radB = collisionRadiusForItemKey(other.itemKey);
+    const dx = (pos.x - otherPos.x) / (radA.rx + radB.rx);
+    const dy = (pos.y - otherPos.y) / (radA.ry + radB.ry);
+    if (dx * dx + dy * dy < 0.92) return true;
+  }
+  return false;
+}
+
+function findSmartClearSpot(itemId, itemKey, existingItems, preferred = null) {
+  const zone = placementZoneForItemKey(itemKey);
+  const candidates = [];
+  if (preferred) candidates.push(preferred);
+  // 보기 좋은 양옆·앞쪽 풀밭 후보를 우선 배치하고 격자로 빈자리를 탐색
+  const xs = [18, 82, 26, 74, 14, 86, 36, 64, 48];
+  const ys = [64, 70, 76, 82, 58, 86].filter((y) => y >= zone.minY && y <= zone.maxY);
+  if (zone.key !== "ground") {
+    ys.length = 0;
+    for (let y = zone.minY + 4; y <= zone.maxY - 4; y += 8) ys.push(y);
+  }
+  for (const y of ys) {
+    for (const x of xs) {
+      candidates.push({ x, y });
+    }
+  }
+  // 1순위: 완전히 겹치지 않는 가장 가까운(또는 우선) 자리
+  let bestFree = null;
+  let bestFreeDist = Infinity;
+  const ref = preferred || { x: 20, y: 72 };
+  for (const c of candidates) {
+    const pos = { x: clamp(c.x, 12, 88), y: clamp(c.y, zone.minY, zone.maxY) };
+    if (!isPositionOverlapping(itemId, itemKey, pos, existingItems)) {
+      const d = Math.hypot(pos.x - ref.x, (pos.y - ref.y) * 1.4);
+      if (d < bestFreeDist) {
+        bestFreeDist = d;
+        bestFree = pos;
+      }
+    }
+  }
+  if (bestFree) return bestFree;
+  // 2순위: 모든 후보가 빡빡하면 다른 장식과의 최소 거리가 가장 큰 자리 선택
+  let bestFar = ref;
+  let maxMinDist = -1;
+  for (const c of candidates) {
+    const pos = { x: clamp(c.x, 12, 88), y: clamp(c.y, zone.minY, zone.maxY) };
+    let minD = Infinity;
+    for (const other of existingItems) {
+      if (String(other.id) === String(itemId)) continue;
+      const op = effectiveItemPosition(other);
+      minD = Math.min(minD, Math.hypot(pos.x - op.x, (pos.y - op.y) * 1.4));
+    }
+    if (minD > maxMinDist) {
+      maxMinDist = minD;
+      bestFar = pos;
+    }
+  }
+  return bestFar;
+}
+
+function depthZIndexForY(yPercent, item) {
+  const base = Number.isFinite(Number(yPercent)) ? Math.round(Number(yPercent) * 10) : 700;
+  const boost = isMandatoryMailboxItem(item) ? 4 : 0;
+  return 100 + clamp(base, 0, 1000) + boost;
 }
 
 function ensureZoneGuideOverlay() {
@@ -7232,11 +7334,15 @@ function hideZoneGuideOverlay() {
 }
 
 function defaultMailboxFallbackItem(existingItems) {
-  const hasPlacedMailbox = placedFoundItems(existingItems).some(
-    (entry) => entry.itemKey === "crafted_forest_mailbox"
-  );
+  const placed = placedFoundItems(existingItems);
+  const hasPlacedMailbox = placed.some((entry) => entry.itemKey === "crafted_forest_mailbox");
   if (hasPlacedMailbox) return null;
-  const pos = loadDefaultMailboxPosition();
+  const saved = loadDefaultMailboxPosition();
+  const preferred = saved?.isUserPlaced ? { x: saved.x, y: saved.y } : { x: 22, y: 74 };
+  const pos =
+    saved?.isUserPlaced && !isPositionOverlapping(DEFAULT_MAILBOX_ID, "crafted_forest_mailbox", preferred, placed)
+      ? preferred
+      : findSmartClearSpot(DEFAULT_MAILBOX_ID, "crafted_forest_mailbox", placed, preferred);
   return {
     id: DEFAULT_MAILBOX_ID,
     itemKey: "crafted_forest_mailbox",
@@ -7272,8 +7378,13 @@ function renderFoundItems() {
     const giftClass = item.isLetterGift ? " is-letter-gift" : "";
     const mailboxClass = isMandatoryMailboxItem(item) ? " is-mandatory-mailbox" : "";
     const zone = placementZoneForItemKey(item.itemKey);
+    const depthZ = depthZIndexForY(position?.y ?? 72, item);
+    const baseStyle = foundItemPositionStyle(item);
+    const depthStyle = baseStyle
+      ? baseStyle.replace('"', `"z-index:${depthZ}; `)
+      : ` style="z-index:${depthZ};"`;
     return `
-      <div class="found-item found-item-${escapeAttr(item.placementSlot)}${positionClass}${giftClass}${mailboxClass}${String(item.id) === String(selectedFoundItemId) ? " is-selected" : ""}" data-found-item-id="${escapeAttr(item.id)}" data-found-item="${escapeAttr(item.itemKey)}" data-placement-zone="${escapeAttr(zone.key)}"${item.isLetterGift ? ' data-letter-gift="1"' : ""}${item.isDefaultMailbox ? ' data-default-mailbox="1"' : ""} aria-label="${escapeAttr(catalogItem.name)}"${foundItemPositionStyle(item)}>
+      <div class="found-item found-item-${escapeAttr(item.placementSlot)}${positionClass}${giftClass}${mailboxClass}${String(item.id) === String(selectedFoundItemId) ? " is-selected" : ""}" data-found-item-id="${escapeAttr(item.id)}" data-found-item="${escapeAttr(item.itemKey)}" data-placement-zone="${escapeAttr(zone.key)}"${item.isLetterGift ? ' data-letter-gift="1"' : ""}${item.isDefaultMailbox ? ' data-default-mailbox="1"' : ""} aria-label="${escapeAttr(catalogItem.name)}"${depthStyle}>
         <img src="${escapeAttr(catalogItem.asset)}" alt="" draggable="false" />
       </div>
     `;
@@ -7396,6 +7507,8 @@ function applyFoundItemDraftPosition(element, position) {
   element.classList.add("has-custom-position");
   element.style.setProperty("--found-item-x", `${position.x}%`);
   element.style.setProperty("--found-item-y", `${position.y}%`);
+  const boost = element.classList.contains("is-mandatory-mailbox") ? 4 : 0;
+  element.style.zIndex = String(100 + clamp(Math.round(position.y * 10), 0, 1000) + boost);
 }
 
 function beginFoundItemDrag(event) {
@@ -7488,8 +7601,11 @@ function moveFoundItemDrag(event) {
 
   gardenDecorateDraftPositions.set(drag.itemId, position);
   if (drag.itemId === DEFAULT_MAILBOX_ID) {
-    saveDefaultMailboxPosition(position);
+    saveDefaultMailboxPosition(position, true);
   }
+  const allPlacedNow = placedFoundItems(state.foundItems || []);
+  const overlaps = isPositionOverlapping(drag.itemId, drag.itemKey, position, allPlacedNow);
+  drag.element.classList.toggle("is-overlapping", overlaps);
   applyFoundItemDraftPosition(drag.element, position);
 }
 
@@ -7497,6 +7613,20 @@ function endFoundItemDrag(event) {
   const drag = activeFoundItemDrag;
   if (!drag || (event && drag.pointerId !== event.pointerId)) return;
   hideZoneGuideOverlay();
+  drag.element.classList.remove("is-overlapping");
+  if (drag.moved) {
+    const curPos = gardenDecorateDraftPositions.get(drag.itemId);
+    const allPlacedNow = placedFoundItems(state.foundItems || []);
+    if (curPos && isPositionOverlapping(drag.itemId, drag.itemKey, curPos, allPlacedNow)) {
+      const clearPos = findSmartClearSpot(drag.itemId, drag.itemKey, allPlacedNow, curPos);
+      gardenDecorateDraftPositions.set(drag.itemId, clearPos);
+      if (drag.itemId === DEFAULT_MAILBOX_ID) {
+        saveDefaultMailboxPosition(clearPos, true);
+      }
+      applyFoundItemDraftPosition(drag.element, clearPos);
+      showGardenDecorateNotice("다른 장식과 겹쳐서 바로 옆 빈자리로 옮겼어요.");
+    }
+  }
   const selectedByTap = !drag.moved ? drag.itemId : null;
   drag.element.classList.remove("is-moving");
   releaseFoundItemPointer(drag.pointerId);
