@@ -10466,9 +10466,17 @@ async function sendGardenLetter(event) {
     }
 
     const recipientName = letter.recipient_nickname || selectedFriend?.name || "친구";
+    const speedHours = !isDevTestFriend && window.TodayForestOwlPost?.computeRealDeliveryHours
+      ? window.TodayForestOwlPost.computeRealDeliveryHours(
+          window.TodayForestOwlPost.loadRegions?.().homeId || "siheung",
+          selectedFriend?.homeRegionId || null,
+          animal.kind
+        )
+      : null;
+    const effectiveHours = speedHours || animal.deliveryHours;
     const fallbackDeliveryMs = isDevTestFriend
       ? 60000
-      : animal.deliveryHours * 60 * 60 * 1000;
+      : effectiveHours * 60 * 60 * 1000;
     const availableAt = letter.available_at || new Date(Date.now() + fallbackDeliveryMs).toISOString();
     const sentAt = new Date().toISOString();
     const outgoingId = letter.letter_id || `pending-${Date.now()}`;
@@ -15890,6 +15898,8 @@ function renderFirstWalkTutorial() {
 }
 
 function renderAll() {
+  window.__todayForestSentLetters = state.sentLetters || [];
+  window.__todayForestOpenLettersSheet = () => openSheet(els.lettersSheet);
   renderMoodSelection();
   renderGarden();
   renderRecords();

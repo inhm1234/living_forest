@@ -1195,3 +1195,82 @@
     color: #edf4ee;
   }
 }
+
+/* === 숲 우체통 허브 & 4종 우체통 스킨 === */
+.mailbox-hub-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.mailbox-hub-tab {
+  border: 1px solid rgba(114, 102, 82, 0.22);
+  background: rgba(255, 252, 245, 0.9);
+  color: #5b4d3e;
+  border-radius: 10px;
+  padding: 7px 4px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mailbox-hub-tab.is-active {
+  background: #4e6e53;
+  color: #fffdf8;
+  border-color: #4e6e53;
+}
+
+.mailbox-hub-empty {
+  background: rgba(255, 252, 245, 0.92);
+  border: 1px dashed rgba(114, 102, 82, 0.28);
+  border-radius: 14px;
+  padding: 18px 14px;
+  text-align: center;
+}
+
+.mailbox-hub-empty-title {
+  margin: 0 0 6px;
+  font-weight: 700;
+  color: #3f362c;
+}
+
+.mailbox-hub-empty-desc {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #6b5e4e;
+}
+
+.mailbox-hub-empty-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.mailbox-hub-select {
+  width: 100%;
+  border: 1px solid rgba(114, 102, 82, 0.28);
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: #fffdf8;
+  color: #3f362c;
+  margin: 8px 0 10px;
+}
+
+.mailbox-hub-save-btn {
+  width: 100%;
+  padding: 10px;
+}
+
+#gardenStage[data-mailbox-skin="flower"] [aria-label*="우체통"] img {
+  filter: saturate(1.18) drop-shadow(0 0 6px rgba(244, 174, 198, 0.85));
+}
+
+#gardenStage[data-mailbox-skin="brick"] [aria-label*="우체통"] img {
+  filter: contrast(1.08) hue-rotate(-14deg) saturate(1.28) drop-shadow(0 2px 5px rgba(132, 68, 52, 0.45));
+}
+
+#gardenStage[data-mailbox-skin="moon"] [aria-label*="우체통"] img {
+  filter: brightness(1.05) saturate(0.92) drop-shadow(0 0 9px rgba(164, 206, 255, 0.92));
+}

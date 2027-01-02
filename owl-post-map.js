@@ -539,6 +539,15 @@
       const sp = document.createElement("div");
       sp.className = `owl-carrier-sprite is-${carrier.mode}`;
 
+      const flightGif = modal.querySelector(".owl-flight-gif");
+      if (flightGif) {
+        const wantedSrc = curKind === "bird" ? "assets/visitors/flappy-mail-bird.webp" : carrier.src;
+        if (flightGif.getAttribute("src") !== wantedSrc) {
+          flightGif.setAttribute("src", wantedSrc);
+        }
+        flightGif.setAttribute("alt", `${carrier.name} 편지 이동 모습`);
+      }
+
       if (isCloseView) {
         // 남은 거리 2km 이내 구간을 0→1 진행률로 환산해 오솔길 이동 표시
         const pathT = km <= CLOSE_THRESHOLD_KM ? t : Math.max(0.06, Math.min(1, 1 - remainingKm / CLOSE_THRESHOLD_KM));
@@ -1132,9 +1141,323 @@
     applyStageLandTier("friendVisitStage", "friendGardenLandPanBar", 1, 0, { isFriend: true });
   }
 
+  function isPreviewMode() {
+    const qs = new URLSearchParams(window.location.search);
+    return (
+      qs.get("welcomePreview") === "1" ||
+      qs.get("shopPreview") === "1" ||
+      qs.get("mannequinPreview") === "1" ||
+      qs.get("parkPreview") === "1" ||
+      qs.get("owlPreview") === "1"
+    );
+  }
+
+  async function hasActiveAuthSession(client) {
+    if (!client || !client.auth || typeof client.auth.getSession !== "function") return false;
+    try {
+      const res = await client.auth.getSession();
+      return Boolean(res && res.data && res.data.session && res.data.session.user);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  // === 우체통 스킨(4종) & 실제 보낸 편지 허브 ===
+  const MAILBOX_SKIN_KEY = "todayforest_mailbox_skin_v1";
+  const MAILBOX_SKINS = [
+    { id: "wood", name: "기본 나무 우체통", badge: "기본 · 무료", cost: 0, desc: "따뜻한 원목 감성의 기본 숲 우체통" },
+    { id: "flower", name: "꽃 덩굴 우체통", badge: "숲콩 120개", cost: 120, desc: "들꽃 화환과 파스텔 리본으로 꾸민 우체통" },
+    { id: "brick", name: "빨간 벽돌 우체통", badge: "숲콩 200개", cost: 200, desc: "유럽 동화 속 마을 느낌의 포근한 벽돌 우체통" },
+    { id: "moon", name: "달빛 유리 우체통", badge: "숲콩 300개", cost: 300, desc: "밤에도 은은하게 빛나는 달빛 테두리 우체통" },
+  ];
+
+  function getSavedMailboxSkin() {
+    try {
+      const s = localStorage.getItem(MAILBOX_SKIN_KEY) || "wood";
+      return MAILBOX_SKINS.some((k) => k.id === s) ? s : "wood";
+    } catch (_) {
+      return "wood";
+    }
+  }
+
+  function applyMailboxSkin(skinId, targetStageId) {
+    const safeSkin = MAILBOX_SKINS.some((k) => k.id === skinId) ? skinId : "wood";
+    const stage = document.getElementById(targetStageId || "gardenStage");
+    if (!stage) return;
+    stage.dataset.mailboxSkin = safeSkin;
+  }
+
+  function setSavedMailboxSkin(skinId) {
+    const safeSkin = MAILBOX_SKINS.some((k) => k.id === skinId) ? skinId : "wood";
+    try {
+      localStorage.setItem(MAILBOX_SKIN_KEY, safeSkin);
+    } catch (_) {}
+    applyMailboxSkin(safeSkin, "gardenStage");
+    const client = getActiveSupabase();
+    if (client && !isPreviewMode() && typeof client.rpc === "function") {
+      hasActiveAuthSession(client).then((ok) => {
+        if (!ok) return;
+        client.rpc("set_my_garden_mailbox_skin", { p_skin: safeSkin }).catch(() => {});
+      });
+    }
+  }
+
+  function saveHomeRegion(regionId) {
+    if (!REGION_MAP[regionId]) return;
+    const store = loadRegions();
+    store.homeId = regionId;
+    saveRegions(store);
+    const client = getActiveSupabase();
+    if (client && !isPreviewMode() && typeof client.rpc === "function") {
+      hasActiveAuthSession(client).then((ok) => {
+        if (!ok) return;
+        client.rpc("set_my_garden_home_region", { p_region_id: regionId }).catch(() => {});
+      });
+    }
+  }
+
+  function computeRealDeliveryHours(homeId, destId, kind) {
+    const h = REGION_MAP[homeId] ? homeId : loadRegions().homeId;
+    const d = REGION_MAP[destId] ? destId : null;
+    if (!d) return null;
+    const { hours } = estimateDeliveryHours(h, d, kind);
+    return Math.max(0.05, Math.min(72, Math.round(hours * 100) / 100));
+  }
+
+  function getInFlightSentLetters() {
+    const list = Array.isArray(window.__todayForestSentLetters) ? window.__todayForestSentLetters : [];
+    const now = Date.now();
+    return list.filter((l) => {
+      if (!l || l.readAt) return false;
+      const avail = Date.parse(l.availableAt || "");
+      return Number.isFinite(avail) && avail > now;
+    });
+  }
+
+  function openMailboxHub(initialTab) {
+    const existing = document.getElementById("tfMailboxHubModal");
+    if (existing) existing.remove();
+
+    const modal = document.createElement("div");
+    modal.id = "tfMailboxHubModal";
+    modal.className = "owl-map-backdrop";
+    modal.setAttribute("role", "dialog");
+    modal.setAttribute("aria-modal", "true");
+    modal.setAttribute("aria-label", "숲 우체통");
+
+    const dialog = document.createElement("div");
+    dialog.className = "garden-land-dialog mailbox-hub-dialog";
+
+    const head = document.createElement("div");
+    head.className = "owl-map-head";
+    const h3 = document.createElement("h3");
+    h3.textContent = "📮 숲 우체통";
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "owl-map-close";
+    closeBtn.textContent = "×";
+    closeBtn.setAttribute("aria-label", "닫기");
+    closeBtn.addEventListener("click", () => modal.remove());
+    head.append(h3, closeBtn);
+
+    const tabs = document.createElement("div");
+    tabs.className = "mailbox-hub-tabs";
+    const body = document.createElement("div");
+    body.className = "mailbox-hub-body";
+
+    const tabDefs = [
+      { id: "sending", label: "가는 편지" },
+      { id: "inbox", label: "받은 편지함" },
+      { id: "skin", label: "우체통 꾸미기" },
+      { id: "region", label: "내 숲 위치" },
+    ];
+
+    function renderTab(tabId) {
+      tabs.querySelectorAll("button").forEach((b) => b.classList.toggle("is-active", b.dataset.tab === tabId));
+      body.textContent = "";
+
+      if (tabId === "inbox") {
+        modal.remove();
+        if (typeof window.__todayForestOpenLettersSheet === "function") {
+          window.__todayForestOpenLettersSheet();
+        }
+        return;
+      }
+
+      if (tabId === "sending") {
+        const letters = getInFlightSentLetters();
+        if (letters.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "mailbox-hub-empty";
+          const p1 = document.createElement("p");
+          p1.className = "mailbox-hub-empty-title";
+          p1.textContent = "지금 가는 중인 편지가 없어요.";
+          const p2 = document.createElement("p");
+          p2.className = "mailbox-hub-empty-desc";
+          p2.textContent = "정원에 찾아온 동물(새·부엉이·다람쥐·토끼 등)을 눌러 친구에게 편지를 맡겨 보세요!";
+          const row = document.createElement("div");
+          row.className = "mailbox-hub-empty-actions";
+          const inboxBtn = document.createElement("button");
+          inboxBtn.type = "button";
+          inboxBtn.className = "garden-land-apply-btn";
+          inboxBtn.textContent = "받은 편지함 열기";
+          inboxBtn.addEventListener("click", () => {
+            modal.remove();
+            if (typeof window.__todayForestOpenLettersSheet === "function") {
+              window.__todayForestOpenLettersSheet();
+            }
+          });
+          row.appendChild(inboxBtn);
+          empty.append(p1, p2, row);
+          body.appendChild(empty);
+          return;
+        }
+
+        const list = document.createElement("div");
+        list.className = "garden-land-list";
+        letters.forEach((l) => {
+          const c = CARRIERS[l.deliveryKind] || CARRIERS.owl;
+          const sentMs = Date.parse(l.sentAt || "") || Date.now();
+          const availMs = Date.parse(l.availableAt || "") || (Date.now() + 3600000);
+          const pct = Math.max(0.02, Math.min(0.99, (Date.now() - sentMs) / Math.max(1, availMs - sentMs)));
+          const remMin = Math.max(1, Math.round((availMs - Date.now()) / 60000));
+          const remText = remMin >= 60 ? `약 ${(remMin / 60).toFixed(1)}시간 남음` : `약 ${remMin}분 남음`;
+
+          const card = document.createElement("div");
+          card.className = "garden-land-tier-card";
+          const top = document.createElement("div");
+          top.className = "garden-land-tier-top";
+          const st = document.createElement("strong");
+          st.textContent = `${c.emoji} ${l.to || "친구"}에게 가는 중`;
+          const bg = document.createElement("span");
+          bg.className = "garden-land-tier-badge";
+          bg.textContent = remText;
+          top.append(st, bg);
+
+          const desc = document.createElement("p");
+          desc.className = "garden-land-tier-desc";
+          desc.textContent = `${c.name}(시속 ${c.speedKmh}km) · ${l.title || "마음 편지"}`;
+
+          const foot = document.createElement("div");
+          foot.className = "garden-land-tier-foot";
+          const pctEl = document.createElement("small");
+          pctEl.textContent = `이동 진행 ${Math.round(pct * 100)}%`;
+          const trackBtn = document.createElement("button");
+          trackBtn.type = "button";
+          trackBtn.className = "garden-land-apply-btn";
+          trackBtn.textContent = "경로 지도 보기";
+          trackBtn.addEventListener("click", () => {
+            modal.remove();
+            openMapModal({
+              kind: l.deliveryKind || "owl",
+              toName: l.to || "친구",
+              progress: pct,
+              demo: false,
+            });
+          });
+          foot.append(pctEl, trackBtn);
+          card.append(top, desc, foot);
+          list.appendChild(card);
+        });
+        body.appendChild(list);
+        return;
+      }
+
+      if (tabId === "skin") {
+        const cur = getSavedMailboxSkin();
+        const stats = readGardenStats();
+        const info = document.createElement("p");
+        info.className = "garden-land-stats";
+        info.textContent = `현재 보유 숲콩 ${stats.beans}개 · 적용한 우체통은 내 정원에 바로 반영돼요.`;
+        const list = document.createElement("div");
+        list.className = "garden-land-list";
+        MAILBOX_SKINS.forEach((sk) => {
+          const isCur = cur === sk.id;
+          const card = document.createElement("div");
+          card.className = "garden-land-tier-card" + (isCur ? " is-selected" : "");
+          const top = document.createElement("div");
+          top.className = "garden-land-tier-top";
+          const st = document.createElement("strong");
+          st.textContent = sk.name;
+          const bg = document.createElement("span");
+          bg.className = "garden-land-tier-badge";
+          bg.textContent = sk.badge;
+          top.append(st, bg);
+          const desc = document.createElement("p");
+          desc.className = "garden-land-tier-desc";
+          desc.textContent = sk.desc;
+          const foot = document.createElement("div");
+          foot.className = "garden-land-tier-foot";
+          const sm = document.createElement("small");
+          sm.textContent = sk.cost === 0 ? "기본 제공" : "미리보기/적용 가능 (상점 정식 결제 연동 예정)";
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "garden-land-apply-btn" + (isCur ? " is-active" : "");
+          btn.textContent = isCur ? "사용 중" : "적용하기";
+          btn.disabled = isCur;
+          btn.addEventListener("click", () => {
+            setSavedMailboxSkin(sk.id);
+            renderTab("skin");
+          });
+          foot.append(sm, btn);
+          card.append(top, desc, foot);
+          list.appendChild(card);
+        });
+        body.append(info, list);
+        return;
+      }
+
+      if (tabId === "region") {
+        const store = loadRegions();
+        const desc = document.createElement("p");
+        desc.className = "garden-land-stats";
+        desc.textContent = "편지 출발지(내 숲)만 설정해요. 동·호수는 저장하지 않고 시/군 거점 기준으로 거리를 계산해요.";
+        const sel = document.createElement("select");
+        sel.className = "mailbox-hub-select";
+        sel.setAttribute("aria-label", "내 숲 출발지 선택");
+        REGIONS.forEach((r) => {
+          sel.add(new Option(`내 숲: ${r.full}`, r.id));
+        });
+        sel.value = store.homeId;
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "garden-land-apply-btn mailbox-hub-save-btn";
+        saveBtn.textContent = "내 숲 위치 저장";
+        const msg = document.createElement("p");
+        msg.className = "garden-land-note";
+        msg.textContent = `현재 설정: ${REGION_MAP[store.homeId]?.full || "경기 시흥"}`;
+        saveBtn.addEventListener("click", () => {
+          saveHomeRegion(sel.value);
+          msg.textContent = `저장했어요: ${REGION_MAP[sel.value]?.full || sel.value}`;
+        });
+        body.append(desc, sel, saveBtn, msg);
+      }
+    }
+
+    tabDefs.forEach((t) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "mailbox-hub-tab";
+      b.dataset.tab = t.id;
+      b.textContent = t.label;
+      b.addEventListener("click", () => renderTab(t.id));
+      tabs.appendChild(b);
+    });
+
+    dialog.append(head, tabs, body);
+    modal.appendChild(dialog);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.remove();
+    });
+    document.body.appendChild(modal);
+    renderTab(initialTab || "sending");
+  }
+
   async function syncMyLandTierFromDb() {
+    if (isPreviewMode()) return;
     const client = getActiveSupabase();
     if (!client || typeof client.rpc !== "function") return;
+    if (!(await hasActiveAuthSession(client))) return;
     try {
       const { data, error } = await client.rpc("get_my_garden_land_tier");
       if (error) {
@@ -1277,10 +1600,32 @@
     document.body.appendChild(modal);
   }
 
+  async function syncMyMailSettingsFromDb() {
+    if (isPreviewMode()) return;
+    const client = getActiveSupabase();
+    if (!client || typeof client.rpc !== "function") return;
+    if (!(await hasActiveAuthSession(client))) return;
+    try {
+      const { data, error } = await client.rpc("get_my_garden_mail_settings");
+      if (error || !data) return;
+      if (data.home_region_id && REGION_MAP[data.home_region_id]) {
+        const st = loadRegions();
+        st.homeId = data.home_region_id;
+        saveRegions(st);
+      }
+      if (data.mailbox_skin && MAILBOX_SKINS.some((s) => s.id === data.mailbox_skin)) {
+        try { localStorage.setItem(MAILBOX_SKIN_KEY, data.mailbox_skin); } catch (_) {}
+        applyMailboxSkin(data.mailbox_skin, "gardenStage");
+      }
+    } catch (_) {}
+  }
+
   function initGardenLandExpansion() {
     applyGardenLandTier(getSavedGardenTier(), 0);
-    if (getActiveSupabase()) {
+    applyMailboxSkin(getSavedMailboxSkin(), "gardenStage");
+    if (!isPreviewMode() && getActiveSupabase()) {
       syncMyLandTierFromDb();
+      syncMyMailSettingsFromDb();
     }
     const btn = document.getElementById("expandGardenLandBtn");
     if (btn && !btn.dataset.landBound) {
@@ -1288,18 +1633,18 @@
       btn.addEventListener("click", openGardenLandModal);
     }
 
-    // 일반 정원 화면에서도 바로 편지 지도를 열 수 있는 작은 버튼
+    // 일반 정원 화면에서는 가짜 데모가 아니라 실제 숲 우체통 허브를 연다
     const stage = document.getElementById("gardenStage");
     if (stage && !document.getElementById("openOwlMapChip")) {
       const chip = document.createElement("button");
       chip.type = "button";
       chip.id = "openOwlMapChip";
       chip.className = "owl-map-entry-chip";
-      chip.setAttribute("aria-label", "편지 이동 지도 열기");
-      chip.textContent = "🗺️ 편지 길";
+      chip.setAttribute("aria-label", "숲 우체통 및 편지 길 열기");
+      chip.textContent = "📮 우체통";
       chip.addEventListener("click", (e) => {
         e.stopPropagation();
-        openMapModal({ kind: "squirrel", toName: "부산 친구", progress: 0.62, demo: true });
+        openMailboxHub("sending");
       });
       stage.appendChild(chip);
     }
@@ -1307,16 +1652,22 @@
 
   window.TodayForestOwlPost = {
     openMapModal,
+    openMailboxHub,
     playGardenMailboxDelivery,
     estimateDeliveryHours,
+    computeRealDeliveryHours,
     openGardenLandModal,
     applyGardenLandTier,
+    applyMailboxSkin,
     setSupabaseClient,
     syncMyLandTierFromDb,
+    syncMyMailSettingsFromDb,
     syncFriendGardenLandTier,
     resetFriendGardenLandTier,
+    loadRegions,
     REGIONS,
     CARRIERS,
+    MAILBOX_SKINS,
   };
 
   if (document.readyState === "loading") {
@@ -1335,13 +1686,13 @@
       });
       return;
     }
-    // 일반 모드(꾸미기 아님)에서 정원 속 숲 우체통을 누르면 편지 지도 열기
+    // 일반 모드(꾸미기 아님)에서 정원 속 숲 우체통을 누르면 실제 우체통 허브 열기
     const stage = document.getElementById("gardenStage");
     if (stage && !stage.classList.contains("is-garden-decorating")) {
       const mailbox = e.target.closest("#gardenStage [aria-label*='우체통']");
       if (mailbox) {
         e.preventDefault();
-        openMapModal({ kind: "squirrel", toName: "부산 친구", progress: 0.62, demo: true });
+        openMailboxHub("sending");
       }
     }
   });
